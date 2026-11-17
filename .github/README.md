@@ -655,6 +655,14 @@ to his voice on the fast path, 2–3 s through Claude.
   "Hey Orrin"; follow-ups need no wake word for 8 s.
 - **Speech:** text is normalised first (`core/speech.py`: times, dates, units), the first sentence
   plays while the rest render, and stock lines are cached.
+- **Fixed lines vary:** every stock line (confirmations, "didn't catch that", errors, DJ lines) has
+  2-5 variants per persona in `core/lines.py`, never the same one twice running; names, numbers and
+  times are the same in every variant. ORRIN says "sir" in about one in three; SELENE uses no titles.
+  The same confirmation again within 20 s ("volume up" three times) is a short chime instead of words.
+  Now and then a line gets a short opener: after midnight, the same request a third time in a few
+  minutes, or the first exchange after four quiet hours (at most one an hour). Both personas' prompts
+  carry example exchanges, and no two replies in a row open with the same words. Every variant of the
+  common lines is pre-rendered for both voices (the cache holds 800 lines).
 - **Memory:** "remember that…", reminders and facts live in `~/.local/share/orrin/orrin.db`.
 - **CLI:** `orrin --text "…" [--dry-run]`, `--misses`, `--log`, `--facts`, `--reminders`,
   `--say "…"`, `--trace` (wake score, VAD, transcript, route, latency), `--record [MIN]`.

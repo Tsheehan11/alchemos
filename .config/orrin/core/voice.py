@@ -40,7 +40,7 @@ import time
 
 import numpy as np
 
-from . import effects, persona, speech, trace, tts
+from . import effects, lines, persona, speech, trace, tts
 from . import config as C
 from .config import DATA_DIR
 from .tts.kokoro import KOKORO_DIR, KOKORO_MODEL, KOKORO_VOICES  # noqa: F401  (tools/wakeword uses these)
@@ -51,7 +51,7 @@ WHOLE_MAX_WORDS = 20       # fixed lines up to this long are rendered (and cache
 TRIM_LEAD_S = 0.06         # silence kept before the first sound of a render...
 TRIM_TAIL_S = 0.12         # ...and after the last (engines pad differently; this evens the pacing out)
 PACING = "trim1"           # part of the cache key: bump when trimming/whole-line rendering changes
-CACHE_MAX_FILES = 400
+CACHE_MAX_FILES = 800      # every variant of the stock lines for both personas (core/lines.py) + recent lines
 COMMON = ["Right away, sir.", "Done, sir.", "Very well, sir.", "Very good, sir.", "Online.",
           "You're welcome, sir.", "Goodnight, sir.", "Your timer is done, sir.", "Nothing's playing, sir.",
           "Sorry sir, I didn't catch that.", "I'm having trouble reaching the network, sir."]
@@ -117,9 +117,13 @@ def other_voices():
 def chime_audio(kind, who="orrin"):
     """Soft chimes from the HUD's own notes (unlock.wav is E5 / B5 / E6). listen: rising, error: falling.
     SELENE's listen chime is a fifth higher and quicker (core/persona.CHIME_NOTES), so you hear who woke."""
+    # ack: the same confirmation again within a few seconds (core/lines.repeat): the persona's top note alone, short
     notes = {"listen": persona.CHIME_NOTES.get(who, persona.CHIME_NOTES["orrin"]),
+             "ack": persona.CHIME_NOTES.get(who, persona.CHIME_NOTES["orrin"])[1:2],
              "error": [(493.9, 0.0), (329.6, 0.11)]}[kind]
-    dur = 0.34 if kind == "listen" else 0.42
+    if kind == "ack":
+        notes = [(f, 0.0) for f, _ in notes]
+    dur = {"listen": 0.34, "ack": 0.22}.get(kind, 0.42)
     t = np.arange(int(RATE * dur)) / RATE
     out = np.zeros_like(t)
     for f, start in notes:
@@ -371,6 +375,9 @@ class Utterance:
         if self.who is None:
             self.who = persona.current(self.v.cfg)
             self.params = self.v.params(self.who)
+        if lines.repeat(text):        # "volume up" again within seconds: the chime says it's done
+            self.v.chime("ack", self.who)
+            return
         line = speech.normalize(persona.style(text, self.who))
         if not line:
             return
@@ -539,7 +546,9 @@ class Voice:
             hit = next(CACHE_DIR.glob(f"{key}-*.npy"), None)
             if hit:
                 try:
-                    return np.load(hit), int(hit.stem.rsplit("-", 1)[1])
+                    out = np.load(hit), int(hit.stem.rsplit("-", 1)[1])
+                    hit.touch()              # the cache is pruned oldest-first: a line still in use stays
+                    return out
                 except (OSError, ValueError):
                     pass
         try:
@@ -574,13 +583,13 @@ class Voice:
 
         def run():
             for who, params in jobs:
-                for t in COMMON:
+                for t in [v for c in COMMON for v in lines.variants(c, who)]:
                     while self.speaking:
                         time.sleep(0.5)
                     if self._warmed != sig:          # settings changed again: a newer warm-up takes over
                         return
                     try:
-                        self.render(clean(persona.style(t, who)), params, cache=True)
+                        self.render(clean(t), params, cache=True)
                     except Exception as e:
                         self.log(f"ORRIN: voice warm-up failed: {e}")
                         return
@@ -624,10 +633,10 @@ class Voice:
         u.finish()
         return u.wait()
 
-    def chime(self, kind="listen"):
-        """Non-blocking: the soft "I'm listening" (or error) tone, in the current persona's notes."""
+    def chime(self, kind="listen", who=None):
+        """Non-blocking: the soft "I'm listening" (or "done again", or error) tone, in the persona's notes."""
         target = self.speaker.now()
-        key = (kind, persona.current(self.cfg) if kind == "listen" else "")
+        key = (kind, (who or persona.current(self.cfg)) if kind in ("listen", "ack") else "")
 
         def play():
             try:

@@ -1402,7 +1402,7 @@ class VoiceLoop:
                     barged = True
                     continue
             follow = float(self.cfg["orrinFollowup"] or 0)
-            if follow <= 0 or reply in ("Very good, sir.", "You're welcome, sir."):
+            if follow <= 0 or persona.canon(reply) in ("Very good, sir.", "You're welcome, sir."):
                 hud.idle()
                 return
             hud.followup()

@@ -49,14 +49,22 @@ check("default current", P.current(cfg), "orrin")
 check("jarvis voice", P.voice_params(cfg), ("bm_lewis", 1.4, 0.5))
 check("friday voice", P.voice_params(cfg, "selene"), ("bf_emma", 1.15, 0.0))
 
-# ── JARVIS is untouched ──
-for line in ["Very well, sir.", "Shall I lock the screen, sir?", "Sorry sir, I didn't catch that.", ""]:
-    check(f"jarvis style {line!r}", P.style(line, "orrin"), line)
+# ── ORRIN: Claude's text untouched; stock lines and confirmations come out as one of their variants ──
+from core import lines as LN  # noqa: E402
+for line in ["Done. Your CPU is at sixty degrees, sir.", "Sorry sir, Spotify isn't open.", "Good evening, sir. Systems online.", ""]:
+    check(f"orrin untouched {line!r}", P.style(line, "orrin"), line)
+for line in ["Very well, sir.", "Sorry sir, I didn't catch that."]:
+    LN.reset()
+    check(f"orrin variant {line!r}", P.style(line, "orrin") in LN.variants(line, "orrin"), True)
+check("orrin confirm", P.style("Shall I lock the screen, sir?", "orrin") in ("Shall I lock the screen, sir?", "Shall I lock the screen?"), True)
 
 # ── FRIDAY's manner ──
-check("friday stock", P.style("Very well, sir.", "selene"), "Very well.")
-check("friday error", P.style("Something went wrong on my end, sir.", "selene"), "Something went wrong on my side.")
-check("friday shall", P.style("Shall I lock the screen, sir?", "selene"), "Shall I lock the screen?")
+LN.reset()
+check("friday stock", P.style("Very well, sir.", "selene") in ("Very well.", "As you wish.", "Then I won't."), True)
+check("friday error", P.style("Something went wrong on my end, sir.", "selene") in
+      ("Something went wrong on my side.", "Something went astray on my side."), True)
+check("friday shall", P.style("Shall I lock the screen, sir?", "selene") in
+      ("Shall I lock the screen?", "Shall I lock the screen? Say the word."), True)
 check("friday sir anywhere", P.style("Done. Your CPU is at sixty degrees, sir.", "selene"), "Done. Your CPU is at sixty degrees.")
 check("friday sorry", P.style("Sorry sir, Spotify isn't open.", "selene"), "Sorry, Spotify isn't open.")
 check("friday greeting", P.style("Good evening, sir. Systems online.", "selene"), "Good evening. Systems online.")
@@ -72,7 +80,7 @@ check("friday keeps 'Sirius'", P.style("Sirius is bright tonight, sir.", "selene
 P.begin("selene")
 check("override current", P.current(cfg), "selene")
 check("override active unchanged", P.active(cfg), "orrin")
-check("style uses current", P.style("Done, sir."), "Done.")
+check("style uses current", P.style("Done, sir.") in LN.variants("Done, sir.", "selene"), True)
 P.end()
 check("after end", P.current(cfg), "orrin")
 P.begin(None)
@@ -150,6 +158,7 @@ from core import hud  # noqa: E402
 sent = []
 hud.ENABLED = True
 hud._q.put = lambda item: sent.append(item)
+LN.reset()
 P.begin("selene")
 hud.reply("Very well, sir.")
 hud.error("NO NETWORK", "I'm having trouble reaching the network, sir.")
@@ -157,11 +166,13 @@ hud.toast("TIMER", "Your timer is done, sir.")
 hud.tool("THEME → MARK III")
 P.end()
 hud.reply("Very well, sir.")
-check("hud friday reply", sent[0], ("reply", ("Very well.",)))
-check("hud friday error", sent[1], ("error", ("NO NETWORK", "I can't reach the network.")))
-check("hud friday toast", sent[2], ("toast", ("TIMER", "Your timer is done.")))
+check("hud friday reply", sent[0][0] == "reply" and sent[0][1][0] in LN.variants("Very well, sir.", "selene"), True)
+check("hud friday error", sent[1][:1] + sent[1][1][:1], ("error", "NO NETWORK"))
+check("hud friday error text", sent[1][1][1] in LN.variants("I'm having trouble reaching the network, sir.", "selene"), True)
+check("hud friday toast", sent[2][1][1] in ("Your timer is done.", "The timer has run out."), True)
+check("hud friday no titles", [a for a in sent[:3] if re.search(r"\b(sir|boss)\b", " ".join(a[1]), re.I)], [])
 check("hud tool untouched", sent[3], ("tool", ("THEME → MARK III",)))
-check("hud jarvis reply", sent[4], ("reply", ("Very well, sir.",)))
+check("hud orrin reply", sent[4][0] == "reply" and sent[4][1][0] in LN.variants("Very well, sir.", "orrin"), True)
 hud.answering("selene")
 check("hud answering snapshot", hud.snapshot()["answering"], "selene")
 

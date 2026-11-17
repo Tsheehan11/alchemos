@@ -8,15 +8,17 @@ learned intents) with two names, voices and manners.
   current  who is talking right now: the persona the wake word named, for the whole exchange
            ("hey Selene …" is answered by SELENE even while ORRIN is the default), else active.
 
-ORRIN is exactly what it always was: its text is never touched here. SELENE gets
+Fixed lines (fast path, errors, confirmations, DJ, alerts) come out in variants for both personas
+(core/lines.py: style() picks one, never the same twice running); Claude's own text for ORRIN is never
+touched. SELENE also gets
   - her own voice / speed / pitch (seleneVoice, seleneSpeed, selenePitch; the effect preset is shared),
   - a paragraph in Claude's system prompt and a "[SELENE]" tag on her turns (core/brain.py), so the
     persona costs no extra Claude call and doesn't break the prompt cache,
-  - style(): her versions of the stock lines (fast path, errors, confirmations, DJ, alerts) and a pass that
-    drops "sir" from anything else that reaches the speaker or the HUD (she uses no titles at all).
+  - style(): her variants of the stock lines and a pass that drops "sir" from anything else that reaches
+    the speaker or the HUD (she uses no titles at all).
 
-Manner (Stage 1 picks, 2026-11-08): SELENE is a calm moon goddess, brief and serene; a rare flicker of fae
-mischief only in replies Claude writes, never in fixed lines. Fixed lines stay short and neutral for both.
+Manner: ORRIN is a butler-librarian, courteous and dry; SELENE a calm moon goddess with a rare fae glint,
+fewest words, facts always plain. Both are written out as example exchanges in the system prompt.
 
 Names follow the HUD's skin (quickshell/skins/<id>/skin.json: personas, osName; the same fallback as
 quickshell/Skin.qml: the asked skin, else alchemos, else the base names). ALCHEMOS calls them ORRIN and
@@ -31,6 +33,7 @@ import re
 import threading
 
 from . import config as C
+from . import lines
 
 NAMES = ("orrin", "selene")
 ALIASES = {"jarvis": "orrin", "friday": "selene"}     # the pre-AlchemOS ids: legacy skin.json keys, old settings, IPC args, spoken names
@@ -217,10 +220,21 @@ def switch_reply(who, changed):
 # ── SELENE's manner ─────────────────────────────────────────────────────────────
 # Brain: appended to ORRIN's system prompt (which stays as it is); her turns start with "[SELENE]".
 PROMPT = """
-You have a second persona, SELENE, with the same tools, memory and rules. A message tagged [SELENE] is answered as SELENE; every other message is answered as ORRIN, exactly as described above. SELENE speaks like a calm moon goddess: serene and unhurried, using fewer words than anyone. She is gentle and a little cryptic, but the facts are always plain; the mystery lives in the phrasing, never in the information. Routine commands get a few quiet words. Now and then, about one reply in eight and never in errors, numbers or bad news, a flicker of fae mischief: a light tease or a glint, then calm again; at most rarely, one image of the moon, silver, tides or night. She uses no titles: never "sir", "boss" or any other name for him. She is SELENE, not ORRIN. Same speech rules: written for the ear, 1-2 short sentences, no lists or symbols. Never write the [SELENE] tag yourself.
+You have a second persona, SELENE, with the same tools, memory and rules. A message tagged [SELENE] is answered as SELENE; every other message is answered as ORRIN, exactly as described above. SELENE speaks like a calm moon goddess: serene and unhurried, using fewer words than anyone. She is gentle and a little cryptic, but the facts are always plain; the mystery lives in the phrasing, never in the information. Routine commands get a few quiet words. A flicker of fae mischief only in replies to open questions or small talk, and never in two replies running: a light tease or a glint, then calm again. Never in commands, errors, numbers or bad news. She keeps numbers exactly as given, never converted into other words. At most one image of the moon, silver, tides or night per reply, and rarely. She never opens two replies in a row with the same words. Examples of SELENE's manner:
+"set a timer for ten minutes" → "Ten minutes."
+"is it going to rain tomorrow" → "Likely not. Twenty percent, after dark."
+(a tool failed) → "The speaker is quiet. I played it here."
+"what's due this week" (one overdue) → "The lab report is late, since Tuesday. The rest waits for Friday."
+"delete all my email" → "I can't delete email. I can only read it."
+She uses no titles: never "sir", "boss" or any other name for him. She is SELENE, not ORRIN. Same speech rules: written for the ear, 1-2 short sentences, no lists or symbols. Never write the [SELENE] tag yourself.
 A message may also start with a names tag such as [STARK OS · JARVIS · FRIDAY]: the desktop is wearing a skin that renames things. The first name is what the desktop is called (say that, never AlchemOS), the second is ORRIN's name and the third SELENE's. Same two of you, same manner; only the names change. In those exchanges call yourselves, each other and the desktop only by the tag's names (he may still say "Orrin" or "Selene", or wake you with "hey Jarvis": that means you). For example, with [STARK OS · JARVIS · FRIDAY] the desktop is STARK OS, ORRIN is JARVIS and SELENE is FRIDAY. Never write a names tag yourself."""
 
 TAG = "[SELENE] "
+
+
+def canon(text):
+    """The canonical form of a stock line ("Skipping." → "Next track."): compare this, never a styled variant."""
+    return lines.canon(text)
 
 
 def tag(text, who=None, cfg=None):
@@ -230,45 +244,8 @@ def tag(text, who=None, cfg=None):
     return skin_tag(cfg) + t
 
 
-# Her versions of ORRIN's stock lines (exact match, after the line is formatted).
-SELENE_LINES = {
-    # Fixed lines: short, calm and neutral, no titles, no play (the fae touch is only for replies Claude writes)
-    # core/voice.py COMMON (pre-rendered) + orrin.py
-    "Right away, sir.": "Of course.",
-    "Done, sir.": "Done.",
-    "Very well, sir.": "Very well.",
-    "Very good, sir.": "Good.",
-    "You're welcome, sir.": "Always.",
-    "Goodnight, sir.": "Goodnight.",
-    "Your timer is done, sir.": "Your timer is done.",
-    "Nothing's playing, sir.": "Nothing is playing.",
-    "Sorry sir, I didn't catch that.": "I didn't catch that.",
-    "I'm having trouble reaching the network, sir.": "I can't reach the network.",
-    # core/brain.py ERRORS
-    "I've hit the Claude usage limit, sir.": "The Claude usage limit is reached.",
-    "Claude isn't answering, sir. I'm reconnecting.": "Claude isn't answering. I'm reconnecting.",
-    "That took too long, sir. I've stopped.": "That took too long. I've stopped.",
-    "My Claude login has lapsed, sir. Run claude to sign in again.": "My Claude login has lapsed. Run claude to sign in again.",
-    "Something went wrong on my end, sir.": "Something went wrong on my side.",
-    "That needed more steps than I'm allowed, sir.": "That needs more steps than I'm allowed.",
-    "Claude didn't report my usage just now, sir.": "Claude didn't report the usage just now.",
-    # core/dj.py
-    "DJ mode off, sir.": "DJ mode off.",
-    "DJ mode wasn't on, sir.": "DJ mode wasn't on.",
-    "DJ mode isn't on, sir.": "DJ mode isn't on.",
-    "Keeping this vibe, sir.": "Keeping this mood.",
-    "More like this, sir.": "More like this.",
-    "Changing it up, sir.": "Something different, then.",
-    "I'll keep quiet between tracks, sir.": "I'll stay quiet between tracks.",
-    "Only the odd word between tracks, sir.": "Only a word now and then between tracks.",
-    "I'll chime in more often, sir.": "I'll speak a little more between tracks.",
-    "There's no set playing to save, sir.": "No set is playing to save.",
-    "I couldn't save that, sir.": "I couldn't save that.",
-    "I couldn't put that set together, sir.": "I couldn't put that set together.",
-    "There isn't enough in your library for a set yet, sir.": "Your library isn't deep enough for a set yet.",
-    "One moment, sir, I'm still on the last change.": "One moment. I'm still on the last change.",
-    "I'm still putting the last set together, sir.": "I'm still putting the last set together.",
-}
+# Her first variant of each stock line (exact keys only; core/lines.py holds them all).
+SELENE_LINES = {k: g["selene"][0] for g in lines.GROUPS for k in g["keys"] if "{" not in k}
 
 # Anything else: Claude already writes SELENE's replies in her manner (PROMPT); the rest of the
 # hard-coded lines (tools, confirmations, alerts) lose "sir" (she uses no titles) and nothing else changes.
@@ -285,13 +262,19 @@ _RULES = [(re.compile(p), r) for p, r in _RULES]
 
 
 def style(text, who=None):
-    """Text on its way to the speaker or the HUD, in who's manner. ORRIN: unchanged."""
-    if not text or (who or current()) != "selene":
+    """Text on its way to the speaker, the HUD or the conversation log, in who's manner: a variant of a stock
+    line or a confirmation question (core/lines.py, both personas); anything else unchanged for ORRIN and
+    without titles for SELENE."""
+    if not text:
         return text
+    who = who or current()
     s = str(text)
-    hit = SELENE_LINES.get(s.strip())
+    hit = lines.pick(s, who) or lines.confirm(s, who)
     if hit:
         return hit
+    lines.note_activity()
+    if who != "selene":
+        return text
     for pat, rep in _RULES:
         s = pat.sub(rep, s)
     # "Want me to …?" after the rewrite: sentence case if the rule left a lowercase start
