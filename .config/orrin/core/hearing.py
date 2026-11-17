@@ -12,10 +12,16 @@ of Trevor at the desk (`orrin --record`, 2026-10-25):
 - whisper retried low-confidence audio at higher temperatures (1.1-1.7 s instead of
   0.3 s); temperature 0 only, plus a vocabulary prompt, is faster and more accurate.
 """
+import contextlib
+import difflib
+import fcntl
+import json
 import re
 import time
 
 import numpy as np
+
+from . import config as C
 
 RATE = 16000
 CHUNK = 1280                # 80 ms, what pw-record delivers per read
@@ -82,6 +88,9 @@ def _echoes_prompt(text):
         len(words) == 1 and words[0] in _VOCAB_WORDS and words[0] not in ("timer", "lights", "theme", "spotify", "monitor", "claude", "brighten"))
 
 
+_IRONISH = r"(?:item|iren|irin|irene|iran|irons|i run|i ran)"
+_THEMES = r"(?:mark (?:iii|3|three)|aurum|argent|archen|iron|verdigris|mercury|lead|solar|arctic|matrix|stark|vibranium)"
+
 # What base.en keeps getting wrong at the desk (orrin.log, 2026-10-25), fixed after the
 # fact: only in contexts where the misheard word can't be meant ("cloudy" weather is safe).
 CORRECTIONS = [
@@ -93,15 +102,187 @@ CORRECTIONS = [
     (r"^(?:bright|brighter|brite|break|brake)[.!]?$", "brighten the lights"),
     (r"\b(?:cmeo|cmo|cpo|cpu's|see pee you|c p u)\b(?=\s+(?:temp|temperature|usage|load))", "CPU"),
     (r"\bmy attempts\b", "my temps"),
+    # The mishearings that came back in a month of real use (trace.log, 2026-10-25 to 11-16), each only where
+    # the heard word can't be meant: "Iron" as item / Iren / Irin next to "theme" (5 times), "theme" as
+    # Dean / scene before a theme's name (3), "Argent" as Archen, "suspend" as suspense / fend before
+    # the system, "Discord" as disk care, "a jacket" as "jack it".
+    (rf"\b(theme(?:,| of| to| as)?\s+){_IRONISH}\b", r"\1Iron"),
+    (rf"\b{_IRONISH}(,?\s+theme)\b", r"Iron\1"),
+    (rf"\b(?:dean|deen|scene)\b,?\s+(?={_THEMES}\b)", "theme "),
+    (r"\b(theme,?\s+)(?:archen|archon|argen|argon)\b", r"\1Argent"),
+    (r"\bsuspense(?=\s+(?:the\s+)?(?:system|computer|laptop|machine|alchemos)\b)", "suspend"),
+    (r"^(?:this is\s+)?fend(?=\s+(?:the\s+)?(?:system|computer|laptop|alchemos)\b)", "Suspend"),
+    (r"\bdisk\s?care(?:\s+report)?\b", "Discord"),
+    (r"\bneed (?:to |a )?jack it\b(?=\s*(?:today|tonight|tomorrow|later|now|for\b|[.?!,]|$))", "need a jacket"),
 ]
 
 
 def correct(text):
-    """'how much cloud usage' → 'how much Claude usage'; 'break in the lights' → 'brighten the lights'."""
+    """'how much cloud usage' → 'how much Claude usage'; 'break in the lights' → 'brighten the lights';
+    then the mishearings learned from corrections (active ones only, in their context only)."""
     t = text
     for pat, rep in CORRECTIONS:
         t = re.sub(pat, rep, t, flags=re.I)
+    for pat, rep in _learned_rules():
+        t = pat.sub(rep, t)
     return t
+
+
+# ── mishearings learned from corrections ─────────────────────────────────────────────────────────────
+# "Theme, Iren." then "no, theme Iron": the pair (heard "iren", meant "iron", the word before "theme",
+# the word after "") is stored in the data dir next to learned_intents.json (untracked). After the same
+# pair has been confirmed CONFIRMS times, correct() applies it, and only between the same neighbours.
+# `orrin hearing review | forget <id> | reset`.
+CONFIRMS = 2
+MAX_SPAN = 3                 # words on either side of a pair
+MAX_PAIRS = 200
+VERSION = 1
+_WORD = re.compile(r"[a-z0-9']+")
+_cache = {"mtime": None, "rules": []}
+
+
+def store_path():
+    return C.DATA_DIR / "heard_pairs.json"         # looked up each time: tests point DATA_DIR elsewhere
+
+
+def _empty():
+    return {"version": VERSION, "next_id": 1, "pairs": {}}
+
+
+def read_store():
+    try:
+        d = json.loads(store_path().read_text())
+        return d if isinstance(d, dict) and d.get("version") == VERSION else _empty()
+    except (OSError, ValueError):
+        return _empty()
+
+
+@contextlib.contextmanager
+def _locked():
+    p = store_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with open(p.with_suffix(".lock"), "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        d = read_store()
+        yield d
+        tmp = p.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(d, indent=1, ensure_ascii=False) + "\n")
+        tmp.replace(p)
+
+
+def _words(text):
+    return _WORD.findall(str(text or "").lower())
+
+
+def pair_of(heard, meant):
+    """The words that differ between what was heard and what was meant, with the heard words' neighbours:
+    ("theme iren", "theme iron") → ("iren", "iron", "theme", ""). None unless it's one short swap."""
+    a, b = _words(heard), _words(meant)
+    ops = [o for o in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if o[0] != "equal"]
+    if len(ops) != 1 or ops[0][0] != "replace":
+        return None
+    _, i1, i2, j1, j2 = ops[0]
+    if i2 - i1 > MAX_SPAN or j2 - j1 > MAX_SPAN:
+        return None
+    h, m = " ".join(a[i1:i2]), " ".join(b[j1:j2])
+    if h.replace("'", "") == m.replace("'", ""):
+        return None
+    return h, m, a[i1 - 1] if i1 else "", a[i2] if i2 < len(a) else ""
+
+
+def learn(heard, meant, now=None):
+    """A correction showed `heard` was a mishearing of `meant` → the stored pair (one more confirmation),
+    or None if the difference isn't a short word swap."""
+    p = pair_of(heard, meant)
+    if not p:
+        return None
+    h, m, before, after = p
+    now = now or time.time()
+    with _locked() as d:
+        hit = next((r for r in d["pairs"].values()
+                    if (r["heard"], r["meant"], r["before"], r["after"]) == (h, m, before, after)), None)
+        if hit:
+            hit["confirmed"] += 1
+            hit["last"] = now
+        else:
+            if len(d["pairs"]) >= MAX_PAIRS:          # the stalest unconfirmed one makes room
+                old = min(d["pairs"].values(), key=lambda r: (r["confirmed"] >= CONFIRMS, r["last"]))
+                del d["pairs"][str(old["id"])]
+            rid = d["next_id"]
+            d["next_id"] += 1
+            hit = {"id": rid, "heard": h, "meant": m, "before": before, "after": after,
+                   "confirmed": 1, "first": now, "last": now}
+            d["pairs"][str(rid)] = hit
+        return dict(hit)
+
+
+def _rule(r):
+    """An active pair → (regex, replacement): the heard words, only between the same neighbours."""
+    heard = r"\W+".join(map(re.escape, r["heard"].split()))
+    pre = rf"(?P<pre>\b{re.escape(r['before'])}\W+)" if r["before"] else r"(?P<pre>^\W*)"
+    post = rf"(?=\W+{re.escape(r['after'])}\b)" if r["after"] else r"(?=\W*$)"
+    return re.compile(pre + rf"\b{heard}\b" + post, re.I), lambda m, w=r["meant"]: m.group("pre") + w
+
+
+def _learned_rules():
+    try:
+        mt = store_path().stat().st_mtime_ns
+    except OSError:
+        return []
+    if mt != _cache["mtime"]:
+        _cache["rules"] = [_rule(r) for r in read_store()["pairs"].values() if r["confirmed"] >= CONFIRMS]
+        _cache["mtime"] = mt
+    return _cache["rules"]
+
+
+def review():
+    return sorted(read_store()["pairs"].values(), key=lambda r: r["id"])
+
+
+def forget(rid):
+    with _locked() as d:
+        return d["pairs"].pop(str(rid).lstrip("#"), None)
+
+
+def reset():
+    with _locked() as d:
+        n = len(d["pairs"])
+        d["pairs"] = {}
+        return n
+
+
+USAGE = """usage: orrin hearing review [--json]     mishearings learned from corrections (active after {n} confirmations)
+       orrin hearing forget <id> [<id> …]
+       orrin hearing reset [--yes]""".format(n=CONFIRMS)
+
+
+def cli(argv):
+    import sys
+    cmd = argv[0] if argv else "review"
+    if cmd == "review":
+        rows = review()
+        if "--json" in argv:
+            print(json.dumps(rows))
+            return 0
+        if not rows:
+            print("Nothing learned yet.")
+        for r in rows:
+            ctx = f"{r['before'] or '^'} _ {r['after'] or '$'}"
+            state = "active" if r["confirmed"] >= CONFIRMS else f"{r['confirmed']}/{CONFIRMS}"
+            print(f"{r['id']:>4}  {state:<7} \"{r['heard']}\" → \"{r['meant']}\"  in: {ctx}  "
+                  f"last {time.strftime('%m-%d %H:%M', time.localtime(r['last']))}")
+        return 0
+    if cmd in ("forget", "remove") and len(argv) > 1:
+        gone = [r for r in map(forget, argv[1:]) if r]
+        print(f"Forgot {len(gone)}: " + ", ".join(f'"{r["heard"]}" → "{r["meant"]}"' for r in gone) if gone else "No such id.")
+        return 0 if gone else 1
+    if cmd == "reset":
+        if "--yes" not in argv and sys.stdin.isatty() and input("Forget every learned mishearing? [y/N] ").lower() != "y":
+            return 1
+        print(f"Forgot {reset()} learned mishearings.")
+        return 0
+    print(USAGE)
+    return 2
 
 
 class Endpointer:

@@ -94,6 +94,9 @@ if __name__ == "__main__" and sys.argv[1:2] == ["calendar"]:
 if __name__ == "__main__" and sys.argv[1:2] == ["wake"]:
     from core import wake                  # status / record / test / enable / disable custom wake words
     sys.exit(wake.cli(sys.argv[2:]))
+if __name__ == "__main__" and sys.argv[1:2] == ["hearing"]:
+    from core import hearing               # review / forget / reset the mishearings learned from corrections
+    sys.exit(hearing.cli(sys.argv[2:]))
 if __name__ == "__main__" and sys.argv[1:2] == ["feed"]:
     from core import feed                  # calendar / due / weather data for the HUD widgets (no Claude)
     sys.exit(feed.main(sys.argv[2:]))

@@ -652,7 +652,12 @@ to his voice on the fast path, 2–3 s through Claude.
 - **Hearing:** `orrinMic` picks the PipeWire source (AUTO follows headsets; a plug / unplug or a
   Settings change restarts capture in place, without losing the pre-wake buffer); pre-roll keeps "hey Orrin dim the lights"
   in one breath intact; Silero VAD ends the command; music ducks while listening. Barge in with
-  "Hey Orrin"; follow-ups need no wake word for 8 s.
+  "Hey Orrin"; follow-ups need no wake word for 8 s. Words base.en keeps mishearing are fixed after
+  the fact, only where the misheard word can't be meant (`core/hearing.py`: "Theme item" → "Theme
+  Iron", "Dean Argent" → "theme Argent", "suspense system" → "suspend system"). A store for
+  mishearings learned from corrections, `~/.local/share/orrin/heard_pairs.json` (never committed;
+  not filled by the voice loop yet), applies a pair after two confirmations, only between the same neighbouring words: `orrin hearing review`,
+  `orrin hearing forget <id>`, `orrin hearing reset`.
 - **Speech:** text is normalised first (`core/speech.py`: times, dates, units), the first sentence
   plays while the rest render, and stock lines are cached.
 - **Fixed lines vary:** every stock line (confirmations, "didn't catch that", errors, DJ lines) has
