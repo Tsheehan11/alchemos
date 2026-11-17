@@ -10,8 +10,14 @@ PY=.venv/bin/python
 QUIET=${1:-}
 fail=()
 
+# Each suite gets its own state dir and database, so a suite that forgets to isolate itself still
+# can't write into the live trace.log or orrin.db (the suites set their own as well).
+iso=$(mktemp -d -t orrin-check-XXXXXX)
+trap 'rm -rf "$iso"' EXIT
+
 for t in tests/test_*.py; do
-    out=$(timeout 300 "$PY" "$t" 2>&1)
+    d="$iso/$(basename "$t" .py)"; mkdir -p "$d/state"
+    out=$(XDG_STATE_HOME="$d/state" ORRIN_DB="$d/orrin.db" timeout 300 "$PY" "$t" 2>&1)
     rc=$?
     if [ $rc -ne 0 ]; then
         fail+=("$t")

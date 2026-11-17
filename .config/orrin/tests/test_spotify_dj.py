@@ -19,6 +19,7 @@ sys.path[:0] = [os.path.join(ROOT, "mcp"), ROOT]
 TMP = Path(tempfile.mkdtemp(prefix="orrin-spotify-test-"))
 os.environ["XDG_RUNTIME_DIR"] = str(TMP)
 os.environ["ORRIN_DB"] = str(TMP / "test.db")
+os.environ["XDG_STATE_HOME"] = str(TMP / "state")       # core/trace.py: never the live trace.log
 
 FAILS = []
 

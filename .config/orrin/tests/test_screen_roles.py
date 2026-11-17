@@ -13,6 +13,9 @@ from types import SimpleNamespace
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path[:0] = [os.path.join(ROOT, "mcp"), ROOT]
+ISO = Path(tempfile.mkdtemp(prefix="orrin-roles-test-"))
+os.environ["ORRIN_DB"] = str(ISO / "orrin.db")             # never the live orrin.db
+os.environ["XDG_STATE_HOME"] = str(ISO / "state")          # nor the live trace.log
 from core import config as C  # noqa: E402
 from core import fastpath as F  # noqa: E402
 from core import router_local as R  # noqa: E402

@@ -18,6 +18,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path[:0] = [os.path.join(ROOT, "mcp"), ROOT]
 TMP = Path(tempfile.mkdtemp())
 os.environ["ORRIN_DB"] = str(TMP / "orrin.db")
+os.environ["XDG_STATE_HOME"] = str(TMP / "state")       # core/trace.py: never the live trace.log
 import orrin_db as db  # noqa: E402
 from core import config as C  # noqa: E402
 from core import router_learn as L  # noqa: E402
