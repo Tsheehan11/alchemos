@@ -38,6 +38,14 @@ for g in L.GROUPS:
         check(f"{g['id']} {who} distinct", len(set(g[who])), len(g[who]))
 check("top groups exist", [t for t in TOP if t not in L.BY_ID], [])
 
+# no phrase under two keys (per persona; "X, sir." and "X." count as the same phrase)
+for who in ("orrin", "selene"):
+    owners = {}
+    for g in L.GROUPS:
+        for v in g[who]:
+            owners.setdefault(re.sub(r",? sir\b", "", v).lower(), set()).add(g["id"])
+    check(f"{who} no phrase under two keys", {v: sorted(ids) for v, ids in owners.items() if len(ids) > 1}, {})
+
 # facts: every variant carries exactly the key's fields; errors keep their key words
 fields = lambda s: sorted(re.findall(r"\{(\w+)\}", s))
 for g in L.GROUPS:

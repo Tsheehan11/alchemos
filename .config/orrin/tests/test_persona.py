@@ -60,9 +60,9 @@ check("orrin confirm", P.style("Shall I lock the screen, sir?", "orrin") in ("Sh
 
 # ── FRIDAY's manner ──
 LN.reset()
-check("friday stock", P.style("Very well, sir.", "selene") in ("Very well.", "As you wish.", "Then I won't."), True)
+check("friday stock", P.style("Very well, sir.", "selene") in LN.variants("Very well, sir.", "selene"), True)
 check("friday error", P.style("Something went wrong on my end, sir.", "selene") in
-      ("Something went wrong on my side.", "Something went astray on my side."), True)
+      LN.variants("Something went wrong on my end, sir.", "selene"), True)
 check("friday shall", P.style("Shall I lock the screen, sir?", "selene") in
       ("Shall I lock the screen?", "Shall I lock the screen? Say the word."), True)
 check("friday sir anywhere", P.style("Done. Your CPU is at sixty degrees, sir.", "selene"), "Done. Your CPU is at sixty degrees.")
@@ -169,7 +169,7 @@ hud.reply("Very well, sir.")
 check("hud friday reply", sent[0][0] == "reply" and sent[0][1][0] in LN.variants("Very well, sir.", "selene"), True)
 check("hud friday error", sent[1][:1] + sent[1][1][:1], ("error", "NO NETWORK"))
 check("hud friday error text", sent[1][1][1] in LN.variants("I'm having trouble reaching the network, sir.", "selene"), True)
-check("hud friday toast", sent[2][1][1] in ("Your timer is done.", "The timer has run out."), True)
+check("hud friday toast", sent[2][1][1] in LN.variants("Your timer is done, sir.", "selene"), True)
 check("hud friday no titles", [a for a in sent[:3] if re.search(r"\b(sir|boss)\b", " ".join(a[1]), re.I)], [])
 check("hud tool untouched", sent[3], ("tool", ("THEME → MARK III",)))
 check("hud orrin reply", sent[4][0] == "reply" and sent[4][1][0] in LN.variants("Very well, sir.", "orrin"), True)
