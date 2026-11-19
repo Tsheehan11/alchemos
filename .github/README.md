@@ -375,13 +375,19 @@ feed + SE tracker due dates, ◆ Google ◇ Outlook ▲ due, live countdowns), *
 **orrin** (listening / thinking / speaking, the request in hand, background tasks, the last command;
 click for the console), **claude usage** (tokens today / this session, Haiku vs Sonnet; Pro plan
 limits only when the Claude CLI itself reported them), **weather**, **network** (VPN, Wi-Fi,
-throughput) and **dj deck** (now playing, the DJ set, its mood and next three, MORE / LESS / START). Drag to snap, ◇ to pin above windows, × to close, right-click the empty desktop to
+throughput), **dj deck** (now playing, the DJ set, its mood and next three, MORE / LESS / START) and
+**projects** (in-progress projects from the project tracker by priority, then last worked on: progress,
+next step, days to the target date, ⊘ blocked, "idle Nd" after two weeks; the next to-do milestone underneath;
+click a row for its repo, the header for the sheet, double-click to refresh). Drag to snap, ◇ to pin above windows, × to close, right-click the empty desktop to
 make one. A new type is one QML file in `quickshell/widgets/`.
 
 Data comes to them, never polled: Orrin writes `$XDG_RUNTIME_DIR/orrin/status.json` when
 something changes, and `orrin feed` (only while an agenda / due / weather widget is up) writes
 `~/.local/share/orrin/feed/{agenda,weather}.json`: calendars every 3 min, the tracker every 15,
 weather every 30, and at once after Orrin edits the calendar or tracker. No Claude calls.
+The projects widget reads `~/.cache/alchemos/projects.json`; `ProjectsFeed.qml` runs `alchemos-projects refresh`
+every 15 min while docked and not in battery saver (with or without the widget, so Orrin's answers stay current).
+A failed refresh keeps the last good data and the card's header shows STALE.
 
 ---
 

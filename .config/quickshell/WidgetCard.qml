@@ -156,7 +156,8 @@ Item {
             onReleased: m => {
                 const wasDrag = moved;
                 finish(mapToItem(null, m.x, m.y));
-                if (!wasDrag && body.item && body.item.clicked) body.item.clicked();   // a plain click, not a drag
+                if (!wasDrag && body.item && body.item.clicked)                         // a plain click, not a drag; where
+                    body.item.clicked(body.item.mapFromItem(dragArea, m.x, m.y));       // (body coords: y < 0 = the header)
             }
             onCanceled: finish(null)
             function finish(p) {

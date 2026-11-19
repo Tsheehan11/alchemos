@@ -6,6 +6,8 @@ import Quickshell.Io
 ShellRoot {
     // started here so it watches from login (FprintWatch.qml)
     readonly property bool fprintWatching: FprintWatch.watching
+    // started here so the project tracker cache refreshes with or without a widget up (ProjectsFeed.qml)
+    readonly property bool projectsAuto: ProjectsFeed.auto
 
     // Animated hologram background, on every screen
     Variants {
