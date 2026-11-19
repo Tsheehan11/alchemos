@@ -8,7 +8,9 @@ this app created ("STARK – Assignments"): the calendar.app.created scope can't
 CalendarWriter, the one path for writes to his main calendar (calendar.events scope; every write
 logged in orrin_db.calendar_log, `orrin calendar undo`; subscribed / read-only calendars are
 refused with a reason; callers only reach it after his yes); and service("sheets"), which can only reach his SE tracker spreadsheet: the spreadsheets scope
-covers every sheet he owns, so the client refuses any request that names another (SheetGuard).
+covers every sheet he owns, so the client refuses any request that names another (SheetGuard); and
+service("sheets_read"), which can only send GET requests for his project tracker (projects.py, read-only:
+read_guard).
 
 Failures become GoogleError(kind, say, detail): `say` is a line Orrin can speak, `detail` is
 for the log / the model. Kinds: not_connected, expired (refresh token revoked or, in Testing
@@ -117,21 +119,48 @@ class SheetGuard:
         return HttpRequest(http, postproc, uri, *args, **kwargs)
 
 
+def projects_id():
+    """His project tracker spreadsheet (read-only, for projects.py; `alchemos-projects set-sheet`), or None."""
+    return secrets.get("google", "projects_sheet")
+
+
+def read_guard(sid):
+    """Request builder for the read-only Sheets client: GET only, and only for spreadsheet `sid`. Nothing
+    built through it can write, and it can't reach the SE tracker or any other file."""
+    from googleapiclient.http import HttpRequest
+
+    def build(http, postproc, uri, method="GET", *args, **kwargs):
+        m = re.match(r"https://sheets\.googleapis\.com/v4/spreadsheets/([A-Za-z0-9_-]+)(?=[/?:]|$)", uri)
+        if not sid or not m or m.group(1) != sid or str(method).upper() != "GET":
+            raise GoogleError("forbidden", "I can only read your project tracker, sir.",
+                              f"blocked a {method} Sheets request outside the read-only project sheet: {uri.split('?')[0][:120]}")
+        return HttpRequest(http, postproc, uri, method, *args, **kwargs)
+    return build
+
+
 def service(api):
-    """api: calendar | gmail | drive | sheets. Built from the bundled discovery documents (no fetch)."""
+    """api: calendar | gmail | drive | sheets | sheets_read (the project tracker, GET only). Built from the
+    bundled discovery documents (no fetch)."""
     from googleapiclient.discovery import build
     creds = credentials()
     name, version = {"calendar": ("calendar", "v3"), "gmail": ("gmail", "v1"), "drive": ("drive", "v3"),
-                     "sheets": ("sheets", "v4")}[api]
+                     "sheets": ("sheets", "v4"), "sheets_read": ("sheets", "v4")}[api]
     extra = {}
-    if api == "sheets":
+    guard = None
+    if api == "sheets_read":
+        guard = projects_id()
+        if not guard:
+            raise GoogleError("not_configured", "Your project tracker isn't set up yet, sir.",
+                              "no project sheet id in the keyring (alchemos-projects set-sheet ID)")
+        extra["requestBuilder"] = read_guard(guard)
+    elif api == "sheets":
         sid = tracker_id()
         if not sid:
             raise GoogleError("not_configured", "Your SE tracker sheet isn't set up yet, sir. Run orrin tracker find.",
                               "no tracker spreadsheet id in the keyring")
-        SheetGuard.allowed = sid
+        SheetGuard.allowed = guard = sid
         extra["requestBuilder"] = SheetGuard
-    key = (api, creds.token, SheetGuard.allowed if extra else None)
+    key = (api, creds.token, guard)
     if key not in _services:
         if len(_services) > 6:                    # old access tokens
             _services.clear()

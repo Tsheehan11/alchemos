@@ -783,7 +783,7 @@ def open_in_browser(query):
 
 
 # ── desktop widgets (quickshell/Widgets.qml, through `qs ipc call widgets …`) ──
-WIDGET_TYPES = ["clock", "timer", "stopwatch", "media", "stats", "note", "calendar", "due", "orrin", "usage", "weather", "network", "dj"]
+WIDGET_TYPES = ["clock", "timer", "stopwatch", "media", "stats", "note", "calendar", "due", "orrin", "usage", "weather", "network", "dj", "projects"]
 # spoken names → widget types (also used for move / remove targets)
 WIDGET_ALIASES = {"music": "media", "now playing": "media", "player": "media", "system": "stats", "stat": "stats",
                   "countdown": "timer", "timers": "timer", "clocks": "clock", "notes": "note", "sticky note": "note",
@@ -793,6 +793,7 @@ WIDGET_ALIASES = {"music": "media", "now playing": "media", "player": "media", "
                   "claude": "usage", "claude usage": "usage", "tokens": "usage", "token usage": "usage",
                   "forecast": "weather", "vpn": "network", "wifi": "network", "wi fi": "network", "internet": "network",
                   "dj mode": "dj", "dj set": "dj", "set list": "dj", "setlist": "dj", "deejay": "dj",
+                  "project": "projects", "project tracker": "projects", "project list": "projects", "my projects": "projects",
                   "everything": "all"}
 WIDGET_POSITIONS = ["top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right"]
 WIDGET_ROLES = {"main": "main monitor", "diag": "second monitor", "media": "laptop screen"}
@@ -916,7 +917,7 @@ def widget_add(type, screen="", position="", label="", minutes=0, seconds=0, tz=
                size=""):
     """Show a desktop widget. type: clock | timer | stopwatch | media | stats | note | calendar (agenda: main Google
     Calendar + Outlook + tracker due dates) | due (tracker) | orrin (your status + tasks) | usage (Claude tokens) |
-    weather | network (VPN + Wi-Fi) (see widget_types()).
+    weather | network (VPN + Wi-Fi) | projects (project tracker) (see widget_types()).
     screen: main monitor / second monitor / laptop screen, empty = the one in use. position: top-left …
     bottom-right, empty = the type's default. clock: tz (city or IANA zone), analog. timer: minutes/seconds.
     note: text. pinned: stays above windows. size: small | normal | large | huge (stats becomes a dashboard)."""
@@ -1616,6 +1617,14 @@ def start_task(title, instructions):
     return {"ok": True, "task": tid, "say": "I've started on that in the background, sir. I'll let you know when it's done."}
 
 
+@safe
+def project_status(name=""):
+    """His project tracker (read-only, from the cache the HUD refreshes; projects.py): no name = what's in
+    progress + the next milestone; a name = that project's progress, next step, next milestone, target, blockers."""
+    import projects
+    return projects.status(" ".join(str(name or "").split())[:80])
+
+
 # ── registry, confirmation policy, HUD labels ──
 TOOLS = {f.__name__: f for f in [
     open_app, close_focused_window, switch_workspace, move_window_to_workspace, set_theme, lights,
@@ -1624,7 +1633,7 @@ TOOLS = {f.__name__: f for f in [
     widget_add, widget_remove, widget_move, widget_reset, widget_list, set_screen_role, orrin_volume, orrin_persona, set_skin, start_task, screenshot,
     set_audio_output, set_audio_input, list_audio_devices,
     spotify_player, spotify_play, spotify_queue, spotify_like, spotify_now_playing, spotify_devices, spotify_transfer,
-    dj_start, dj_stop, dj_adjust, dj_keep, dj_chatter, dj_status, dj_save_mood,
+    dj_start, dj_stop, dj_adjust, dj_keep, dj_chatter, dj_status, dj_save_mood, project_status,
 ]}
 
 
@@ -1683,6 +1692,7 @@ def tool_label(tool, args):
         "forget": lambda: "MEMORY → FORGET",
         "open_in_browser": lambda: "BROWSER → CLAUDE",
         "weather": lambda: f"WEATHER → {v('place') or 'HOME'}",
+        "project_status": lambda: f"PROJECTS → {v('name') or 'ALL'}",
         "widget_add": lambda: f"WIDGET → {v('type')}" + (f" · {v('tz') or v('label')}" if a.get("tz") or a.get("label") else "")
                               + (f" @ {(WIDGET_ROLES.get(norm_screen(a.get('screen')) or '', '') or 'HERE').upper()}"),
         "widget_remove": lambda: f"WIDGET ✕ {v('target') or 'ALL'}" + (f" @ {v('screen')}" if a.get("screen") else ""),

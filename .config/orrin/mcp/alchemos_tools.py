@@ -140,7 +140,7 @@ Position = Literal["", "top-left", "top", "top-right", "left", "center", "right"
 
 @mcp.tool(structured_output=False)
 def widget_add(type: Literal["clock", "timer", "stopwatch", "media", "stats", "note", "calendar", "due", "orrin",
-                             "usage", "weather", "network", "dj"], screen: str = "",
+                             "usage", "weather", "network", "dj", "projects"], screen: str = "",
                position: Position = "", label: str = "", minutes: float = 0, seconds: float = 0, tz: str = "",
                analog: bool = False, text: str = "", pinned: bool = False,
                size: Literal["", "small", "normal", "large", "huge"] = "") -> str:
@@ -149,7 +149,7 @@ def widget_add(type: Literal["clock", "timer", "stopwatch", "media", "stats", "n
     playing. stats = CPU/RAM/temp/battery (large / huge = full dashboard). note: text. calendar = agenda (main Google
     Calendar + Outlook + tracker due dates, live countdowns). due = tracker deadlines. orrin = your own status, tasks and
     last command. usage = Claude tokens today / this session. weather = home weather. network = VPN + Wi-Fi. dj = now playing + DJ set (mood,
-    next three).
+    next three). projects = his project tracker (in-progress projects, progress, next steps, next milestone).
     pinned = stays above windows. Placing one of these needs no calendar or email read: it's just a widget."""
     return out(A.widget_add(type, screen, position, label, minutes, seconds, tz, analog, text, pinned, size))
 
@@ -312,6 +312,14 @@ def dj_control(action: Literal["stop", "keep_vibe", "status", "chatter_off", "ch
     if action == "status":
         return out(A.dj_status())
     return out(A.dj_chatter(action.split("_", 1)[1]))
+
+
+@mcp.tool(structured_output=False)
+def project_status(name: str = "") -> str:
+    """His personal project tracker (read-only): name empty = projects in progress with their progress and the next
+    milestone; a project name ("Orrin", "AlchemOS") = its progress, next step, next milestone, target date and
+    blockers. The result carries a spoken line in "say"."""
+    return out(A.project_status(name))
 
 
 @mcp.tool(structured_output=False)

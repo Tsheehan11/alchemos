@@ -119,7 +119,7 @@ WPOS = (r"(?:the )?(?:(?:top|bottom|upper|lower)(?: (?:left|right|center|centre|
         r"(?: (?:top|bottom))?)(?: corner| side| of the screen)?")
 WTYPE = (r"(clock|timer|countdown|stopwatch|sticky note|note|now playing|music|media|player|system stats|stats|"
          r"calendar|agenda|schedule|due dates|deadlines|due|orrin status|jarvis status|orrin|jarvis|claude usage|token usage|usage|weather|"
-         r"network|vpn|wi ?fi|dj|widget|everything)s?(?: widgets?| card| player)?")
+         r"network|vpn|wi ?fi|dj|project tracker|project list|project|widget|everything)s?(?: widgets?| card| player)?")
 BARE_MUSIC = re.compile(r"(?:start|open|give me|bring up|pull up|set up|kill|cancel|close|clear|stop)(?: me)?(?: up)? "
                         r"(?:the |my |a |that |this )?(?:music|song|spotify|tunes)")
 WSIZE = r"(?:(big|large|huge|giant|massive|full|small|tiny|little|full size|full screen) )?"
@@ -128,12 +128,14 @@ WSIZES = {"big": "large", "large": "large", "huge": "huge", "giant": "huge", "ma
 WTARGET = {"countdown": "timer", "sticky note": "note", "now playing": "media", "music": "media", "player": "media",
            "system stats": "stats", "widget": "all", "everything": "all", "agenda": "calendar", "schedule": "calendar",
            "due dates": "due", "deadlines": "due", "orrin status": "orrin", "jarvis status": "orrin", "claude usage": "usage", "token usage": "usage",
-           "vpn": "network", "wifi": "network", "wi fi": "network"}
+           "vpn": "network", "wifi": "network", "wi fi": "network",
+           "project": "projects", "project tracker": "projects", "project list": "projects"}
 # The widgets added with the agenda: shown only when called a widget / card (else "show the weather" is a question)
 NEW_WIDGETS = [(r"calendar|agenda|schedule", "calendar", "Agenda"), (r"due dates?|deadlines?|what's due|due|tracker|assignments?", "due", "Due dates"),
                (r"(?:orrin|jarvis)(?: status)?|status|assistant", "orrin", "Status"), (r"claude(?: usage)?|token usage|tokens?|usage", "usage", "Usage"),
                (r"weather|forecast", "weather", "Weather"), (r"network|vpn|wi ?fi|internet", "network", "Network"),
-               (r"dj(?: mode| set)?|set ?list|deejay", "dj", "DJ deck")]
+               (r"dj(?: mode| set)?|set ?list|deejay", "dj", "DJ deck"),
+               (r"projects?(?: tracker| list)?", "projects", "Projects")]
 LIGHTS = r"(?:the |my )?(?:lights?|strip|led strip|leds)"
 
 
@@ -142,6 +144,12 @@ LIGHTS = r"(?:the |my )?(?:lights?|strip|led strip|leds)"
 PERSONA = re.compile(r"(?:(?:switch|change|swap|go|flip|hand (?:it |me )?(?:over|back))(?: (?:it|me|back|over))*(?: to| for)|"
                      r"(?:let me|can i|i want to|i'd like to) (?:talk|speak) to|(?:put|bring|get)(?: back)?|"
                      r"give me) (jarvis|friday|orrin|oren|orin|selene|selena|celine)(?: (?:back|on|instead|mode|please|now))*")
+# "what's next on Orrin?" / "how far along is AlchemOS?": a project from his project tracker by name. Matched before
+# TRAILER (which would drop a trailing "Orrin"), and only when the name is a project in the cache (projects.py).
+PROJECT_Q = re.compile(r"(?:what's|what is|whats) (?:the )?next(?: step| milestone)? (?:on|for|with) (?:the |my )?(.+?)(?: project)?|"
+                       r"how far along (?:is|are) (?:the |my )?(.+?)(?: project)?|"
+                       r"how(?:'s| is) (?:the |my )?(.+?)(?: project)? (?:coming along|progressing)|"
+                       r"(?:what's the )?(?:status|progress) (?:on|of) (?:the |my )?(.+?)(?: project)?")
 # how Whisper spells the AlchemOS names, and which persona each is
 PERSONA_WORDS = {"orrin": "orrin", "oren": "orrin", "orin": "orrin", "selene": "selene", "selena": "selene", "celine": "selene",
                  "jarvis": "orrin", "friday": "selene"}      # the pre-AlchemOS names
@@ -190,6 +198,13 @@ def _clause(t, last_query):
     m = PERSONA.fullmatch(FILLER.sub("", t).strip())
     if m:
         return [step("orrin_persona", lambda r: r.get("say") or "Done.", name=PERSONA_WORDS.get(m.group(1), m.group(1)))]
+    m = PROJECT_Q.fullmatch(FILLER.sub("", t).strip().rstrip("?. "))
+    if m:
+        import projects
+        named = next(g for g in m.groups() if g)
+        hit = projects.match_name(named, [p["name"] for p in (projects.load() or {}).get("projects") or []])
+        if hit and len(named.split()) <= len(hit.split()) + 1:
+            return [step("project_status", lambda r: r.get("say") or "I couldn't read your projects, sir.", name=hit)]
     sk = _skin(TRAILER.sub("", FILLER.sub("", t)).strip())
     if sk:
         return [step("set_skin", lambda r: r.get("say") or "Done.", name=sk)]
@@ -458,6 +473,8 @@ def _widget(t):
     if (scr or pos) and W(rf"(?:move|send|drag|shift) (?:the |my |that |this )?{WTYPE}|(?:put|bring) (?:the |my |that |this ){WTYPE}"):
         kind = m.group(1) or m.group(2)
         target = WTARGET.get(kind, kind)
+        if target == "projects" and not A.widget_showing("projects"):     # not a panel either: one is up or it's an add
+            return [step("widget_add", f"Projects{_on(scr)}.", type="projects", **where)]
         return [step("widget_move", "Moved.", target=target, **where)]
     # Whisper drops articles: "put weather in the centre of the laptop screen" moves it if one is up;
     # with none showing it's an add ("put music on monitor 2" → a now-playing card), below
@@ -499,6 +516,9 @@ def _widget(t):
     for words, kind, name in NEW_WIDGETS:
         if W(rf"{show} (?:the |a |an |my )?{WSIZE}(?:{words}) (?:widget|card)"):
             return [step("widget_add", f"{name}{_on(scr)}.", type=kind, size=WSIZES.get(m.group(1) or "", ""), **where)]
+    # the projects card is never a screen role or a question once a screen / position is named
+    if (scr or pos) and W(rf"(?:{show}|put) (?:the |a |my )?{WSIZE}projects?(?: tracker| list)?"):
+        return [step("widget_add", f"Projects{_on(scr)}.", type="projects", size=WSIZES.get(m.group(1) or "", ""), **where)]
     if W(r"(?:add|make|put up|create|leave|show|pin up|write)(?: me)? (?:a )?(?:sticky )?note(?: saying| that says| reading| with| to)? (.+)"):
         text = m.group(1).strip()
         return [step("widget_add", f"Noted{_on(scr)}.", type="note", text=text[:1].upper() + text[1:], **where)]

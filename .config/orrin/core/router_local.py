@@ -383,12 +383,20 @@ def slot_shuffle(t):
     return "shuffle_off" if re.search(r"\b(?:off|stop|no more|disable|don't)\b", t) else "shuffle_on"
 
 
+def slot_project(t):
+    """A project from his project tracker named in t (from the cache; projects.py), else ""."""
+    import projects
+    data = projects.load() or {}
+    return projects.match_name(t, [p["name"] for p in data.get("projects") or []]) or ""
+
+
 SLOTS = {"app": slot_app, "theme": slot_theme, "percent": slot_percent, "workspace": slot_workspace,
          "minutes": slot_minutes, "timer_label": slot_timer_label, "screen": slot_screen, "position": slot_position,
          "tz": slot_tz, "place": slot_place, "onoff": slot_onoff, "light_mode": slot_light_mode, "mute": slot_mute,
          "vpn": slot_vpn, "power": slot_power, "uwcs_host": slot_uwcs_host,
          "role_screen": slot_role_screen, "screen_role": slot_screen_role,
-         "audio_out": slot_audio_out, "audio_in": slot_audio_in, "shuffle": slot_shuffle}
+         "audio_out": slot_audio_out, "audio_in": slot_audio_in, "shuffle": slot_shuffle,
+         "project": slot_project}
 # Slot types whose values are a closed set (used to map Claude's calls back to an intent)
 DOMAINS = {"screen_role": set(A.SCREEN_ROLES), "onoff": {"on", "off"}, "light_mode": {"music", "theme", "auto"}, "mute": {"mute", "unmute"},
            "vpn": {"disconnect", "connect_proton", "open_school_login"},
@@ -466,6 +474,7 @@ DESCRIBE = {
     "set_audio_input": "switch the microphone to the {device}", "spotify.like": "save this song to your library",
     "dj.start": "start DJ mode", "dj.stop": "stop DJ mode", "dj.more": "play more like this", "dj.less": "play less like this",
     "dj.keep": "keep this vibe going", "spotify.shuffle": "turn shuffle {action}",
+    "projects.status": "check your project tracker",
 }
 
 

@@ -669,6 +669,12 @@ to his voice on the fast path, 2–3 s through Claude.
   carry example exchanges, and no two replies in a row open with the same words. Every variant of the
   common lines is pre-rendered for both voices (the cache holds 800 lines).
 - **Memory:** "remember that…", reminders and facts live in `~/.local/share/orrin/orrin.db`.
+- **Project tracker (read-only):** a second Google Sheet of personal projects, read from the cache
+  `~/.cache/alchemos/projects.json` only. `project_status` answers "what's next on Orrin?" / "how far along
+  is AlchemOS?" locally (fast path by project name, router intent `projects.status`; no Claude). The cache is
+  written by `alchemos-projects refresh` (`mcp/projects.py`) through a Sheets client that can only send GET
+  requests for that one sheet (`google_api.read_guard`); the SE tracker keeps its own guard and is the only
+  sheet Orrin can write. Set it up with `alchemos-projects set-sheet <ID or URL>` (the id goes in the keyring).
 - **CLI:** `orrin --text "…" [--dry-run]`, `--misses`, `--log`, `--facts`, `--reminders`,
   `--say "…"`, `--trace` (wake score, VAD, transcript, route, latency), `--record [MIN]`.
 

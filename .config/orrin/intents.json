@@ -1172,6 +1172,30 @@
         "has the exam been graded"
       ]
     },
+    "projects.status": {
+      "tool": "project_status",
+      "slots": {
+        "name": "project?"
+      },
+      "must_not": "\\b(?:due|assignments?|homework|deadlines?|grades?|marks?|exams?|midterms?|quiz|weather|widgets?|card)\\b",
+      "say": "@say",
+      "examples": [
+        "how are my projects going",
+        "what am i working on",
+        "what's in progress on my project tracker",
+        "how far along is my desk project",
+        "what's next on the voice assistant",
+        "what's the next step for my app",
+        "project status",
+        "give me a project update",
+        "how's the climbing project coming along",
+        "what's my next milestone",
+        "where am i on my side projects",
+        "how much of the app is done",
+        "how far along is alchemos",
+        "what's next on orrin"
+      ]
+    },
     "set_audio_output": {
       "tool": "set_audio_output",
       "slots": {

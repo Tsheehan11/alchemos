@@ -1,0 +1,4 @@
+#!/bin/sh
+# The project tracker cache for the HUD's projects widget and Orrin (see ~/.config/orrin/mcp/projects.py):
+#   alchemos-projects refresh [-q] | show | set-sheet ID | status [NAME]
+exec setpriv --no-new-privs "$HOME/.config/orrin/.venv/bin/python" -I "$HOME/.config/orrin/mcp/projects.py" "$@"
