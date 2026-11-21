@@ -724,6 +724,22 @@ under a running hyprlock: the suspend hooks only reset a wedged reader once no l
 
 Install with `fish ~/.config/hypr/fprint-install.fish` (keeps `.orig` backups; run while unlocked).
 
+**Windows drive and SysRq.** The Windows NTFS partition (Steam / Heroic libraries) is automounted:
+mounted on first access, unmounted after 60 s idle, so a hard power-off rarely catches it mounted
+rw (Steam keeps it busy while it runs). There is no ntfs3 `force`, so a dirty volume keeps failing
+to mount; the failure shows a notification to boot Windows and run `chkdsk /f`. Magic SysRq is
+limited to the REISUB keys (`kernel.sysrq = 244`), the safe way out of a frozen session.
+
+| Installed file | Source in this repo |
+| --- | --- |
+| `/etc/fstab` (the `/mnt/windows` line) | `hypr/system/fstab-windows` (fill in the UUID) |
+| `/etc/sysctl.d/99-sysrq.conf` | `hypr/system/99-sysrq.conf` |
+| `/etc/systemd/system/mnt-windows.mount.d/notify-on-failure.conf` | `hypr/system/mnt-windows-notify-on-failure.conf` |
+| `/etc/systemd/system/windows-mount-notify.service` | `hypr/system/windows-mount-notify.service` |
+| `/usr/local/bin/windows-mount-notify` (root-owned) | `hypr/system/windows-mount-notify` |
+
+Installed by hand (`sudo install …`, then `systemctl daemon-reload` and `sysctl --system`).
+
 **Lid.** Docked, closing the lid does nothing. Undocked, `hypr/lid.sh` shuts the doors, waits for
 hyprlock, then turns the screen off; logind suspends and hypridle holds sleep until the lock is up.
 While hyprlock opens the fingerprint reader (about half a second after it starts), `alchemos-lock.sh`

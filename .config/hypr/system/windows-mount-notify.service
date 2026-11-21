@@ -1,0 +1,7 @@
+[Unit]
+Description=Notify the HUD when /mnt/windows fails to mount
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/windows-mount-notify
+TimeoutStartSec=6min

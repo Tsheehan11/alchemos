@@ -2,12 +2,11 @@
 # alchemos-quit: fully quit the focused app (Super + Shift + Q), not just close its window.
 #   Steam        → steam -shutdown   (closing its window only hides it to the tray)
 #   anything else → SIGTERM the window's PID, SIGKILL after 3 s if it's still alive
-# Never touches Quickshell, Hyprland, or the orrin services. Shows a HUD toast "Quit <app>".
+# Never touches Quickshell, Hyprland, or the orrin services. Shows a short notification "Quit <app>".
 set -u
 
-toast() {   # HUD toast; desktop notification (mako) if the HUD is down
-    qs ipc call orrin toast "QUIT" "$1" >/dev/null 2>&1 ||
-        notify-send -a AlchemOS -t 2500 "Quit $1" >/dev/null 2>&1 || true
+toast() {   # short (2.5 s) notification through mako, styled like the HUD
+    notify-send -a AlchemOS -t 2500 "Quit $1" >/dev/null 2>&1 || true
 }
 
 win=$(hyprctl activewindow -j 2>/dev/null) || exit 0

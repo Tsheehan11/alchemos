@@ -1,0 +1,26 @@
+#!/bin/bash
+# Run by windows-mount-notify.service (OnFailure= of mnt-windows.mount).
+# Shows one HUD notification per boot when the Windows NTFS drive fails to mount.
+set -u
+USER_UID=1000
+USER_NAME=$(getent passwd "$USER_UID" | cut -d: -f1)
+FLAG=/run/windows-mount-notified
+[ -e "$FLAG" ] && exit 0
+
+if journalctl -k -b --since=-10min --no-pager -o cat | grep -qiE 'ntfs3.*(dirty|force)'; then
+    title="Windows drive needs chkdsk"
+    body="Boot Windows and run chkdsk /f"
+else
+    title="Windows drive failed to mount"
+    body="See: journalctl -b -u mnt-windows.mount"
+fi
+
+# Wait (up to 5 min) for the session bus and a notification server (the HUD's
+# Notifications.qml). Sending before one owns the name makes D-Bus activate
+# Plasma's 60 s notification stub instead.
+as_user() { runuser -u "$USER_NAME" -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$USER_UID/bus "$@"; }
+have_server() { [ -S /run/user/$USER_UID/bus ] && as_user busctl --user status org.freedesktop.Notifications >/dev/null 2>&1; }
+for _ in $(seq 60); do have_server && break; sleep 5; done
+have_server || exit 0
+
+as_user notify-send -u critical -a AlchemOS -i drive-harddisk "$title" "$body" && touch "$FLAG"

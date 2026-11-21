@@ -1,0 +1,6 @@
+# /etc/fstab line for the Windows NTFS partition (Steam / Heroic libraries), not a full fstab.
+# Automount: mounted on first access, unmounted after 60 s idle, so a hard power-off is far
+# less likely to catch it mounted rw. No ntfs3 "force": a dirty volume must keep failing to
+# mount (mnt-windows-notify-on-failure.conf then says to run chkdsk /f in Windows).
+# UUID from: lsblk -f (the Windows "OS" partition).
+UUID=<windows-partition-uuid>  /mnt/windows  ntfs3  uid=1000,gid=1000,rw,exec,nofail,x-systemd.automount,x-systemd.idle-timeout=60  0 0
