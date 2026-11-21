@@ -161,6 +161,7 @@ watcher; the HUD starts Orrin (the service) when docked.
 | `Super + D` | Peek: hide every window on this workspace to see the desktop; again to bring them back |
 | `Super + Shift + R` | fuzzel (plain launcher) |
 | `Super + Q` / `F` / `V` | Close / fullscreen / float window |
+| `Super + Shift + Q` | Fully quit the focused app (`alchemos-quit`): Steam gets `steam -shutdown`, anything else SIGTERM, then SIGKILL after 3 s. Never touches Quickshell, Hyprland or Orrin |
 | `Super + ←↑→↓` | Move focus (`+ Shift`: move window) |
 | `Super + 1…9` | Workspace (`+ Shift`: send window there) |
 | `Super + drag` | Left: move window · right: resize |

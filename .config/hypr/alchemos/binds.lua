@@ -20,6 +20,7 @@ bind("SHIFT + R", exec(menu))
 bind("E",      exec(files))
 bind("B",      exec(browser))
 bind("Q",      hl.dsp.window.close())
+bind("SHIFT + Q", exec("alchemos-quit"))              -- fully quit the focused app (steam -shutdown; else TERM → KILL after 3 s)
 bind("F",      hl.dsp.window.fullscreen({ mode = "fullscreen" }))
 bind("V",      hl.dsp.window.float({ action = "toggle" }))
 bind("SHIFT + V", exec("qs ipc call roles cycle"))    -- what this screen's HUD shows: AUTO → CLOCK → STATS → MUSIC → NONE
