@@ -142,7 +142,7 @@ Singleton {
             if (!p) { ch[a] = now; continue; }
             const pv = root.lastVisible[a] === true, nv = n.mon && root.visibleOn(n.mon, n);
             const same = Math.abs(p.x - n.x) < 2 && Math.abs(p.y - n.y) < 2 && Math.abs(p.w - n.w) < 2 && Math.abs(p.h - n.h) < 2;
-            if (pv && nv && p.mon === n.mon && !same) {
+            if (pv && nv && p.mon === n.mon && !same && n.fs !== 2 && p.fs !== 2) {     // fullscreen on / off only hides
                 ch[a] = now;
                 root.moved(p.mon, a, root.local(p), root.local(n));
             } else if (pv && !nv) {
