@@ -27,6 +27,8 @@ Usage:
   alchemos-govee override <hud> --clear    remove one (no args: list them)
   alchemos-govee calibrate [--show|--reset] test colours on the strip, nudge r/g/b per hue, saved as hue_balance
   alchemos-govee oneshot <name>            play an animation without the daemon
+  alchemos-govee season <twinkle|off>      a season's lights (the HUD's Season.qml): twinkle = white
+                                        sparkles over the theme colour while the strip is idle
   alchemos-govee scan
 """
 import base64, json, math, os, queue, shutil, signal, socket, struct, subprocess, sys, syslog, threading, time
@@ -37,6 +39,8 @@ CONFIG, THEME, CAVA_CONF = CFG_DIR / "config.json", CFG_DIR / "theme.json", CFG_
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
 SOCK = RUNTIME / "alchemos-govee.sock"
 GAME_STATE = RUNTIME / "alchemos-game" / "state.json"   # alchemos-game (combat mode): {"active": true, …}
+SEASON_FILE = RUNTIME / "alchemos-govee" / "season"       # the season's lights ("twinkle" | absent = none), set by the HUD
+SEASON_LIGHTS = ("twinkle",)
 
 MCAST, SCAN_PORT, LISTEN_PORT, CMD_PORT = "239.255.255.250", 4001, 4002, 4003
 
@@ -716,10 +720,47 @@ def anim_listen(p, a, cur, fps, n):  # Jarvis heard "hey Jarvis": a quick swell 
     yield from fade(peak, cur, 0.38, fps, n)
 
 
+class Twinkle:
+    """A season's sparkles: a few segments at a time ease toward white and back over the base frame.
+    frame(base, now) is pure apart from its own sparkle list, so tests and anim_twinkle can drive time."""
+
+    def __init__(self, n, seed=None):
+        import random
+        self.n, self.rnd, self.sparks, self.next_t = n, random.Random(seed), [], None
+
+    def frame(self, base, now):
+        if self.next_t is None:
+            self.next_t = now
+        while now >= self.next_t:
+            busy = {s[0] for s in self.sparks}
+            free = [i for i in range(self.n) if i not in busy]
+            if free and len(self.sparks) < max(2, self.n // 4):
+                self.sparks.append((self.rnd.choice(free), self.next_t, self.rnd.uniform(0.9, 1.5)))
+            self.next_t += self.rnd.uniform(0.2, 0.5)
+        out = list(base)
+        keep = []
+        for seg, t0, dur in self.sparks:
+            u = (now - t0) / dur
+            if u >= 1:
+                continue
+            keep.append((seg, t0, dur))
+            k = math.sin(math.pi * max(0.0, u)) ** 2
+            out[seg] = mix(out[seg], WHITE, 0.7 * k)
+        self.sparks = keep
+        return out
+
+
+def anim_twinkle(p, a, cur, fps, n):  # a season's sparkles for ~4 s (the daemon plays them while idle; this is the test)
+    tw, base = Twinkle(n), _seg(cur, n)
+    for k in range(int(4 * fps)):
+        yield tw.frame(base, k / fps)
+    yield base
+
+
 ANIMS = {"boot": anim_boot, "login": anim_login, "unlock": anim_unlock, "lock": anim_lock,
          "logout": anim_logout, "shutdown": anim_shutdown, "sleep": anim_sleep, "wake": anim_wake}
-EXTRA_ANIMS = {"theme": anim_theme, "park": anim_park, "alert": anim_alert, "listen": anim_listen}
-QUIET_ANIMS = {"alert", "listen"}   # only on a lit strip: never turn it on, wake it or override "off"  # not system events; played by the daemon / `anim`
+EXTRA_ANIMS = {"theme": anim_theme, "park": anim_park, "alert": anim_alert, "listen": anim_listen, "twinkle": anim_twinkle}
+QUIET_ANIMS = {"alert", "listen", "twinkle"}   # only on a lit strip: never turn it on, wake it or override "off"  # not system events; played by the daemon / `anim`
 GOES_DARK = {"logout", "shutdown", "sleep"}
 
 
@@ -797,6 +838,8 @@ class Daemon:
         self.seg_lvl = [0.0] * self.nseg
         self.suspending = False   # between PrepareForSleep(true) and the resume handling
         self.logind = None
+        self.season = read_season()   # a season's lights while idle (SEASON_FILE)
+        self.twinkle, self.last_twinkle = Twinkle(self.nseg), 0.0
 
     def loop_fps(self):
         # segment frames need the faster loop; whole-strip output is throttled to max_fps anyway
@@ -841,7 +884,7 @@ class Daemon:
                 "rgb": [int(x) for x in self.cur], "cava": self.cava is not None,
                 "parked": self.parked, "docked": docked(), "home": at_home(self.cfg),
                 "segments": self.nseg, "stream": self.strip.stream, "fps": self.fps,
-                "anim_speed": self.speed, "anim": self.anim_name,
+                "anim_speed": self.speed, "anim": self.anim_name, "season": self.season or None,
                 "inhibitor": bool(self.logind and self.logind.fd is not None)}
 
     # --- audio via cava ---
@@ -933,6 +976,16 @@ class Daemon:
             if active != self.combat:
                 self.combat = active
                 log("combat mode", "on: theme glow" if active else "off: music sync back")
+        try:
+            m = SEASON_FILE.stat().st_mtime
+        except OSError:
+            m = None
+        if self.mtimes.get(SEASON_FILE) != m:
+            self.mtimes[SEASON_FILE] = m
+            season = read_season()
+            if season != self.season:
+                self.season = season
+                log("season lights", season or "off")
         if self.strip.ip is None and now - self.last_scan > 30:
             self.last_scan = now
             self.strip.ip = resolve_ip(self.cfg)
@@ -1153,6 +1206,10 @@ class Daemon:
             return scale(mix(p, a, self.flash * 0.85), floor + (1 - floor) * self.level)
         return scale(p, self.cfg.get("idle_level", 1.0))
 
+    def twinkling(self):
+        return (self.season == "twinkle" and self.cfg.get("mode") in ("auto", "theme")
+                and not self.locked and not self.combat)
+
     def set_power(self, on):
         self.strip.power(on)
         self.powered = on
@@ -1194,6 +1251,13 @@ class Daemon:
         k = 0.55 if music else 0.2  # per-step smoothing tuned for 12 steps/s
         self.cur = mix(self.cur, t, 1 - (1 - k) ** (12 / self.fps))
         self.curf = solid(self.cur, self.nseg)
+        if self.strip.stream and not music and self.twinkling():  # a season: sparkles over the steady colour, 10 fps
+            if now - self.last_twinkle >= 0.1:
+                self.last_twinkle = now
+                if self.twinkle.n != self.nseg:
+                    self.twinkle = Twinkle(self.nseg)
+                self.strip.frame(self.twinkle.frame(self.curf, now))
+            return
         if self.strip.stream:  # stay in razer mode: no re-enable stall before the next animation
             self.strip.frame(self.curf)
         else:
@@ -1468,11 +1532,27 @@ def main(argv):
         _poke()
     elif cmd == "calibrate":
         calibrate(args)
+    elif cmd == "season":
+        if not args or args[0] not in SEASON_LIGHTS + ("off",):
+            sys.exit("usage: alchemos-govee season <" + "|".join(SEASON_LIGHTS + ("off",)) + ">")
+        if args[0] == "off":
+            SEASON_FILE.unlink(missing_ok=True)
+        else:
+            SEASON_FILE.parent.mkdir(parents=True, exist_ok=True)
+            SEASON_FILE.write_text(args[0] + "\n")
     elif cmd == "scan":
         for d in scan():
             print(f"{d.get('sku')}  {d['ip']}  {d.get('device')}")
     else:
         sys.exit(__doc__)
+
+
+def read_season():
+    try:
+        v = SEASON_FILE.read_text().strip()
+    except OSError:
+        return ""
+    return v if v in SEASON_LIGHTS else ""
 
 
 def _poke():

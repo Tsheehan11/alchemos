@@ -375,6 +375,11 @@ the DreamView "razer" stream):
 - **Tuning** in `govee/config.json`: `idle_level`, `music_floor`, `music_gain`, `gamma`,
   `white_balance`, `segment_fps`, `anim_speed`, `require_docked`, `silence_seconds`.
 - **Colour overrides** for hues LEDs render badly: `alchemos-govee override "#ff5a4d" "#ff2000"`.
+- **Seasons:** while a season with lights is on (Settings → APPEARANCE → SEASONS → Season lights), the
+  HUD runs `alchemos-govee season twinkle`: in `theme` mode (and `auto` with no music playing), a few
+  segments at a time sparkle white over the theme colour at 10 fps. Not while locked, asleep, parked
+  or in combat mode. The state is in `$XDG_RUNTIME_DIR/alchemos-govee/season` (`season off` removes
+  it); `alchemos-govee anim twinkle` plays 4 s of it.
 - Test an animation with `alchemos-govee anim unlock`; see the rest with `alchemos-govee` (no args).
 
 ### Seasons
