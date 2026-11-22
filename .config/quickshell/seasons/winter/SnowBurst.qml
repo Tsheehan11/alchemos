@@ -14,10 +14,12 @@ ShaderEffect {
     property real drift: 0
     property real seed: 0
     property real gravity: 900
+    property real lift: 0            // px/s upward at the start (snow knocked up out of the bank)
     property var spanList: []        // [[x0, x1], …] up to 4
     property color snow: "#f4f8ff"
 
-    readonly property real life: 0.3 + Math.sqrt(2 * Math.max(1, ground - edgeY) / gravity)
+    readonly property real rise: lift * lift / (2 * gravity)        // how high lifted flakes go
+    readonly property real life: 0.3 + lift / gravity + Math.sqrt(2 * Math.max(1, ground - edgeY + rise) / gravity)
     readonly property bool done: age >= life
     readonly property real sx0: spanList.length ? spanList[0][0] : 0
     readonly property real sx1: spanList.length ? spanList[spanList.length - 1][1] : 0
@@ -26,7 +28,7 @@ ShaderEffect {
     // the band the flakes are in right now
     readonly property real te0: Math.max(0, age - 0.25)
     x: Math.floor(sx0 - reach)
-    y: Math.floor(edgeY - 10 + 0.5 * gravity * te0 * te0)
+    y: Math.floor(lift > 0 ? edgeY - 10 - rise : edgeY - 10 + 0.5 * gravity * te0 * te0)
     width: Math.ceil(sx1 - sx0 + 2 * reach)
     height: Math.max(1, Math.ceil(Math.min(ground + 2, edgeY + 4 + 40 * age + 0.5 * gravity * age * age) - y))
 

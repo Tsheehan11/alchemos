@@ -16,6 +16,10 @@ Item {
 
     function c(a) { return Qt.rgba(ice.r, ice.g, ice.b, a); }
 
+    // static: flattened into one texture, so a host that redraws every frame (graphs, the visualizer) draws
+    // one quad for it instead of five items
+    layer.enabled: true
+
     // panel: all four inner edges, the top one deepest (frost gathers where the cold air sits)
     Rectangle {
         visible: fr.edge === "panel"

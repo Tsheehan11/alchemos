@@ -9,12 +9,13 @@
         "backdrop": "SnowAmbient.qml",
         "frost": "Frost.qml",
         "lock": "LockSnow.qml",
+        "pile": "WinterPile.qml",
         "lights": "twinkle",
         "sound": "sounds/snow-soft.wav"
     },
     "params": {
-        "capMax": 6, "column": 4, "buildMinutes": 10,
-        "bankMax": 36, "bankGap": 12, "meltSeconds": 180,
+        "capMax": 14, "column": 4, "buildSeconds": 60,
+        "bankMax": 40, "meltSeconds": 180,
         "gravity": 900, "frostDepth": 6
     },
     "colors": { "snow": "#f4f8ff", "shade": "#b9c9e2", "frost": "#dbe9ff", "rime": "#ffffff" },

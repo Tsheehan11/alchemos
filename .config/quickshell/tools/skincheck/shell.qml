@@ -41,9 +41,10 @@ ShellRoot {
         ["control", 900, 1000, "ControlCenter.qml", { modelData: root.screenOf(900, 1000), wifiOn: true, ssid: "HOME-5G", btOn: true, brightness: 0.7, powerProfile: "balanced" }, { arm: () => LauncherState.controlOpen = true }],
         // Seasons: the WINTER pack on (mocks/Season.qml forced for every "season-" render), in this skin's look
         ["season-bar", 1600, 34, "Bar.qml", { modelData: root.screenOf(1600, 34) }, { settle: 900 }],
-        ["season-frames", 760, 300, seasonFrames, {}],
+        ["season-frames", 760, 320, seasonFrames, {}],
         ["season-overlay", 1600, 1000, seasonOverlay, {}],
         ["season-burst", 1600, 1000, seasonBurst, { age: 0.45 }],
+        ["season-dent", 700, 80, seasonDent, {}],
         ["season-ambient", 1600, 1000, "seasons/winter/SnowAmbient.qml", { t: 13.7, live: true, density: 3 }, { settle: 1200 }],
         ["season-lock", 1280, 800, "SkinScene.qml", { doorP: 1, isMain: true }, { settle: 1500 }]
     ]
@@ -134,7 +135,8 @@ ShellRoot {
     Component {
         id: seasonFrames
         Row {
-            x: 20; y: 20; spacing: 20
+            x: 20; y: 40; spacing: 20
+            Component.onCompleted: Qt.callLater(() => Season.fillRequested())     // piles full
             HudFrame { width: 340; height: 240; title: "FRAME"; detail: "frost" }
             HudFrame { width: 340; height: 240; title: "PANEL"; fill: 0.6 }
         }
@@ -163,6 +165,25 @@ ShellRoot {
                     item.fill();
                     item.fall("a2", { x: 792, y: 120, w: 792, h: 860 }, 1, 0);
                     item.flush();
+                }
+            }
+        }
+    }
+    // Seasons: a full pile with the mouse brush's dent mid-sweep (dent.frag)
+    Component {
+        id: seasonDent
+        Item {
+            Rectangle { x: 40; y: 40; width: 620; height: 30; color: Theme.d(0.95); border.color: Theme.p(0.6) }
+            Loader {
+                source: "seasons/winter/SnowCap.qml"
+                onLoaded: {
+                    item.capMax = 14; item.ov = 5; item.colW = 4; item.width = 155 * 4 + 10; item.x = 35;
+                    item.y = 40 - item.base;
+                    const h = [];
+                    for (let i = 0; i < 155; i++) h.push(14 * (0.8 + 0.15 * Math.sin(i / 9)));
+                    item.heights = h;
+                    item.shown = true;
+                    item.dentX0 = 250; item.dentX1 = 330; item.dentR = 12; item.denting = true;
                 }
             }
         }
