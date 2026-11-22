@@ -74,7 +74,9 @@ Singleton {
         return Quickshell.env("HOME") + "/.config/hypr/alchemos-lock-bg-" + screenName + ".png";
     }
     function bgKey(size, main) {
-        return ["v5", Skin.current, Theme.hex(Theme.primary), Theme.hex(Theme.secondary), Theme.hex(Theme.bg), size, main ? "main" : "other"].join(" ");
+        const k = ["v5", Skin.current, Theme.hex(Theme.primary), Theme.hex(Theme.secondary), Theme.hex(Theme.bg), size, main ? "main" : "other"];
+        if (Season.on && Season.effect("lock") !== "") k.push("season:" + Season.activeId);   // a season's lock touch (SkinScene)
+        return k.join(" ");
     }
 
     // Snapshot every screen's shut doors, then start the lock screen

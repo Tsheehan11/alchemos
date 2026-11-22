@@ -1,0 +1,25 @@
+{
+    "//": "A season pack (docs/SEASONS.md). Effects name QML files in this folder (false or left out = none); lights is an alchemos-govee animation, sound a file played with pw-play. Keys starting with // are notes.",
+    "id": "winter",
+    "name": "WINTER",
+    "priority": 0,
+    "auto": [{ "from": "12-01", "to": "03-10" }],
+    "effects": {
+        "overlay": "SnowOverlay.qml",
+        "backdrop": "SnowAmbient.qml",
+        "frost": "Frost.qml",
+        "lock": "LockSnow.qml",
+        "lights": "twinkle",
+        "sound": "sounds/snow-soft.wav"
+    },
+    "params": {
+        "capMax": 6, "column": 4, "buildMinutes": 10,
+        "bankMax": 36, "bankGap": 12, "meltSeconds": 180,
+        "gravity": 900, "frostDepth": 6
+    },
+    "colors": { "snow": "#f4f8ff", "shade": "#b9c9e2", "frost": "#dbe9ff", "rime": "#ffffff" },
+    "variants": {
+        "alchemos": { "colors": { "frost": "#e6eefb", "shade": "#c3bfb6" }, "frostStyle": "engraved" },
+        "legacy": { "colors": { "frost": "theme:primary" }, "frostStyle": "holo" }
+    }
+}

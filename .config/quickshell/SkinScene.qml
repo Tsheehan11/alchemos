@@ -28,4 +28,12 @@ Item {
                 if (k in item) item[k] = Qt.binding(() => wrap[k]);
         }
     }
+    // a season's touch on the lock scene (Season.qml): on the live doors and in the captured lock pictures
+    Loader {
+        id: seasonFx
+        anchors.fill: parent
+        active: Season.on && Season.effect("lock") !== ""
+        source: active ? Season.effect("lock") : ""
+        onLoaded: if ("doorP" in item) item.doorP = Qt.binding(() => wrap.doorP)
+    }
 }

@@ -38,12 +38,20 @@ ShellRoot {
         ["shot-sweep", 900, 560, shotFx, { t: 0.55 }],
         ["shot-seal", 900, 560, shotFx, { t: 0.8 }],
         ["shot-calm", 900, 560, shotFx, { t: 0.5, calm: true }],
-        ["control", 900, 1000, "ControlCenter.qml", { modelData: root.screenOf(900, 1000), wifiOn: true, ssid: "HOME-5G", btOn: true, brightness: 0.7, powerProfile: "balanced" }, { arm: () => LauncherState.controlOpen = true }]
+        ["control", 900, 1000, "ControlCenter.qml", { modelData: root.screenOf(900, 1000), wifiOn: true, ssid: "HOME-5G", btOn: true, brightness: 0.7, powerProfile: "balanced" }, { arm: () => LauncherState.controlOpen = true }],
+        // Seasons: the WINTER pack on (mocks/Season.qml forced for every "season-" render), in this skin's look
+        ["season-bar", 1600, 34, "Bar.qml", { modelData: root.screenOf(1600, 34) }, { settle: 900 }],
+        ["season-frames", 760, 300, seasonFrames, {}],
+        ["season-overlay", 1600, 1000, seasonOverlay, {}],
+        ["season-burst", 1600, 1000, seasonBurst, { age: 0.45 }],
+        ["season-ambient", 1600, 1000, "seasons/winter/SnowAmbient.qml", { t: 13.7, live: true, density: 3 }, { settle: 1200 }],
+        ["season-lock", 1280, 800, "SkinScene.qml", { doorP: 1, isMain: true }, { settle: 1500 }]
     ]
     function screenOf(w, h) { return { name: "DP-1", x: 0, y: 0, width: w, height: h }; }
     // put back what an entry's arm() changed
     function disarm() {
         Perf.liveAll = false; Perf.time = 0; Theme.presetIndex = 0;
+        if (typeof Season !== "undefined" && "forced" in Season) Season.forced = root.loading.indexOf("season-") === 0;
         LauncherState.open = false; LauncherState.overviewOpen = false; LauncherState.controlOpen = false;
     }
     property int i: -1
@@ -53,9 +61,9 @@ ShellRoot {
         if (i >= gallery.length) { root.checkNamer(); root.checkSwitch(() => { console.log("SKINCHECK done"); Qt.quit(); }); return; }
         const g = gallery[i];
         if (!g[3] || (Quickshell.env("SKINCHECK_SKIP") || "").split(",").indexOf(g[0]) >= 0) { console.log("SKINCHECK skip " + g[0]); next(); return; }
+        root.loading = g[0];
         root.disarm();
         stage.width = g[1]; stage.height = g[2];
-        root.loading = g[0];
         const opt = g[5];
         settle.interval = opt && opt.settle ? opt.settle : 700;
         if (opt) {                    // a window: its required properties at creation, then arm() opens it
@@ -119,6 +127,62 @@ ShellRoot {
         onTriggered: {
             if (ld.status === Loader.Error || !ld.item) { console.log("SKINCHECK FAIL " + root.loading + ": did not load"); root.next(); return; }
             stage.grabToImage(r => { r.saveToFile(root.out + "/" + root.loading + ".png"); console.log("SKINCHECK ok " + root.loading); root.next(); });
+        }
+    }
+
+    // Seasons: frost on the shared frames
+    Component {
+        id: seasonFrames
+        Row {
+            x: 20; y: 20; spacing: 20
+            HudFrame { width: 340; height: 240; title: "FRAME"; detail: "frost" }
+            HudFrame { width: 340; height: 240; title: "PANEL"; fill: 0.6 }
+        }
+    }
+    // Seasons: the WINTER overlay over three stand-in windows (mocks/SeasonWindows.qml), caps filled, then one
+    // window's snow falling and some already in the bank
+    Component {
+        id: seasonOverlay
+        Item {
+            Repeater {
+                model: SeasonWindows.layout["DP-1"]
+                delegate: Rectangle {
+                    required property var modelData
+                    x: modelData.x; y: modelData.y; width: modelData.w; height: modelData.h
+                    color: Theme.d(0.95); border.color: Theme.p(0.6); border.width: 2
+                    z: modelData.floating ? 1 : 0
+                }
+            }
+            Loader {
+                anchors.fill: parent
+                z: 2
+                source: "seasons/winter/SnowOverlay.qml"
+                onLoaded: {
+                    item.screenName = "DP-1"; item.live = true;
+                    item.sync();
+                    item.fill();
+                    item.fall("a2", { x: 792, y: 120, w: 792, h: 860 }, 1, 0);
+                    item.flush();
+                }
+            }
+        }
+    }
+    // Seasons: one burst of falling snow at a fixed moment
+    Component {
+        id: seasonBurst
+        Item {
+            id: sb
+            property real age: 0.45
+            Loader {
+                anchors.fill: parent
+                source: "seasons/winter/SnowBurst.qml"
+                onLoaded: {
+                    item.edgeY = 200; item.ground = 990; item.colW = 4; item.amount = 1; item.seed = 3;
+                    item.spanList = [[100, 700], [900, 1500]];
+                    item.snow = Season.color("snow", "#f4f8ff");
+                    item.age = Qt.binding(() => sb.age);
+                }
+            }
         }
     }
 

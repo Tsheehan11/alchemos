@@ -393,6 +393,17 @@ while locked, while the screens settle after a monitor change, in the overview a
 screenshots, and on any screen with a fullscreen window. `qs ipc call season status` says why.
 See `quickshell/docs/SEASONS.md`.
 
+**WINTER** (AUTO: 1 Dec – 10 Mar): snow builds up on the top edges of the visible windows (up to 6 px
+in about 10 minutes). It falls when a window closes, and shakes off when a window moves (up to 2 s
+late for a mouse drag, which sends no event). It piles into a snowbank along the bottom of the screen,
+kept inside the bottom gap where windows reach it, which melts within about 3 minutes. Light snow
+falls on the desktop behind the windows. The bar and the HUD panels get frost on their edges, and
+the lock doors get a drift and falling snow, which also shows on the lock-screen pictures. Caps are
+static pictures and falling snow is a shader on the shared effects clock, so a built-up desktop costs
+nothing. Measured on the Core Ultra 9 185H, docked: qs idle with snow built up shows no difference
+from the season off (within noise, ~21 % of one core either way); closing 5 windows in about a
+second adds ~4.5 % of one core for those seconds.
+
 ### Orrin voice presets and settings
 
 Settings → ORRIN: Claude model (`auto` = Haiku, Sonnet when needed · or haiku / sonnet / opus),

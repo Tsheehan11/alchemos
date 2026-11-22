@@ -56,6 +56,8 @@ Item {
         font.family: Style.fonts.body; font.pixelSize: 11
     }
 
+    SeasonFrost { edge: "panel" }      // a season's frost on the panel's edges (Season.qml; nothing while off)
+
     Item {
         id: body
         anchors.fill: parent

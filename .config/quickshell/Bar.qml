@@ -58,6 +58,8 @@ PanelWindow {
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.p(0.5) }
     }
 
+    SeasonFrost { edge: "bar" }        // a season's frost along the bar (Season.qml; nothing while off)
+
     // Left: name + workspace dots
     Row {
         anchors.left: parent.left

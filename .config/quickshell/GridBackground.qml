@@ -37,6 +37,17 @@ PanelWindow {
         anchors.fill: parent
         source: Skin.component("backdrop")
     }
+    // a season's snowfall on the desktop (Season.qml; behind the windows, frozen and faded with the backdrop)
+    Loader {
+        id: seasonFx
+        anchors.fill: parent
+        active: Season.on && Theme.cfg.seasonDensity > 0 && Season.effect("backdrop") !== ""
+        source: active ? Season.effect("backdrop") : ""
+    }
+    Binding { target: seasonFx.item; property: "modelData"; value: bg.modelData; when: seasonFx.status === Loader.Ready }
+    Binding { target: seasonFx.item; property: "t"; value: bg.t; when: seasonFx.status === Loader.Ready }
+    Binding { target: seasonFx.item; property: "live"; value: bg.live && Season.liveOn(bg.modelData.name); when: seasonFx.status === Loader.Ready }
+    Binding { target: seasonFx.item; property: "density"; value: Theme.cfg.seasonDensity; when: seasonFx.status === Loader.Ready }
     Binding { target: scene.item; property: "modelData"; value: bg.modelData; when: scene.status === Loader.Ready }
     Binding { target: scene.item; property: "t"; value: bg.t; when: scene.status === Loader.Ready }
     Binding { target: scene.item; property: "live"; value: bg.live; when: scene.status === Loader.Ready }
