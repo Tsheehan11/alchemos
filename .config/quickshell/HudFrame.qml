@@ -57,6 +57,7 @@ Item {
     }
 
     SeasonFrost { edge: "panel" }      // a season's frost on the panel's edges (Season.qml; nothing while off)
+    SeasonPile { key: "frame:" + f.title }   // …and its pile on the top edge
 
     Item {
         id: body

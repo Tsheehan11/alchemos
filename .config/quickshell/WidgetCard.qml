@@ -45,6 +45,10 @@ Item {
     width: Math.ceil(card.width * k)
     height: Math.ceil(card.height * k)
 
+    // a season's pile on the card's top edge (Season.qml; nothing while off). Told when it's dragged /
+    // resized so the snow can slide off; dragging itself is unchanged
+    SeasonPile { key: wc.wid; moving: wc.dragging || wc.resizing; above: wc.pinned; z: 20 }
+
     // dragging / resizing: the card is held at dragX / dragY; after the drop it stays there until
     // the new spot is saved (held), so it doesn't jump back for a frame
     property bool dragging: false

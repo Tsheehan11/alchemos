@@ -1,6 +1,6 @@
 pragma Singleton
 // Seasons: where the windows are, for a pack's overlay (docs/SEASONS.md). Only works while a season
-// is on (Season.on); otherwise it holds nothing and listens to nothing.
+// is shown (Season.present: on, or melting after it was turned off); otherwise it holds nothing.
 //
 // Geometry: Hyprland.toplevels' lastIpcObject (at, size, floating, fullscreen, focusHistoryID,
 // pinned, workspace) re-read over the socket after window / workspace events (80 ms debounce), plus a
@@ -32,7 +32,7 @@ import Quickshell.Hyprland
 Singleton {
     id: root
 
-    readonly property bool active: Season.on
+    readonly property bool active: Season.present
     readonly property int settleMs: 600
     property int border: 2
     property int rounding: 4

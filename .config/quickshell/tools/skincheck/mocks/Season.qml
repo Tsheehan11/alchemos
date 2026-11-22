@@ -12,6 +12,20 @@ Singleton {
     readonly property string packId: "winter"
     readonly property string activeId: forced ? "winter" : ""
     readonly property bool on: forced
+    readonly property bool present: forced
+    readonly property bool melting: false
+    readonly property string shownId: activeId
+    readonly property real buildup: 1
+    readonly property int maxBursts: 6
+    property int bursts: 0
+    function capPx(h) { return 14 * (h || 1440) / 1440; }
+    function bankPx(h) { return 40 * (h || 1440) / 1440; }
+    function growing(k, v) {}
+    function keep(k, v) {} function kept(k) { return undefined; }
+    readonly property int tickMs: 5000
+    signal tick()
+    function takeBurst() { return true; } function endBurst() {} function melted(k, a) {}
+    signal spill(string screen, real x0, real x1, real y, real depth, real drift)
     readonly property bool live: forced
     readonly property string pausedWhy: forced ? "" : "off"
     readonly property var listed: ["winter"]

@@ -50,7 +50,7 @@ ShellRoot {
 
     // Seasons (Season.qml, docs/SEASONS.md): the pack's overlay over the windows, only while a season is on
     LazyLoader {
-        active: Season.on
+        active: Season.present             // stays while a turned-off season's snow melts
         Variants {
             model: Quickshell.screens
             SeasonLayer {}

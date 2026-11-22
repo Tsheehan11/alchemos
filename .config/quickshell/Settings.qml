@@ -648,7 +648,7 @@ PanelWindow {
                         Text {
                             width: parent.width; wrapMode: Text.WordWrap
                             text: Season.mode === "auto" ? (Season.activeId ? Season.nameOf(Season.activeId) + " is in season now" : "Nothing is in season today")
-                                : Season.on && !Season.live ? "Paused: " + Season.pausedWhy : ""
+                                : Season.melting ? "Melting away" : Season.on && !Season.live ? "Paused: " + Season.pausedWhy : ""
                             visible: text !== ""
                             color: Theme.textSoft; font.family: Style.fonts.body; font.pixelSize: 12
                         }
@@ -678,6 +678,19 @@ PanelWindow {
                             onDec: Theme.cfg.seasonBuildup = Math.max(0.25, Theme.cfg.seasonBuildup / 2)
                             onInc: Theme.cfg.seasonBuildup = Math.min(4, Theme.cfg.seasonBuildup * 2)
                         }
+                        Stepper {
+                            width: parent.width; label: "Snow on windows"; hint: "Deepest pile on windows, widgets and panels (at 1440p)"
+                            valueText: Theme.cfg.seasonCapMax + " PX"
+                            onDec: Theme.cfg.seasonCapMax = [6, 10, 14, 20, 28].filter(v => v < Theme.cfg.seasonCapMax).pop() || 6
+                            onInc: Theme.cfg.seasonCapMax = [6, 10, 14, 20, 28].find(v => v > Theme.cfg.seasonCapMax) || 28
+                        }
+                        Stepper {
+                            width: parent.width; label: "Snowbank"; hint: "How high snow piles along the bottom of the screen (at 1440p)"
+                            valueText: Theme.cfg.seasonBankMax > 0 ? Theme.cfg.seasonBankMax + " PX" : "NONE"
+                            onDec: Theme.cfg.seasonBankMax = [0, 20, 40, 60, 80].filter(v => v < Theme.cfg.seasonBankMax).pop() || 0
+                            onInc: Theme.cfg.seasonBankMax = [0, 20, 40, 60, 80].find(v => v > Theme.cfg.seasonBankMax) || 80
+                        }
+                        Toggle { width: parent.width; label: "Mouse brush"; hint: "The cursor pushes snow aside and knocks some loose"; checked: Theme.cfg.seasonBrush; onToggled: Theme.cfg.seasonBrush = !Theme.cfg.seasonBrush }
                         Toggle { width: parent.width; label: "Season sounds"; hint: "A soft sound when a lot of snow falls"; checked: Theme.cfg.seasonSounds; onToggled: Theme.cfg.seasonSounds = !Theme.cfg.seasonSounds }
                         Toggle { width: parent.width; label: "Season lights"; hint: "The light strip joins in while a season is on"; checked: Theme.cfg.seasonLights; onToggled: Theme.cfg.seasonLights = !Theme.cfg.seasonLights }
                     }

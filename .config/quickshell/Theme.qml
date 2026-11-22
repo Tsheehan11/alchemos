@@ -121,6 +121,9 @@ Singleton {
             property string seasonPack: "winter"        // a folder in quickshell/seasons/
             property int seasonDensity: 1               // ambient snowfall on the desktop: 0 none … 3 heavy
             property real seasonBuildup: 1.0            // how fast snow builds up on windows (0.25 – 4)
+            property int seasonCapMax: 14               // snow on windows, widgets and panels: px at 1440p (scaled per screen)
+            property int seasonBankMax: 40              // the snowbank along the bottom: px at 1440p (0 = none)
+            property bool seasonBrush: true             // the cursor pushes snow aside (cursor read from Hyprland's socket)
             property bool seasonSounds: false           // a soft sound when a lot of snow falls
             property bool seasonLights: true            // the Govee strip twinkles while a season is on
         }

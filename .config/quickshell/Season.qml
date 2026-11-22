@@ -8,6 +8,7 @@ pragma Singleton
 // Hidden until unlocked: a phrase in the app search (isSecret) or `qs ipc call season set …`.
 // Off (the default), nothing of a pack is created: shell.qml's overlay, the frost and lock hooks
 // and the desktop hook are all inactive Loaders.
+// Turned off, the pack's overlay stays (`present`, `melting`) until its snow has melted (melted()).
 //   qs ipc call season set off|auto|always · pack <id> · status · fill (test: every visible cap full)
 import QtQuick
 import Qt.labs.folderlistmodel
@@ -68,21 +69,76 @@ Singleton {
         return ids.length ? ids[0] : "";
     }
     readonly property string activeId: mode === "always" ? (packs[packId] ? packId : "") : mode === "auto" ? autoId : ""
-    readonly property var manifest: activeId ? packs[activeId] : null
-    readonly property bool on: !!manifest
+    readonly property bool on: !!(activeId && packs[activeId])
 
-    // An effect's QML in the active pack ("" = the pack has none of that kind)
+    // Turned off (or switched to another pack), the last pack stays while its snow melts: `present` and
+    // `melting` until every overlay reports nothing left (melted()), at most 15 minutes
+    property string lingerId: ""
+    property bool lingering: false
+    onActiveIdChanged: {
+        if (root.activeId) { root.lingering = false; root.lingerId = root.activeId; root.left = ({}); }
+        else if (root.lingerId) { root.lingering = true; root.left = ({}); lingerLimit.restart(); }
+    }
+    Timer { id: lingerLimit; interval: 900000; onTriggered: root.lingering = false }
+    readonly property string shownId: activeId || (lingering ? lingerId : "")
+    readonly property var manifest: shownId ? packs[shownId] || null : null
+    readonly property bool present: !!manifest
+    readonly property bool melting: present && !on
+    property var left: ({})                  // screen → snow still there (px, summed), while melting
+    // done once every screen's overlay has reported and nothing anyone reported is left (a pile with no
+    // snow reporting first mustn't end it)
+    function melted(key, amount) {
+        const l = Object.assign({}, root.left); l[key] = amount; root.left = l;
+        if (!root.melting || Object.keys(SeasonWindows.mons).some(n => !(n in l))) return;
+        if (Object.keys(l).every(k => !(l[k] > 0.05))) root.lingering = false;
+    }
+
+    // An effect's QML in the shown pack ("" = the pack has none of that kind)
     function effect(kind) {
         const e = root.manifest && root.manifest.effects ? root.manifest.effects[kind] : "";
-        return typeof e === "string" && e !== "" && /\.qml$/.test(e) ? Qt.resolvedUrl("seasons/" + root.activeId + "/" + e) : "";
+        return typeof e === "string" && e !== "" && /\.qml$/.test(e) ? Qt.resolvedUrl("seasons/" + root.shownId + "/" + e) : "";
     }
     function effectValue(kind) { return root.manifest && root.manifest.effects ? root.manifest.effects[kind] || "" : ""; }
+
+    // Heights from Settings (px on a 1440 px tall screen, scaled to the screen it's on)
+    function capPx(screenH) { return Math.max(2, Number(Theme.cfg.seasonCapMax) || root.param("capMax", 14)) * (screenH || 1440) / 1440; }
+    function bankPx(screenH) { const v = Number(Theme.cfg.seasonBankMax); return Math.max(0, isNaN(v) ? root.param("bankMax", 40) : v) * (screenH || 1440) / 1440; }
+    readonly property real buildup: Math.max(0.25, Math.min(4, Number(Theme.cfg.seasonBuildup) || 1))
+
+    // ── Growth / melt clock: one tick every 5 s for every pile on every screen (their updates land in the
+    // same frame), only while something still grows or melts. A pile that is full unregisters and costs
+    // nothing until something (a dent, a new window) makes it grow again.
+    property var growers: ({})
+    function growing(key, v) {
+        if ((root.growers[key] === true) === !!v) return;
+        const g = Object.assign({}, root.growers);
+        if (v) g[key] = true; else delete g[key];
+        root.growers = g;
+    }
+    readonly property bool anyGrowing: Object.keys(growers).length > 0
+    // A pile's state by key, for hosts that get re-created (a Repeater whose model is rebuilt on every stats
+    // refresh): the new pile picks up where the old one was. Plain object, nothing binds to it.
+    property var store: ({})
+    function keep(key, v) { root.store[key] = v; }
+    function kept(key) { return root.store[key]; }
+    readonly property int tickMs: 5000
+    signal tick()
+    Timer { interval: root.tickMs; repeat: true; running: root.live && (root.anyGrowing || root.melting); onTriggered: root.tick() }
+
+    // At most maxBursts falling-snow bursts at once on all screens; the rest goes straight to the bank
+    readonly property int maxBursts: 6
+    property int bursts: 0
+    function takeBurst() { if (root.bursts >= root.maxBursts) return false; root.bursts++; return true; }
+    function endBurst() { root.bursts = Math.max(0, root.bursts - 1); }
+    // Snow coming off something the overlay doesn't own (a widget, a panel): screen coordinates, the span
+    // [x0, x1] at y, about `depth` px of snow along it, drifting `drift` px/s. The screen's overlay drops it.
+    signal spill(string screen, real x0, real x1, real y, real depth, real drift)
 
     // ── The look: manifest → its variant for this skin → the skin's own "seasons" entry ──
     readonly property var look: {
         const m = root.manifest || {};
         const v = (m.variants || {})[Skin.current] || {};
-        const s = ((Skin.data && Skin.data.seasons) || {})[root.activeId] || {};
+        const s = ((Skin.data && Skin.data.seasons) || {})[root.shownId] || {};
         const out = { params: Object.assign({}, m.params || {}, v.params || {}, s.params || {}),
                       colors: Object.assign({}, m.colors || {}, v.colors || {}, s.colors || {}) };
         for (const k of Object.keys(v).concat(Object.keys(s)))
@@ -99,14 +155,14 @@ Singleton {
     }
 
     // ── When effects pause (overlay hidden, timers stopped, nothing falling) ──
-    readonly property string pausedWhy: !on ? "off"
+    readonly property string pausedWhy: !present ? "off"
         : GameMode.active ? "combat"
         : PowerMode.saver ? "battery saver"
         : LockState.doors !== "open" ? "locked"
         : Hotplug.settling ? "screens settling"
         : LauncherState.overviewOpen ? "overview"
         : Shot.hiding ? "screenshot" : ""
-    readonly property bool live: on && pausedWhy === ""
+    readonly property bool live: present && pausedWhy === ""
     // per screen: also a fullscreen window or a game on it (SeasonWindows.fullscreen, Perf.gameScreens)
     function liveOn(screenName) {
         return root.live && SeasonWindows.fullscreen[screenName] !== true && Perf.gameScreens[screenName] !== true;
@@ -137,7 +193,7 @@ Singleton {
         const f = root.effectValue("sound");
         if (!Theme.cfg.seasonSounds || !f || !root.live || Date.now() - root.lastSound < 4000) return;
         root.lastSound = Date.now();
-        Quickshell.execDetached(["pw-play", "--volume", "0.5", Quickshell.shellPath("seasons/" + root.activeId + "/" + f)]);
+        Quickshell.execDetached(["pw-play", "--volume", "0.5", Quickshell.shellPath("seasons/" + root.shownId + "/" + f)]);
     }
 
     // ── Unlock: a phrase in the app search (Qt.md5 of it; the phrase isn't kept anywhere) ──
@@ -182,8 +238,9 @@ Singleton {
     function report(key, v) { const r = Object.assign({}, root.reports); r[key] = v; root.reports = r; }
     function status() {
         return JSON.stringify({ unlocked: root.unlocked, mode: root.mode, pack: root.packId, active: root.activeId,
-                                packs: root.listed, live: root.live, paused: root.pausedWhy,
-                                fullscreen: SeasonWindows.fullscreen, effects: root.on ? root.reports : {} });
+                                packs: root.listed, live: root.live, paused: root.pausedWhy, melting: root.melting,
+                                bursts: root.bursts, growing: Object.keys(root.growers), brush: SeasonCursor.active ? (SeasonCursor.fast ? Math.round(1000 / SeasonCursor.fastMs) + " Hz" : "4 Hz") : "off",
+                                fullscreen: SeasonWindows.fullscreen, effects: root.present ? root.reports : {} });
     }
-    onOnChanged: if (!on) root.reports = ({})
+    onPresentChanged: if (!present) { root.reports = ({}); root.bursts = 0; root.growers = ({}); }
 }
