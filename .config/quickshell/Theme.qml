@@ -91,7 +91,9 @@ Singleton {
             property bool cursorAnimated: true         // spinning arc-reactor busy cursor (static frame when off)
             property int cursorOpacity: 45             // cursor body fill, % (20–90)
             property real panelOpacity: 0.85           // HUD panel backgrounds: settings, control center, search (0.5–1)
-            property var customPresets: []             // user presets: [{ name, primary, secondary, background }]
+            property var customPresets: []             // user presets: [{ name, glyph, primary, secondary, background, tokens?, glow?, targets? }] (extras: themeSchema)
+            property var themeExtras: ({})             // the look's own extras: { tokens, glow, targets } (the theme editor; {} = everything derived)
+            property var themePreview: null            // the look before a theme PREVIEW, until KEEP / REVERT; put back at start-up if the HUD died mid-preview
             // Combat mode (GameMode.qml); the alchemos-game daemon reads these too
             property bool gameAuto: true                // engage when a game window opens / gamemode starts
             property bool gameHypr: true                // blur, shadows, animations off + tearing for the game
@@ -126,12 +128,22 @@ Singleton {
     // which plays its own transition.
     signal presetApplied(var preset)
     property bool switchingSkin: false
-    function applyPreset(p) {
-        const changed = adapter.preset !== p.name || adapter.primary !== filled(p).primary;
+    // force: ignite even when the name and primary stay (the theme editor's PREVIEW of an edited look)
+    function applyPreset(p, force) {
+        const changed = force === true || adapter.preset !== p.name || adapter.primary !== filled(p).primary;
         adapter.preset = p.name;
+        const ex = extrasOf(p);
         p = filled(p);
         for (const k of presetFields) adapter[k] = p[k];
+        if (JSON.stringify(adapter.themeExtras || {}) !== JSON.stringify(ex)) adapter.themeExtras = ex;
         if (changed && !switchingSkin && loaded) presetApplied(p);
+    }
+    // A saved look put back exactly as it was (a theme preview's REVERT, a crash mid-preview): no ignite
+    function restoreLook(r) {
+        if (!r || !r.name) return;
+        adapter.preset = r.name;
+        for (const k of presetFields) if (isHex(r[k])) adapter[k] = r[k];
+        adapter.themeExtras = extrasOf(r);
     }
 
     // ── Custom presets ──────────────────────────
@@ -184,7 +196,8 @@ Singleton {
     // ── Skins ───────────────────────────────────
     // Each skin keeps its own last look; switching saves the one being left and puts the other back.
     function lookRecord() {
-        return { name: adapter.preset, primary: adapter.primary, secondary: adapter.secondary, background: adapter.background };
+        return Object.assign({ name: adapter.preset, primary: adapter.primary, secondary: adapter.secondary, background: adapter.background },
+                             adapter.themeExtras || {});
     }
     // r: a saved look; builtins: the skin's own presets (passed in: during a switch Theme.presets may still
     // be the old skin's); fallback: what an empty record gets
@@ -194,6 +207,7 @@ Singleton {
         if (built) { applyPreset(built); return; }      // built-in / custom: its current colours
         adapter.preset = r.name;                        // CUSTOM (hand-mixed): the colours as they were
         for (const k of presetFields) adapter[k] = typeof r[k] === "string" && r[k] ? r[k] : fallback[k];
+        adapter.themeExtras = extrasOf(r);
     }
     // Once: settings from before skins. A STARK OS preset in use becomes its metal (MARK III → IRON) and is
     // kept as the legacy skin's look; a custom look stays as it is, for both skins.
@@ -340,6 +354,7 @@ Singleton {
         const entry = { name: name };
         if (glyph) entry.glyph = String(glyph);
         for (const k of presetFields) entry[k] = adapter[k];
+        Object.assign(entry, extrasOf(adapter.themeExtras));      // the editor's tokens / targets go with it
         const list = (adapter.customPresets || []).filter(c => c.name !== name);
         list.push(entry);
         adapter.customPresets = list;     // new array → JsonAdapter notices and saves
@@ -349,6 +364,108 @@ Singleton {
     function deletePreset(name) {
         adapter.customPresets = (adapter.customPresets || []).filter(c => c.name !== name);
         if (adapter.preset === name) adapter.preset = "CUSTOM";   // colours stay as they are
+    }
+    // Saves a whole preset entry (the theme editor's SAVE, an import): { name, glyph, primary, secondary,
+    // background, tokens?, glow?, targets? }. Same name rules as savePreset. "" on success, else the reason.
+    function saveEntry(e) {
+        const name = presetName(e && e.name);
+        if (name === "") return "Give it a name";
+        if (isBuiltin(name) || name === "CUSTOM") return name + " is a built-in name";
+        for (const k of presetFields) if (!isHex(e[k])) return "bad colour " + k;
+        const entry = { name: name };
+        if (e.glyph) entry.glyph = String(e.glyph).slice(0, 4);
+        for (const k of presetFields) entry[k] = e[k].toLowerCase();
+        Object.assign(entry, extrasOf(e));
+        const list = (adapter.customPresets || []).filter(c => c.name !== name);
+        list.push(entry);
+        adapter.customPresets = list;
+        return "";
+    }
+
+    // ── Theme schema ────────────────────────────
+    // A theme = the three base colours plus optional extras; anything an extra leaves out stays derived the
+    // way it always was, so a preset without extras (every built-in, every custom preset saved before the
+    // editor) looks exactly as before. Stored flat in customPresets / themeExtras:
+    //   tokens   { text, textSoft, dim, faint, deep }    HUD colours derived from the base colours otherwise
+    //   glow     0.3..2                                  halo multiplier on top of the skin's (Style.glow)
+    //   targets  { govee: { primary, accent }, kitty: { foreground, background, cursor, palette: [16] },
+    //              cursor: { color }, hyprlock: { primary, secondary, background, muted },
+    //              vscode: { background, foreground, keywords, strings, functions, numbers, types, comments } }
+    // Exported as ~/.config/alchemos/themes/<name>.theme.json (themeFile / entryOfFile):
+    //   { schema: "alchemos-theme", version: 1, name, glyph, colors: { primary, secondary, background, …tokens },
+    //     glow, targets }
+    readonly property string themeSchema: "alchemos-theme"
+    readonly property int themeVersion: 1
+    readonly property var tokenKeys: ["text", "textSoft", "dim", "faint", "deep"]
+    readonly property var targetFields: ({
+        govee: ["primary", "accent"],
+        kitty: ["foreground", "background", "cursor"],
+        cursor: ["color"],
+        hyprlock: ["primary", "secondary", "background", "muted"],
+        vscode: ["background", "foreground", "keywords", "strings", "functions", "numbers", "types", "comments"]
+    })
+    function isHex(v) { return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v); }
+    // Only the valid parts of a record's extras, empties dropped: { tokens?, glow?, targets? }
+    function extrasOf(src) {
+        const out = {};
+        if (!src || typeof src !== "object") return out;
+        const tk = {};
+        for (const k of tokenKeys) if (src.tokens && isHex(src.tokens[k])) tk[k] = src.tokens[k].toLowerCase();
+        if (Object.keys(tk).length) out.tokens = tk;
+        if (typeof src.glow === "number" && isFinite(src.glow) && Math.abs(src.glow - 1) > 0.001)
+            out.glow = Math.round(Math.max(0.3, Math.min(2, src.glow)) * 100) / 100;
+        const tg = {};
+        const st = src.targets && typeof src.targets === "object" ? src.targets : {};
+        for (const t in targetFields) {
+            const o = st[t] && typeof st[t] === "object" ? st[t] : {};
+            const r = {};
+            for (const f of targetFields[t]) if (isHex(o[f])) r[f] = o[f].toLowerCase();
+            if (t === "kitty" && Array.isArray(o.palette) && o.palette.some(isHex))
+                r.palette = Array.from({ length: 16 }, (_, i) => isHex(o.palette[i]) ? o.palette[i].toLowerCase() : "");
+            if (Object.keys(r).length) tg[t] = r;
+        }
+        if (Object.keys(tg).length) out.targets = tg;
+        return out;
+    }
+    // preset entry → the exported file
+    function themeFile(e) {
+        const ex = extrasOf(e);
+        const f = { schema: themeSchema, version: themeVersion, name: presetName(e.name), glyph: e.glyph || "",
+                    colors: Object.assign({ primary: e.primary, secondary: e.secondary, background: e.background }, ex.tokens || {}) };
+        if (ex.glow !== undefined) f.glow = ex.glow;
+        if (ex.targets) f.targets = ex.targets;
+        return f;
+    }
+    // an exported file (parsed JSON) → { entry, error }: never throws; a bad colour anywhere is an error, not
+    // silently dropped, so a typo in a hand-edited file says where it is
+    function entryOfFile(d) {
+        const bad = why => ({ entry: null, error: why });
+        if (!d || typeof d !== "object" || Array.isArray(d)) return bad("not a theme file");
+        if (d.schema !== themeSchema) return bad("not an " + themeSchema + " file");
+        if (typeof d.version !== "number" || Math.floor(d.version) !== d.version || d.version < 1) return bad("no version");
+        if (d.version > themeVersion) return bad("made by a newer version (" + d.version + ")");
+        if (typeof d.name !== "string" || presetName(d.name) === "") return bad("no name");
+        const c = d.colors;
+        if (!c || typeof c !== "object") return bad("no colors");
+        for (const k of presetFields) if (!isHex(c[k])) return bad("colors." + k + " is not #rrggbb");
+        for (const k of tokenKeys) if (c[k] !== undefined && !isHex(c[k])) return bad("colors." + k + " is not #rrggbb");
+        if (d.glow !== undefined && (typeof d.glow !== "number" || !isFinite(d.glow))) return bad("glow is not a number");
+        const tg = d.targets;
+        if (tg !== undefined && (typeof tg !== "object" || tg === null || Array.isArray(tg))) return bad("targets is not an object");
+        for (const t in (tg || {})) {
+            if (!targetFields[t]) continue;                  // unknown target: ignored (a later version's)
+            const o = tg[t] || {};
+            for (const f of targetFields[t]) if (o[f] !== undefined && o[f] !== "" && !isHex(o[f])) return bad("targets." + t + "." + f + " is not #rrggbb");
+            if (t === "kitty" && o.palette !== undefined
+                && (!Array.isArray(o.palette) || o.palette.length > 16 || o.palette.some(x => x !== "" && !isHex(x))))
+                return bad("targets.kitty.palette: up to 16 #rrggbb (\"\" = derived)");
+        }
+        const tokens = {};
+        for (const k of tokenKeys) if (isHex(c[k])) tokens[k] = c[k];
+        const e = Object.assign({ name: presetName(d.name), glyph: typeof d.glyph === "string" ? d.glyph.slice(0, 4) : "",
+                                  primary: c.primary.toLowerCase(), secondary: c.secondary.toLowerCase(), background: c.background.toLowerCase() },
+                                extrasOf({ tokens: tokens, glow: d.glow, targets: tg }));
+        return { entry: e, error: "" };
     }
 
     // ── Colors ──────────────────────────────────
@@ -365,12 +482,32 @@ Singleton {
         a = Qt.darker(a, 1.0); b = Qt.darker(b, 1.0);   // turns "#rrggbb" strings into colors
         return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1);
     }
-    readonly property color text: mix(primary, "#ffffff", 0.88)      // bright text
-    readonly property color textSoft: mix(primary, "#ffffff", 0.7)   // body text
-    readonly property color dim: Qt.hsla(primary.hslHue, Math.min(1, primary.hslSaturation) * 0.38, 0.68, 1)   // labels
-    readonly property color faint: Qt.hsla(primary.hslHue, Math.min(1, primary.hslSaturation) * 0.25, 0.42, 1)  // hints
-    readonly property color deep: mix(bg, primary, 0.09)             // panel fill
+    // The HUD colours derived from the base three; a theme's tokens (themeExtras.tokens) replace any of them
+    function deriveTokens(pc, sc, bc) {
+        if (typeof pc === "string") pc = Qt.darker(pc, 1.0);          // "#rrggbb" → color (colours pass as they are)
+        return {
+            text: mix(pc, "#ffffff", 0.88),                                                 // bright text
+            textSoft: mix(pc, "#ffffff", 0.7),                                              // body text
+            dim: Qt.hsla(pc.hslHue, Math.min(1, pc.hslSaturation) * 0.38, 0.68, 1),         // labels
+            faint: Qt.hsla(pc.hslHue, Math.min(1, pc.hslSaturation) * 0.25, 0.42, 1),       // hints
+            deep: mix(bc, pc, 0.09)                                                         // panel fill
+        };
+    }
+    readonly property var extras: adapter.themeExtras || ({})
+    readonly property var baseTokens: deriveTokens(primary, secondary, bg)
+    function tokenOr(k, fallback) { const t = (extras.tokens || {})[k]; return isHex(t) ? t : fallback; }
+    readonly property color text: tokenOr("text", baseTokens.text)
+    readonly property color textSoft: tokenOr("textSoft", baseTokens.textSoft)
+    readonly property color dim: tokenOr("dim", baseTokens.dim)
+    readonly property color faint: tokenOr("faint", baseTokens.faint)
+    readonly property color deep: tokenOr("deep", baseTokens.deep)
+    readonly property real glowScale: typeof extras.glow === "number" ? extras.glow : 1     // Style.glow multiplies by it
     readonly property real panelAlpha: Math.max(0.5, Math.min(1, adapter.panelOpacity))   // HudFrame / search panel background
+    // a target's override (themeExtras.targets.<target>.<field>) as a color, else the derived one
+    function over(target, field, fallback) {
+        const o = ((extras.targets || {})[target] || {})[field];
+        return isHex(o) ? Qt.darker(o, 1.0) : fallback;
+    }
 
     function p(a)  { return Qt.rgba(primary.r, primary.g, primary.b, a); }
     function s(a)  { return Qt.rgba(secondary.r, secondary.g, secondary.b, a); }
@@ -409,8 +546,8 @@ Singleton {
     function lockConf() {
         const t = lockTemplate.text();
         if (!t) return "";
-        const back = "rgb(" + hex(bg) + ")";
-        const blocks = ["background {\n    monitor =\n    color = " + back + "\n}"];
+        const back = "rgb(" + hex(over("hyprlock", "background", bg)) + ")";
+        const blocks =["background {\n    monitor =\n    color = " + back + "\n}"];
         let main = "", mainH = 0;
         for (const s of Quickshell.screens) {
             if (Roles.role(s) === "main") { main = s.name; mainH = s.height; }
@@ -423,7 +560,8 @@ Singleton {
         // with no main screen they show on every screen, so the smallest decides).
         const h = mainH || Math.min(...Quickshell.screens.map(s => s.height));
         const txt = Skin.text;
-        const swap = { "4fd8ff": hex(primary), "ffb347": hex(secondary), "05090f": hex(bg), "8fb4c4": hex(dim),
+        const swap = { "4fd8ff": hex(over("hyprlock", "primary", primary)), "ffb347": hex(over("hyprlock", "secondary", secondary)),
+                       "05090f": hex(over("hyprlock", "background", bg)), "8fb4c4": hex(over("hyprlock", "muted", dim)),
                        "__HOME__": Quickshell.env("HOME"), "__BACKGROUNDS__": blocks.join("\n"), "__MAIN__": main,
                        "__LOCKTITLE__": txt.lockTitle, "__DENIED__": txt.denied,
                        "__FONT_LABEL__": Style.fonts.label, "__FONT_NUMERIC__": Style.fonts.numeric, "__FONT_FIELD__": Style.fonts.field,
@@ -461,11 +599,19 @@ Singleton {
         return c;
     }
     readonly property color termBack: mix(bg, primary, 0.06)
-    // 16 ANSI colours tuned to the theme — shared by kitty and VS Code's terminal
+    // 16 ANSI colours tuned to the theme — shared by kitty and VS Code's terminal. A theme's
+    // targets.kitty.palette replaces any of them ("" = this derived one).
     function termPalette() {
-        const hue = Math.max(0, primary.hslHue) * 360;
-        const sat = Math.min(1, primary.hslSaturation);
-        const back = termBack;
+        const pal = basePalette(primary, termBack);
+        const ov = ((extras.targets || {}).kitty || {}).palette || [];
+        for (let i = 0; i < 16; i++) if (isHex(ov[i])) pal[i] = Qt.darker(ov[i], 1.0);
+        return pal;
+    }
+    function basePalette(pc, back) {
+        if (typeof pc === "string") pc = Qt.darker(pc, 1.0);
+        if (typeof back === "string") back = Qt.darker(back, 1.0);
+        const hue = Math.max(0, pc.hslHue) * 360;
+        const sat = Math.min(1, pc.hslSaturation);
         const pal = [];
         pal[0] = Qt.hsla(hue / 360, sat * 0.35, 0.16, 1);
         pal[7] = Qt.hsla(hue / 360, sat * 0.2, 0.78, 1);
@@ -481,17 +627,17 @@ Singleton {
         return pal;
     }
     function kittyConf() {
-        const back = termBack;
+        const back = over("kitty", "background", termBack);
         const pal = termPalette();
         const c = x => "#" + hex(x);
         const lines = [
             "# Generated by quickshell/Theme.qml — edits are overwritten on theme change",
-            "foreground " + c(mix(primary, "#ffffff", 0.85)),
+            "foreground " + c(over("kitty", "foreground", mix(primary, "#ffffff", 0.85))),
             "background " + c(back),
             "background_opacity " + (adapter.terminalGlass ? "0.85" : "1.0"),
             "selection_foreground " + c(back),
             "selection_background " + c(primary),
-            "cursor " + c(primary),
+            "cursor " + c(over("kitty", "cursor", primary)),
             "cursor_text_color " + c(back),
             "url_color " + c(secondary),
             "active_border_color " + c(primary),
@@ -551,20 +697,22 @@ Singleton {
         return x;
     }
     function codeTheme() {
-        const back = termBack;
+        const back = over("vscode", "background", termBack);
         const side = mix(bg, primary, 0.035);              // title / activity / side bars
         const raised = mix(back, primary, 0.1);            // inputs, menus, widgets
         const line = mix(back, primary, 0.22);
-        const fg = mix(primary, "#ffffff", 0.85);
+        const fg = over("vscode", "foreground", mix(primary, "#ffffff", 0.85));
         const pal = termPalette();
         const c = x => "#" + hex(x);
         const a = (x, alpha) => c(x) + alpha;
         const on = x => contrast(x, back) >= contrast(x, Qt.rgba(1, 1, 1, 1)) ? c(back) : "#ffffff";
         const P = c(primary), S = c(secondary);
-        // Syntax colours — shared by TextMate tokens, semantic tokens and bracket pairs
-        const kw = ink(primary, back), fn = ink(mix(primary, "#ffffff", 0.45), back),
-              str = ink(secondary, back), num = ink(mix(secondary, "#ffffff", 0.35), back),
-              typ = ink(mix(primary, secondary, 0.5), back);
+        // Syntax colours — shared by TextMate tokens, semantic tokens and bracket pairs (a theme's
+        // targets.vscode replaces any of them)
+        const syn = codeSyntax(primary, secondary, back);
+        const kw = over("vscode", "keywords", syn.keywords), fn = over("vscode", "functions", syn.functions),
+              str = over("vscode", "strings", syn.strings), num = over("vscode", "numbers", syn.numbers),
+              typ = over("vscode", "types", syn.types), cmt = over("vscode", "comments", pal[8]);
         const wb = {
             "focusBorder": P, "foreground": c(fg), "descriptionForeground": c(dim), "icon.foreground": c(textSoft),
             "selection.background": a(primary, "66"), "widget.shadow": "#00000080",
@@ -638,7 +786,7 @@ Singleton {
             wb["editorBracketPairGuide.background" + (i + 1)] = a(x, "33");
         });
         const tok = {
-            "comments": c(pal[8]), "keywords": c(kw), "functions": c(fn), "strings": c(str),
+            "comments": c(cmt), "keywords": c(kw), "functions": c(fn), "strings": c(str),
             "numbers": c(num), "types": c(typ), "variables": c(textSoft)
         };
         // Python / C++ extensions colour code semantically, which would bypass the rules above
@@ -646,12 +794,42 @@ Singleton {
             "keyword": c(kw), "function": c(fn), "method": c(fn), "macro": c(fn),
             "class": c(typ), "struct": c(typ), "type": c(typ), "interface": c(typ), "enum": c(typ),
             "typeParameter": c(typ), "namespace": c(mix(typ, "#ffffff", 0.3)),
-            "string": c(str), "number": c(num), "enumMember": c(num), "comment": c(pal[8]),
+            "string": c(str), "number": c(num), "enumMember": c(num), "comment": c(cmt),
             "variable": c(textSoft), "parameter": c(mix(textSoft, secondary, 0.25)),
             "property": c(mix(textSoft, primary, 0.25)), "variable.readonly": c(num), "*.decorator": c(str)
         } };
         return JSON.stringify({ "workbench.colorCustomizations": wb, "editor.tokenColorCustomizations": tok,
                                 "editor.semanticTokenColorCustomizations": sem });
+    }
+    function codeSyntax(pc, sc, back) {
+        return { keywords: ink(pc, back), functions: ink(mix(pc, "#ffffff", 0.45), back),
+                 strings: ink(sc, back), numbers: ink(mix(sc, "#ffffff", 0.35), back), types: ink(mix(pc, sc, 0.5), back) };
+    }
+    // What every token and target would be for a preset entry with no overrides (the theme editor shows these
+    // as the "derived" values and as the starting point of an override), "#rrggbb"
+    function derivedOf(e) {
+        const col = v => Qt.darker(v, 1.0);
+        const hx = c => "#" + hex(c);
+        const pc = col(e.primary), sc = col(e.secondary), bc = col(e.background);
+        const bt = deriveTokens(pc, sc, bc);
+        const dimNow = e.tokens && isHex(e.tokens.dim) ? col(e.tokens.dim) : bt.dim;
+        const tb = mix(bc, pc, 0.06);
+        const vb = e.targets && e.targets.vscode && isHex(e.targets.vscode.background) ? col(e.targets.vscode.background) : tb;
+        const pal = basePalette(pc, tb);          // as termPalette(): against the derived terminal background
+        const syn = codeSyntax(pc, sc, vb);
+        const fg = mix(pc, "#ffffff", 0.85);
+        const tokens = {};
+        for (const k of tokenKeys) tokens[k] = hx(bt[k]);
+        return {
+            tokens: tokens,
+            govee: { primary: hx(pc), accent: hx(sc) },
+            kitty: { foreground: hx(fg), background: hx(tb), cursor: hx(pc), palette: pal.map(hx) },
+            cursor: { color: hx(pc) },
+            hyprlock: { primary: hx(pc), secondary: hx(sc), background: hx(bc), muted: hx(dimNow) },
+            vscode: { background: hx(tb), foreground: hx(fg), keywords: hx(syn.keywords), strings: hx(syn.strings),
+                      functions: hx(syn.functions), numbers: hx(syn.numbers), types: hx(syn.types),
+                      comments: hx(pal[8]) }
+        };
     }
     function pushToCode() {
         Quickshell.execDetached(["alchemos-code-theme", codeTheme()]);
@@ -659,7 +837,7 @@ Singleton {
 
     // ── Ambient lights (Govee strip) ────────────
     function pushToGovee() {
-        Quickshell.execDetached(["alchemos-govee", "theme", hex(primary), hex(secondary)]);
+        Quickshell.execDetached(["alchemos-govee", "theme", hex(over("govee", "primary", primary)), hex(over("govee", "accent", secondary))]);
     }
 
     // ── Cursor ──────────────────────────────────
@@ -677,7 +855,7 @@ Singleton {
     function pushCursor() {
         if (!root.loaded) return;
         if (cursorBuild.running) { cursorPending = true; return; }
-        cursorBuild.command = [Quickshell.env("HOME") + "/.config/alchemos-cursor/build.sh", hex(primary),
+        cursorBuild.command = [Quickshell.env("HOME") + "/.config/alchemos-cursor/build.sh", hex(over("cursor", "color", primary)),
             cursorAnimated ? "animated" : "static", String(cursorStep(0)), String(cursorFill()),
             Skin.cursorDir];          // the skin's busy-cursor templates ("" = the default art)
         cursorBuild.running = true;
@@ -687,9 +865,32 @@ Singleton {
         onExited: if (root.cursorPending) { root.cursorPending = false; root.pushCursor(); }
     }
 
-    onPrimaryChanged: { hyprSync.restart(); kittySync.restart(); heroicSync.restart(); codeSync.restart(); goveeSync.restart(); cursorSync.restart(); }
-    onBgChanged: { hyprSync.restart(); kittySync.restart(); heroicSync.restart(); codeSync.restart(); }
-    onSecondaryChanged: { hyprSync.restart(); kittySync.restart(); heroicSync.restart(); codeSync.restart(); goveeSync.restart(); }
+    // live: the theme editor's preview is on and its edits stream out. Then the external pushes run at most
+    // every 100 ms while a slider is dragged (≤10 Hz, instead of waiting for it to stop), the Govee strip gets
+    // the colour once a drag settles (its wipe plays per change, not per frame), and the cursor (a ~1 s
+    // build) waits for releaseCursor() at PREVIEW / SAVE / KEEP / REVERT.
+    property bool live: false
+    property bool holdCursor: false
+    property bool cursorDirty: false
+    function kick(t) { if (live) { if (!t.running) t.start(); } else t.restart(); }
+    function syncCursor() { if (holdCursor) cursorDirty = true; else cursorSync.restart(); }
+    function releaseCursor() {
+        holdCursor = false;
+        if (cursorDirty) { cursorDirty = false; cursorSync.restart(); }
+    }
+    function syncAll() { kick(hyprSync); kick(kittySync); kick(heroicSync); kick(codeSync); goveeSync.restart(); syncCursor(); }
+    onPrimaryChanged: syncAll()
+    onBgChanged: { kick(hyprSync); kick(kittySync); kick(heroicSync); kick(codeSync); }
+    onSecondaryChanged: { kick(hyprSync); kick(kittySync); kick(heroicSync); kick(codeSync); goveeSync.restart(); }
+    // tokens and targets reach kitty, VS Code, hyprlock, Govee and the cursor too (only on a real change: the
+    // file watcher's reload hands the adapter an equal object after every save)
+    property string extrasJson: "{}"
+    onExtrasChanged: {
+        const j = JSON.stringify(extras);
+        if (j === extrasJson) return;
+        extrasJson = j;
+        syncAll();
+    }
     Connections {
         target: adapter
         function onTerminalGlassChanged() { kittySync.restart(); }
@@ -698,7 +899,16 @@ Singleton {
     }
     onCursorAnimatedChanged: cursorSync.restart()
     Connections { target: Skin; function onCursorDirChanged() { cursorSync.restart(); } }
-    onLoadedChanged: { if (loaded) migrateSkins(); cursorSync.restart(); }
+    onLoadedChanged: { if (loaded) { migrateSkins(); restorePreview(); } cursorSync.restart(); }
+    // the HUD stopped during a theme PREVIEW (no KEEP): the look from before it comes back, like a
+    // display change nobody confirmed
+    function restorePreview() {
+        const r = adapter.themePreview;
+        if (!r || !r.name) return;
+        restoreLook(r);
+        adapter.themePreview = null;
+        console.log("theme: a preview was never kept; put back " + r.name);
+    }
     // External pushes wait for a skin / ignite animation to end (IgniteState.busy), then go out one
     // after another (pushQueue), so a theme change never stalls the animation: hyprctl, kitty's
     // SIGUSR1, VS Code reloading its settings and the cursor build all compete for the CPU. The Govee
@@ -721,11 +931,11 @@ Singleton {
         }
     }
     Connections { target: IgniteState; function onBusyChanged() { if (!IgniteState.busy && root.pushQueue.length) pushRunner.start(); } }
-    Timer { id: hyprSync; interval: 300; onTriggered: root.push(root.pushToHyprland) }
-    Timer { id: kittySync; interval: 300; onTriggered: root.push(root.pushToKitty) }
-    Timer { id: heroicSync; interval: 300; onTriggered: root.push(root.pushToHeroic) }
-    Timer { id: codeSync; interval: 300; onTriggered: root.push(root.pushToCode) }
-    Timer { id: goveeSync; interval: 300; onTriggered: root.pushToGovee() }
+    Timer { id: hyprSync; interval: root.live ? 100 : 300; onTriggered: root.push(root.pushToHyprland) }
+    Timer { id: kittySync; interval: root.live ? 100 : 300; onTriggered: root.push(root.pushToKitty) }
+    Timer { id: heroicSync; interval: root.live ? 100 : 300; onTriggered: root.push(root.pushToHeroic) }
+    Timer { id: codeSync; interval: root.live ? 100 : 300; onTriggered: root.push(root.pushToCode) }
+    Timer { id: goveeSync; interval: root.live ? 400 : 300; onTriggered: root.pushToGovee() }
     Timer { id: cursorSync; interval: 600; onTriggered: root.push(root.pushCursor) }   // longer: a cold build is ~1 s
     Component.onCompleted: { hyprSync.restart(); kittySync.restart(); heroicSync.restart(); codeSync.restart(); goveeSync.restart(); }
     // `hyprctl reload` resets border colors → push them again

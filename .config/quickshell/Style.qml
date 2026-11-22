@@ -48,7 +48,7 @@ Singleton {
     readonly property string texture: pick("texture", "holo")       // holo: scanlines / grid | grain | none
     readonly property real grain: pick("grain", 0)                  // grain strength 0..1 (texture "grain")
     readonly property real grainDark: pick("grainDark", grain)      // …on very dark backgrounds (it shows more there)
-    readonly property real glow: pick("glow", 1)                    // halo / glow multiplier
+    readonly property real glow: pick("glow", 1) * (typeof Theme.glowScale === "number" ? Theme.glowScale : 1)   // halo / glow multiplier (the skin's × the theme's)
     readonly property var corners: pick("corners", [])              // glyphs in the four corner notches (TL, TR, BL, BR); [] = plain notches
     readonly property string divider: pick("divider", "")           // glyph at a section divider's centre ("" = a plain rule)
     readonly property string gauge: pick("gauge", "ring")           // ring | astrolabe
