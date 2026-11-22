@@ -128,6 +128,8 @@ qs % of one core in 30 s windows (10 s for the sweeps, against a baseline taken 
 | WINTER, every pile full, defaults (snowfall LIGHT on two empty desktops, cursor read at 4 Hz) | 16.2–16.5 % (+0.4–0.6) |
 | sweeping the cursor along a snowbank for 10 s | +5.0–5.6 (shader dents, 20 Hz; was +7.7–8.8 repainting at 30 Hz) |
 | closing 5 windows ~0.15 s apart | +3.5 over the 5 s around it, +1.1 over 30 s |
+| every pile full + 2 snowmen and 4 balls on each screen, idle (measured later the same day: OFF 15.9–16.1) | 16.1–16.4 % (+0.26 on average) |
+| rolling a ball along a snowbank for 10 s (push it, come back, push it the other way) | +4.5–5.6 (the physics on the Season clock while it moves; ≤ 10 bank repaints a second) |
 
 What made a full desktop cost ~2 % before: the bank re-fed and re-smoothed itself every 4 s, every full
 widget / panel pile repainted on every tick, two growers registered under empty keys kept the tick

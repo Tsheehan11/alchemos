@@ -292,6 +292,8 @@ Item {
     readonly property var bank: ground ? ground.bank : null
     readonly property var balls: ground ? ground.balls : null
     readonly property real feed: ground ? ground.feed : 0
+    // keep `season status` current when balls roll up, stack, get knocked or melt
+    Connections { target: ov.balls; function onStacksChanged() { ov.report(); } function onMovingChanged() { ov.report(); } }
 
     // melting (the season turned off): the tick above tells Season what's left, so the overlay goes once it's gone
     onMeltingChanged: if (melting) { ov.capsLeft = 1; ov.growing = false; }
