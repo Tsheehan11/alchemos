@@ -12,6 +12,7 @@ pragma Singleton
 //   components          overrides of the default clock / scene / transition (files in the skin's folder)
 //   cursor              a folder of busy-cursor templates (wait.svg, progress.svg) for alchemos-cursor/build.sh
 //   namer, voices       preset auto-namer (Settings → SAVE AS PRESET) and voice defaults
+//   editor              the theme editor's wording (title, buttons, sections, labels)
 //   hidden              listed in Settings only once skins have been unlocked (the legacy skin)
 //
 //   alchemos   skins/alchemos (this repo; the default)
@@ -68,6 +69,27 @@ Singleton {
             transitionTitle: "", transitionSub: ""
         },
         style: {},
+        // the theme editor's wording (ThemeEditor.qml, ThemeConfirm.qml); labels: tokens, targets, their fields
+        editor: {
+            title: "THEME EDITOR", hint: "Edit a theme colour by colour. PREVIEW shows it everywhere for 15 s; KEEP or it reverts.",
+            editing: "EDITING {name}", duplicate: "COPY OF {name}", newFrom: "NEW FROM {name}",
+            tokens: "TOKENS", derived: "DERIVED", reset: "RESET", glow: "GLOW",
+            generator: "FROM BASE COLOUR", apply: "APPLY", complementary: "COMPLEMENTARY", triad: "TRIAD", analogous: "ANALOGOUS",
+            contrast: "CONTRAST", contrastLow: "LOW CONTRAST", contrastOk: "READABLE",
+            targets: "TARGETS", targetsHint: "Overrides per target; empty = derived from the theme",
+            name: "NAME", glyph: "SIGN", preview: "PREVIEW", keep: "KEEP", revert: "REVERT", save: "SAVE",
+            exportTheme: "EXPORT", importTheme: "IMPORT", undo: "UNDO", redo: "REDO", back: "BACK",
+            confirm: "KEEP THIS THEME?", revertIn: "Reverting in {s} s  ·  Enter = keep, Esc = revert",
+            noFiles: "No .theme.json files in ~/.config/alchemos/themes yet",
+            importFailed: "THEME IMPORT FAILED",
+            labels: {
+                primary: "MAIN", secondary: "ACCENT", background: "BACKGROUND", text: "TEXT", textSoft: "BODY TEXT",
+                dim: "LABELS", faint: "HINTS", deep: "PANEL FILL",
+                govee: "AMBIENT LIGHTS", kitty: "TERMINAL", cursor: "CURSOR", hyprlock: "LOCK SCREEN", vscode: "VS CODE",
+                accent: "ACCENT", foreground: "FOREGROUND", color: "COLOUR", muted: "MUTED", palette: "ANSI PALETTE",
+                keywords: "KEYWORDS", strings: "STRINGS", functions: "FUNCTIONS", numbers: "NUMBERS", types: "TYPES", comments: "COMMENTS"
+            }
+        },
         namer: null,
         voices: null,
         // AUTO's effect per output (core/effects.py BASE_ROUTING; skin.json voiceRouting per persona)
@@ -155,6 +177,8 @@ Singleton {
             selene: Object.assign({}, a.personas.selene, (b.personas || {}).selene || {})
         };
         if (!Array.isArray(out.presets) || out.presets.length === 0) out.presets = a.presets;
+        out.editor = Object.assign({}, a.editor, b.editor || {});
+        out.editor.labels = Object.assign({}, a.editor.labels, (b.editor || {}).labels || {});
         return out;
     }
 
@@ -163,6 +187,7 @@ Singleton {
     readonly property var aliases: data.aliases || {}
     readonly property var glyphs: data.glyphs
     readonly property var style: data.style
+    readonly property var editor: data.editor
     readonly property string label: data.label
     readonly property string osName: data.osName
 

@@ -75,6 +75,10 @@ ShellRoot {
     }
     Variants {
         model: Quickshell.screens
+        ThemeConfirm {}             // theme editor PREVIEW: keep / revert in 15 s (ThemeEdit.qml)
+    }
+    Variants {
+        model: Quickshell.screens
         Osd {}
     }
     Variants {
@@ -332,5 +336,18 @@ ShellRoot {
             Theme.applyPreset(p);
             return "preset " + p.name;
         }
+        // the theme editor (ThemeEdit.qml): `edit <name>` opens it on a preset (a built-in as a copy; "" = the
+        // look in use), `editor` the same as `edit ""`. Files live in ~/.config/alchemos/themes/<name>.theme.json:
+        // `exportTheme <name>` writes one ("" = the look in use), `importTheme <file>` validates one and saves it as
+        // a custom preset (a taken name gets a numeral). `export` / `import` are JavaScript keywords, hence the names.
+        function edit(name: string): string { return ThemeEdit.open(name) }
+        function editor(): string { return ThemeEdit.open("") }
+        function exportTheme(name: string): string { return ThemeEdit.exportPreset(name) }
+        function importTheme(file: string): string { return ThemeEdit.importAndSave(file) }
+        //   theme preview / keep / revert: the editor's draft (after `edit`), for scripts and tests
+        function preview(): string { if (!ThemeEdit.active && !ThemeEdit.pending) return "open the editor first (theme edit <name>)"; ThemeEdit.preview(); return "previewing, " + ThemeEdit.countdown + " s"; }
+        function keep(): string { if (!ThemeEdit.pending) return "nothing to keep"; ThemeEdit.keep(); return "kept"; }
+        function revert(): string { if (!ThemeEdit.pending) return "nothing to revert"; ThemeEdit.revert(); return "reverted to " + Theme.cfg.preset; }
+        function pending(): string { return ThemeEdit.pending ? String(ThemeEdit.countdown) : "no" }
     }
 }

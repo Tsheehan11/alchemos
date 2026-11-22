@@ -82,6 +82,18 @@
         "orrin": { "name": "ORRIN",  "call": "Orrin",  "dotted": "O.R.R.I.N",   "glyph": "☉", "idle": "☉", "starting": "☉", "accent": "#ffc04a" },
         "selene": { "name": "SELENE", "call": "Selene", "dotted": "S.E.L.E.N.E", "glyph": "☽", "idle": "☽", "starting": "☽", "accent": "#d4dde8" }
     },
+    "editor": {
+        "title": "CRUCIBLE", "hint": "Transmute a theme essence by essence. PREVIEW shows it everywhere for 15 s; KEEP it or it returns to the old metal.",
+        "editing": "REFINING {name}", "duplicate": "AN ALLOY OF {name}", "newFrom": "CAST FROM {name}",
+        "tokens": "ESSENCES", "derived": "DRAWN", "glow": "LUSTRE",
+        "generator": "FROM ONE METAL", "complementary": "OPPOSITION", "triad": "TRINE", "analogous": "CONJUNCTION",
+        "contrast": "LEGIBILITY", "contrastLow": "TOO FAINT TO READ", "contrastOk": "LEGIBLE",
+        "targets": "VESSELS", "targetsHint": "What each vessel receives; empty = drawn from the essences",
+        "confirm": "KEEP THIS TRANSMUTATION?", "revertIn": "Returning to the old metal in {s} s  ·  Enter = keep, Esc = revert",
+        "noFiles": "No .theme.json scrolls in ~/.config/alchemos/themes yet",
+        "importFailed": "THE SCROLL WON'T READ",
+        "labels": { "primary": "METAL", "secondary": "TINCTURE", "background": "GROUND", "dim": "INSCRIPTIONS", "faint": "MARGINALIA", "deep": "PLATE" }
+    },
     "text": {
         "host": "alchemos",
         "os": "ALCHEMOS",

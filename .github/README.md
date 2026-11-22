@@ -190,6 +190,7 @@ qs ipc call settings open appearance     # open a Settings tab
 | What | Settings tab | File / command |
 | --- | --- | --- |
 | Theme presets + custom presets | APPEARANCE | `settings.json` → `preset`, `primary`, `secondary`, `background`, `customPresets` |
+| Theme editor (tokens, targets, preview, files) | APPEARANCE → ✎ CRUCIBLE | `themeExtras`, `themePreview` · `~/.config/alchemos/themes/*.theme.json` |
 | Panel opacity, effects frame rate, clock size | APPEARANCE | `panelOpacity`, `effectsFps`, `reactorScale` |
 | Cursor size / opacity / animated busy cursor | APPEARANCE → CURSOR | `cursorSize`, `cursorOpacity`, `cursorAnimated` · `alchemos-cursor/build.sh` |
 | Terminal glass (kitty transparency) | APPEARANCE | `terminalGlass` → `kitty/alchemos-theme.conf` |
@@ -217,6 +218,41 @@ The glyphs use Noto Sans Symbols / Symbols 2 (`noto-fonts`), which the HUD's mon
 
 One theme change ripples out to everything (see [the theme fan-out](#the-theme-fan-out)):
 HUD, Hyprland borders, lock screen pictures, kitty, VS Code, cursor and the Govee strip.
+
+### Theme editor (CRUCIBLE)
+
+Settings → APPEARANCE → **✎ CRUCIBLE** (FABRICATOR in the LEGACY skin; the name is the skin's `editor.title`)
+opens the look in use for editing; a built-in opens as a copy under a new name from the skin's namer.
+
+- **Tokens:** the main, accent and background colours, plus the HUD colours normally derived from them
+  (text, body text, labels, hints, panel fill), each with its own picker (saturation / value square, hue
+  strip, hex field). A derived token stays derived until you set it; RESET puts it back. GLOW scales the halo.
+- **From base colour:** pick one colour and apply a complementary, triad or analogous scheme.
+- **Contrast:** text, body text and labels against the background (and text against the panel fill) show
+  their WCAG ratio, with a warning under 4.5:1. It never blocks a save.
+- **Targets** (folded): overrides for the Govee strip (the colours sent instead of the theme's), kitty
+  (foreground, background, cursor and the 16 ANSI colours, which VS Code's terminal shares), the cursor,
+  the lock screen and VS Code (background, foreground, syntax colours). Anything left empty is derived as before.
+- **PREVIEW** applies the draft everywhere (one ignite, one Govee wipe, one cursor build) and starts a 15 s
+  KEEP / REVERT countdown, like a display change; no answer reverts. While it counts down, edits go out live
+  (kitty, Hyprland, VS Code at most 10 times a second, the strip once a drag settles, the cursor on KEEP / SAVE)
+  and restart the countdown. If the HUD stops mid-preview, the previous look comes back at the next start.
+- **SAVE** stores a custom preset (an edited custom preset keeps its name; a new name saves a new one).
+  Undo / redo cover the whole session. Presets saved before the editor existed load unchanged.
+- **EXPORT / IMPORT:** `~/.config/alchemos/themes/<name>.theme.json`. Import validates the file (schema,
+  version, every colour) and rejects a bad one with a toast.
+
+```json
+{ "schema": "alchemos-theme", "version": 1, "name": "AURUM", "glyph": "☉",
+  "colors": { "primary": "#ffc04a", "secondary": "#ff8f3a", "background": "#0b0803", "dim": "#c9a86a" },
+  "glow": 1.2,
+  "targets": { "govee": { "primary": "#ffa020" }, "kitty": { "palette": ["", "#ff5555"] },
+               "cursor": { "color": "#ffd27a" }, "hyprlock": { "muted": "#a08860" }, "vscode": { "comments": "#7a6a50" } } }
+```
+
+`colors` takes `text`, `textSoft`, `dim`, `faint` and `deep` besides the base three; kitty's `palette` is up to
+16 entries, `""` = derived. In `settings.json` the same fields sit flat on each `customPresets` entry
+(`tokens`, `glow`, `targets`), and the look in use keeps them in `themeExtras`.
 
 ### Cursor recolouring
 
@@ -456,7 +492,7 @@ all use the same entry points (`quickshell/shell.qml`):
 | --- | --- | --- |
 | `launcher` / `search` / `control` / `overview` | `toggle` | Hyprland binds |
 | `settings` | `toggle`, `display`, `open <tab>` | binds, scripts |
-| `theme` | `get <key>`, `set <key> <value>`, `presets`, `preset <name>` | Orrin `set_theme`, scripts |
+| `theme` | `get <key>`, `set <key> <value>`, `presets`, `preset <name>`, `edit <name>` (`""` = the look in use), `editor`, `exportTheme <name>`, `importTheme <file>`, `preview` / `keep` / `revert` / `pending` | Orrin `set_theme`, scripts |
 | `widgets` | `add`, `remove`, `move`, `pin`, `resize`, `clear`, `list`, `types` | Orrin widget tools, scripts |
 | `vpn` | `toggle`, `connect`, `disconnect`, `killswitch`, `status` | Orrin `vpn`, control center |
 | `profiles` | `status`, `recheck` | debugging |
@@ -469,7 +505,12 @@ all use the same entry points (`quickshell/shell.qml`):
 qs ipc call widgets add clock diag top-right '{"tz":"America/New_York"}'
 qs ipc call vpn toggle proton
 qs ipc call theme preset iron          # the old names work too ("mark iii" → IRON)
+qs ipc call theme exportTheme aurum    # → ~/.config/alchemos/themes/aurum.theme.json
+qs ipc call theme importTheme aurum    # saved as AURUM II (a taken name gets a numeral)
 ```
+
+`export` and `import` are JavaScript keywords, so a QML IPC function can't take those names; hence
+`exportTheme` / `importTheme`.
 
 ### The theme fan-out
 
@@ -484,6 +525,10 @@ palette to:
 | VS Code | `alchemos-code-theme '<json>'` |
 | Cursor | `alchemos-cursor/build.sh <hex> …` |
 | Govee | `alchemos-govee theme <primary> <accent>` (with `strip_overrides` applied by the daemon) |
+
+A theme's `targets` (theme editor) replace what a sink gets: kitty / VS Code / lock / cursor / Govee colours.
+While an editor preview counts down (`Theme.live`), the debounce becomes a 100 ms throttle (≤10 Hz), the
+Govee push waits for a drag to settle and the cursor build waits for KEEP / SAVE.
 
 ### The helper daemons
 
@@ -599,8 +644,10 @@ in `quickshell/LauncherApps.qml`.
 
 ### Add a theme preset
 
-- **For you:** pick swatches in Settings → APPEARANCE and save with a name. Stored in
-  `customPresets`: `[{ "name": "MIDNIGHT", "primary": "#7aa2ff", "secondary": "#ff9e64", "background": "#05060f" }]`.
+- **For you:** pick swatches in Settings → APPEARANCE and save with a name, or build one in the
+  [theme editor](#theme-editor-crucible). Stored in `customPresets`:
+  `[{ "name": "MIDNIGHT", "primary": "#7aa2ff", "secondary": "#ff9e64", "background": "#05060f" }]`
+  (plus optional `glyph`, `tokens`, `glow`, `targets`).
 - **Built in for everyone:** add a line (with its `glyph`) to `presets` in `quickshell/Skin.qml`. Orrin picks it up
   automatically through `qs ipc call theme presets`.
 

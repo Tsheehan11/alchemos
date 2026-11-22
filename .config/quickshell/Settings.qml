@@ -361,9 +361,14 @@ PanelWindow {
                 }
 
                 // ════════ APPEARANCE ════════
+                // the theme editor (ThemeEditor.qml) takes the APPEARANCE page while it's open
+                ThemeEditor {
+                    visible: LauncherState.settingsTab === "APPEARANCE" && ThemeEdit.active
+                    width: parent.width
+                }
                 Column {
                     id: look
-                    visible: LauncherState.settingsTab === "APPEARANCE"
+                    visible: LauncherState.settingsTab === "APPEARANCE" && !ThemeEdit.active
                     width: parent.width
                     spacing: 16
                     property bool naming: false        // SAVE AS PRESET name field open
@@ -477,6 +482,8 @@ PanelWindow {
                     Row {
                         spacing: 10
                         SmallButton { visible: !look.naming; text: "+ SAVE AS PRESET"; onClicked: look.startNaming() }
+                        // the theme editor on the look in use (a built-in opens as a copy)
+                        SmallButton { visible: !look.naming; text: "✎ " + Skin.editor.title; onClicked: ThemeEdit.open("") }
                         SigilText {
                             visible: look.naming && look.glyph !== ""
                             anchors.verticalCenter: parent.verticalCenter

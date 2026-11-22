@@ -60,6 +60,27 @@
     },
     "//style": "tokens for the shared components (Style.qml). mono: data and body; display (+ displayCaps, displayScale): headings. frame: holo | engraved. texture: holo (scanlines / grid) | grain | none, grain / grainDark its strength 0..1 (grainDark on very dark presets). glow: halo multiplier. corners: four glyphs for engraved frames' corner notches. divider: glyph at a divider's centre. gauge: ring | astrolabe. metalRule: brushed-metal rule beside headings. surface: 0 glass … 1 stone plate. The values here are the base look.",
 
+    "editor": {
+        "title": "THEME EDITOR", "hint": "Edit a theme colour by colour. PREVIEW shows it everywhere for 15 s; KEEP or it reverts.",
+        "editing": "EDITING {name}", "duplicate": "COPY OF {name}", "newFrom": "NEW FROM {name}",
+        "tokens": "TOKENS", "derived": "DERIVED", "reset": "RESET", "glow": "GLOW",
+        "generator": "FROM BASE COLOUR", "apply": "APPLY", "complementary": "COMPLEMENTARY", "triad": "TRIAD", "analogous": "ANALOGOUS",
+        "contrast": "CONTRAST", "contrastLow": "LOW CONTRAST", "contrastOk": "READABLE",
+        "targets": "TARGETS", "targetsHint": "Overrides per target; empty = derived from the theme",
+        "name": "NAME", "glyph": "SIGN", "preview": "PREVIEW", "keep": "KEEP", "revert": "REVERT", "save": "SAVE",
+        "exportTheme": "EXPORT", "importTheme": "IMPORT", "undo": "UNDO", "redo": "REDO", "back": "BACK",
+        "confirm": "KEEP THIS THEME?", "revertIn": "Reverting in {s} s  ·  Enter = keep, Esc = revert",
+        "noFiles": "No .theme.json files in ~/.config/alchemos/themes yet", "importFailed": "THEME IMPORT FAILED",
+        "labels": {
+            "primary": "MAIN", "secondary": "ACCENT", "background": "BACKGROUND", "text": "TEXT", "textSoft": "BODY TEXT",
+            "dim": "LABELS", "faint": "HINTS", "deep": "PANEL FILL",
+            "govee": "AMBIENT LIGHTS", "kitty": "TERMINAL", "cursor": "CURSOR", "hyprlock": "LOCK SCREEN", "vscode": "VS CODE",
+            "accent": "ACCENT", "foreground": "FOREGROUND", "color": "COLOUR", "muted": "MUTED", "palette": "ANSI PALETTE",
+            "keywords": "KEYWORDS", "strings": "STRINGS", "functions": "FUNCTIONS", "numbers": "NUMBERS", "types": "TYPES", "comments": "COMMENTS"
+        }
+    },
+    "//editor": "the theme editor's wording (Settings → APPEARANCE → title; ThemeEditor.qml): title also names its button, {name} = a preset, {s} = seconds left. labels: the tokens, the targets and their fields. Any key left out comes from the base (these values); labels merge key by key.",
+
     "components": {},
     "//components": "optional overrides, files in this folder: { \"clock\": \"MyClock.qml\", \"scene\": \"MyLock.qml\", \"transition\": \"MyTransition.qml\", \"notifCard\": \"MyNotif.qml\", \"shotEffect\": \"MyShot.qml\" }. Start from the defaults (AlchemCircle.qml, VaultScene.qml, TransmuteTransition.qml) and keep their properties. Put `import \"../..\"` under `import QtQuick`.",
 

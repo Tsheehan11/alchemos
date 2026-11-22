@@ -50,7 +50,8 @@ Installed now:
 | `style` | tokens for the shared components (below) | `Style.qml` |
 | `components` | `clock`, `scene`, `transition`, `backdrop`, `launcherLook`, `carouselStage`, `carouselPanel`, `notifCard`, `shotEffect`: QML files in the skin folder replacing the defaults | `Skin.component(name)` |
 | `cursor` | a folder with `wait.svg` / `progress.svg` templates (placeholders as in `alchemos-cursor/src`) | `alchemos-cursor/build.sh` |
-| `namer` | how SAVE AS PRESET suggests a name and glyph for new colours | Settings |
+| `namer` | how SAVE AS PRESET (and the theme editor) suggests a name and glyph for new colours | Settings, `ThemeEdit` |
+| `editor` | the theme editor's wording: `title` (the APPEARANCE button and the page: ALCHEMOS CRUCIBLE, LEGACY FABRICATOR, base THEME EDITOR), section headings, buttons, the keep / revert banner (`confirm`, `revertIn` with `{s}`), `labels` for tokens, targets and their fields (merged key by key over the base's) | `ThemeEditor.qml`, `ThemeConfirm.qml` via `Skin.editor` |
 | `voices` | default voice / speed / pitch / effect per persona | Theme, Settings |
 | `voiceRouting` | what the AUTO effect picks per persona and output: `{ orrin: { headphones, speaker, btSpeaker }, selene: {…} }` (base: SUIT on headphones, HOLOGRAM on any speaker; ALCHEMOS: ORRIN CHAMBER / ALEMBIC / RESONANT, SELENE RESONANT / ALEMBIC / RESONANT) | `orrin/core/effects.py` routing(), Settings hint |
 
@@ -68,7 +69,7 @@ Installed now:
 | `frame` | `holo` | `holo` corner brackets · `engraved` double line with notched corners |
 | `texture` | `holo` | `holo` scanlines / grid · `grain` · `none` |
 | `grain`, `grainDark` | 0, 0 | grain strength 0..1; `grainDark` applies on very dark presets |
-| `glow` | 1 | halo multiplier |
+| `glow` | 1 | halo multiplier (times the theme's own `glow`, 1 unless a theme sets it in the editor) |
 | `corners` | `[]` | four glyphs for engraved corner notches (TL, TR, BL, BR) |
 | `divider` | `""` | glyph at a divider's centre |
 | `gauge` | `ring` | `ring` · `astrolabe` |
