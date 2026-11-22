@@ -35,12 +35,13 @@
         "lockGlyph": "◆", "mark": "◆", "clockName": "Clock",
         "lockPrompt": "ENTER PASSPHRASE", "fprintReady": "PASSPHRASE OR FINGERPRINT", "fprintPresent": "SCANNING…",
         "unlockSub": "WELCOME BACK, {name}", "powerTitle": "POWER // SELECT",
+        "seasonTitle": "SEASON", "seasonOn": "{pack}", "seasonOff": "OFF",
         "shutdownMessage": "SHUTTING DOWN", "rebootMessage": "REBOOTING", "logoutMessage": "SIGNING OFF",
         "powerSub": "SAVING STATE // POWERING DOWN SYSTEMS", "logoutSub": "SEE YOU SOON, {name}",
         "cursorHint": "The busy cursor turns while apps load · off shows a still frame",
         "transitionTitle": "", "transitionSub": ""
     },
-    "//text": "the HUD's wording: bar name, panel titles, lock / unlock messages, the hyprlock title, denied text, password placeholder and fingerprint lines, the unlock / power-down words and the power menu's title ({name} = the greeting name), glyphs on the lock buttons and the bar's corner (mark \"\" = the preset's glyph), the skin transition's title, host = the diagnostics wall's user@host name",
+    "//text": "the HUD's wording: bar name, panel titles, lock / unlock messages, the hyprlock title, denied text, password placeholder and fingerprint lines, the unlock / power-down words and the power menu's title ({name} = the greeting name), seasonTitle / seasonOn / seasonOff the OSD when a season turns on or off ({pack} = its name), glyphs on the lock buttons and the bar's corner (mark \"\" = the preset's glyph), the skin transition's title, host = the diagnostics wall's user@host name",
 
     "style": {
         "mono": "JetBrainsMono Nerd Font",
@@ -86,6 +87,9 @@
 
     "namer": null,
     "//namer": "SAVE AS PRESET's suggestions: { \"entries\": [{ \"name\": \"COBALT\", \"glyph\": \"\", \"h\": 215, \"s\": 0.7, \"l\": 0.45 }, …], \"compound\": true, \"joiner\": \"-\" }. h in degrees, s and l 0..1; the nearest entry to the primary colour wins, compound pairs it with the accent's. null = plain colour names (RED, TEAL, SILVER…).",
+
+    "seasons": {},
+    "//seasons": "this skin's look for season packs (docs/SEASONS.md), over the pack's own manifest and its variant for this skin: { \"winter\": { \"colors\": { \"snow\": \"#f4f8ff\", \"shade\": \"#b9c9e2\", \"frost\": \"theme:secondary\", \"rime\": \"#ffffff\" }, \"params\": { \"capMax\": 6, \"bankMax\": 36 }, \"frostStyle\": \"engraved\" } }. Colours: #hex or theme:<token>. {} = the pack's look.",
 
     "voices": null,
     "//voices": "the skin's default voices: { \"orrin\": { \"voice\": \"bm_george\", \"speed\": 0.94, \"pitch\": -0.5 }, \"selene\": { … } } with an \"effect\" per persona or one \"effect\" for both (Kokoro / piper voice names as in Settings; effect presets from jarvis/effects.json). Applied the first time the skin is used; after that whatever is set in Settings is remembered per skin. null = keep the current voices.",

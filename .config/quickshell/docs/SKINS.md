@@ -52,6 +52,7 @@ Installed now:
 | `cursor` | a folder with `wait.svg` / `progress.svg` templates (placeholders as in `alchemos-cursor/src`) | `alchemos-cursor/build.sh` |
 | `namer` | how SAVE AS PRESET (and the theme editor) suggests a name and glyph for new colours | Settings, `ThemeEdit` |
 | `editor` | the theme editor's wording: `title` (the APPEARANCE button and the page: ALCHEMOS CRUCIBLE, LEGACY FABRICATOR, base THEME EDITOR), section headings, buttons, the keep / revert banner (`confirm`, `revertIn` with `{s}`), `labels` for tokens, targets and their fields (merged key by key over the base's) | `ThemeEditor.qml`, `ThemeConfirm.qml` via `Skin.editor` |
+| `seasons` | per season pack, this skin's look over the pack's own: `{ "winter": { "colors": {…}, "params": {…}, "frostStyle": … } }` (colours `#hex` or `theme:<token>`). `text.seasonTitle` / `seasonOn` / `seasonOff`: the OSD when a season turns on or off (`{pack}` = its name). See `docs/SEASONS.md` | `Season.look`, the pack's effects |
 | `voices` | default voice / speed / pitch / effect per persona | Theme, Settings |
 | `voiceRouting` | what the AUTO effect picks per persona and output: `{ orrin: { headphones, speaker, btSpeaker }, selene: {…} }` (base: SUIT on headphones, HOLOGRAM on any speaker; ALCHEMOS: ORRIN CHAMBER / ALEMBIC / RESONANT, SELENE RESONANT / ALEMBIC / RESONANT) | `orrin/core/effects.py` routing(), Settings hint |
 
@@ -133,6 +134,15 @@ stalls. The base (LEGACY) is the hologram scan: flash, brackets, scan line, CAPT
 sweeps across and fixes the image (coagula), the preset's sign stamps a COAGULATUM seal, then the frozen
 image gives way to the live screen; battery saver: the seal alone. The skin check renders `shot-trace`,
 `shot-sweep`, `shot-seal` and `shot-calm`.
+
+### Seasons in a skin
+
+A season pack (`quickshell/seasons/<id>/`) draws over every skin. Its manifest can carry a variant per
+skin id (`variants.alchemos`, `variants.legacy`); a skin the pack doesn't know can style it from its
+own `skin.json` `seasons` entry, which wins over the variant. The hooks in the shared components are
+inactive Loaders while no season is on, so a skin's renders (and LEGACY's baseline) don't change.
+The skin check renders `season-bar`, `season-frames`, `season-overlay`, `season-burst`,
+`season-ambient` and `season-lock` for every skin, with WINTER forced on (`mocks/Season.qml`).
 
 ## How switching works
 
