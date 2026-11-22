@@ -155,17 +155,26 @@ ShellRoot {
                     z: modelData.floating ? 1 : 0
                 }
             }
+            Loader {                                  // the ground (bank, balls) behind the windows
+                anchors.fill: parent
+                z: -1
+                source: "seasons/winter/SnowGround.qml"
+                onLoaded: { item.screenName = "DP-1"; item.live = true; Season.setGround("DP-1", item); }
+            }
             Loader {
                 anchors.fill: parent
                 z: 2
                 source: "seasons/winter/SnowOverlay.qml"
                 onLoaded: {
                     item.screenName = "DP-1"; item.live = true;
-                    item.sync();
-                    item.fill();
-                    Season.stageRequested();                  // two snowmen (the skin's hat) and four balls
-                    item.fall("a2", { x: 792, y: 120, w: 792, h: 860 }, 1, 0);
-                    item.flush();
+                    const ov = item;
+                    Qt.callLater(() => {                      // once the ground has registered
+                        ov.sync();
+                        ov.fill();
+                        Season.stageRequested();              // two snowmen (the skin's hat) and four balls
+                        ov.fall("a2", { x: 792, y: 120, w: 792, h: 860 }, 1, 0);
+                        ov.flush();
+                    });
                 }
             }
         }

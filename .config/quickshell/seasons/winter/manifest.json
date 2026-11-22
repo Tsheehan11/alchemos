@@ -11,6 +11,7 @@
         "frost": "Frost.qml",
         "lock": "LockSnow.qml",
         "pile": "WinterPile.qml",
+        "ground": "SnowGround.qml",
         "lights": "twinkle",
         "sound": "sounds/snow-soft.wav"
     },

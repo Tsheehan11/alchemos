@@ -1,6 +1,6 @@
 // WINTER's overlay on one screen (hosted by SeasonLayer.qml): snow piles on the top edges of the
-// visible windows, falls when a window closes or moves, and lands in a snowbank along the bottom that
-// the desktop's snowfall builds up too. The cursor brushes through it (SeasonCursor). Widget and panel
+// visible windows, falls when a window closes or moves, and lands in the snowbank along the bottom
+// (drawn behind the windows: SnowGround) that the desktop's snowfall builds up too. The cursor brushes through it (SeasonCursor). Widget and panel
 // piles (WinterPile) drop their snow here (Season.spill). Window data: SeasonWindows.
 //
 // Cost: caps are static pictures (SnowCap) grown every 2 s and repainted only when a column changed by
@@ -286,38 +286,12 @@ Item {
         ov.queue = [];
         depositTimer.stop();
     }
-    Loader {
-        id: bankLoader
-        anchors.bottom: parent.bottom
-        width: parent.width
-        height: item ? item.height : 0
-        source: "SnowBank.qml"
-    }
-    readonly property var bank: bankLoader.item
-    // the desktop snowfall landing: px a minute at a dune's top, by Settings → Snowfall (none = no feed)
-    readonly property real feed: [0, 3, 5, 8][Math.max(0, Math.min(3, Theme.cfg.seasonDensity | 0))] * Season.bankPx(height) / 40
-    Binding { target: bankLoader.item; property: "width"; value: ov.width; when: bankLoader.status === Loader.Ready }
-    Binding { target: bankLoader.item; property: "colW"; value: ov.colW; when: bankLoader.status === Loader.Ready }
-    Binding { target: bankLoader.item; property: "bankMax"; value: Season.bankPx(ov.height); when: bankLoader.status === Loader.Ready }
-    Binding { target: bankLoader.item; property: "meltSeconds"; value: Season.param("meltSeconds", 180); when: bankLoader.status === Loader.Ready }
-    Binding { target: bankLoader.item; property: "feed"; value: ov.melting ? 0 : ov.feed; when: bankLoader.status === Loader.Ready }
-    Binding { target: bankLoader.item; property: "melting"; value: ov.melting; when: bankLoader.status === Loader.Ready }
-    Binding { target: bankLoader.item; property: "snow"; value: ov.snow; when: bankLoader.status === Loader.Ready }
-    Binding { target: bankLoader.item; property: "shade"; value: ov.shade; when: bankLoader.status === Loader.Ready }
-    Binding { target: bankLoader.item; property: "live"; value: ov.live; when: bankLoader.status === Loader.Ready }
-    Connections { target: Roles; function onDockedChanged() { if (ov.bank) ov.bank.clear(); } }
-
-    // ── Snowballs and snowmen on the bank (Snowballs.qml): only with the mouse brush, which rolls them ──
-    Loader {
-        id: ballsLoader
-        anchors.fill: parent
-        active: Season.toys
-        source: "Snowballs.qml"
-    }
-    readonly property var balls: ballsLoader.item
-    Binding { target: ballsLoader.item; property: "screenName"; value: ov.screenName; when: ballsLoader.status === Loader.Ready }
-    Binding { target: ballsLoader.item; property: "bank"; value: ov.bank; when: ballsLoader.status === Loader.Ready }
-    Binding { target: ballsLoader.item; property: "live"; value: ov.live; when: ballsLoader.status === Loader.Ready }
+    // the bank and the balls live on this screen's ground, behind the windows (SnowGround.qml in the
+    // desktop background); this overlay feeds, brushes and melts them through it
+    readonly property var ground: Season.grounds[ov.screenName] || null
+    readonly property var bank: ground ? ground.bank : null
+    readonly property var balls: ground ? ground.balls : null
+    readonly property real feed: ground ? ground.feed : 0
 
     // melting (the season turned off): the tick above tells Season what's left, so the overlay goes once it's gone
     onMeltingChanged: if (melting) { ov.capsLeft = 1; ov.growing = false; }
@@ -380,6 +354,8 @@ Item {
         }
         if (!commitTimer.running) commitTimer.start();
     }
+    // is screen point (x, y) under a window? (the bank is drawn behind them)
+    function covered(x, y) { return ov.entries.some(e => x >= e.x && x < e.x + e.w && y >= e.y && y < e.y + e.h); }
     function brushPic(t) {
         if (!t) return null;
         if (t.kind === "bank") return ov.bank;
@@ -412,7 +388,8 @@ Item {
             for (const x of pick) sum += ov.bank.brush(x, r * 1.3, vx);
             ov.bankRoom = true;
             const xl = pts[pts.length - 1];
-            if (sum > 0.3) {
+            if (sum > 0.3 && ov.covered(xl, ov.height - ov.bank.levelAt(xl) - 2)) ov.bank.deposit(xl + (vx >= 0 ? 1 : -1) * r * 1.6, sum);   // behind a window: pushed only
+            else if (sum > 0.3) {
                 const n = Math.max(1, Math.round(r * 2.6 / ov.colW));
                 ov.drop(xl - r * 1.3, ov.height - ov.bank.levelAt(xl), new Array(n).fill(sum / n * 0.8), 1, vx * 0.2, 160);
             }

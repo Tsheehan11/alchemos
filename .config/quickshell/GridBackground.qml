@@ -44,6 +44,8 @@ PanelWindow {
         active: Season.on && Theme.cfg.seasonDensity > 0 && Season.effect("backdrop") !== ""
         source: active ? Season.effect("backdrop") : ""
     }
+    // a season's ground (WINTER: the snowbank and the snowballs), behind the windows (SeasonGround.qml)
+    SeasonGround { screenName: bg.modelData.name; live: Season.liveOn(bg.modelData.name) }
     Binding { target: seasonFx.item; property: "modelData"; value: bg.modelData; when: seasonFx.status === Loader.Ready }
     Binding { target: seasonFx.item; property: "t"; value: bg.t; when: seasonFx.status === Loader.Ready }
     Binding { target: seasonFx.item; property: "live"; value: bg.live && Season.liveOn(bg.modelData.name); when: seasonFx.status === Loader.Ready }

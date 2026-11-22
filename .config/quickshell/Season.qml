@@ -126,6 +126,16 @@ Singleton {
     signal tick()
     Timer { interval: root.tickMs; repeat: true; running: root.live && (root.anyGrowing || root.melting); onTriggered: root.tick() }
 
+    // Each screen's ground (SeasonGround in the desktop background: WINTER's bank and snowballs), by name
+    property var grounds: ({})
+    function setGround(name, item) {
+        if (!name) return;
+        if (!item && !root.grounds[name]) return;
+        const g = Object.assign({}, root.grounds);
+        if (item) g[name] = item; else delete g[name];
+        root.grounds = g;
+    }
+
     // At most maxBursts falling-snow bursts at once on all screens; the rest goes straight to the bank
     readonly property int maxBursts: 6
     property int bursts: 0
