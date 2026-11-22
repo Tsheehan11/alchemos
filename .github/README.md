@@ -387,7 +387,8 @@ the DreamView "razer" stream):
 An optional layer that runs over whatever skin and theme are in use. It stays hidden until it's
 unlocked with a hidden phrase in the app search (`Super + R`) or with `qs ipc call season set …`.
 After that, Settings → APPEARANCE → SEASONS has MODE (OFF, the default / AUTO = the pack's own
-dates / ALWAYS), the pack, snowfall density, build-up speed, sounds and lights. Using the phrase
+dates / ALWAYS), the pack, snowfall density, build-up speed, how deep snow gets on windows and in the
+snowbank, MOUSE BRUSH, sounds and lights. Using the phrase
 again toggles ALWAYS ↔ OFF. With the mode OFF, nothing of a pack is created: no windows, timers or
 polling.
 
@@ -398,16 +399,18 @@ while locked, while the screens settle after a monitor change, in the overview a
 screenshots, and on any screen with a fullscreen window. `qs ipc call season status` says why.
 See `quickshell/docs/SEASONS.md`.
 
-**WINTER** (AUTO: 1 Dec – 10 Mar): snow builds up on the top edges of the visible windows (up to 6 px
-in about 10 minutes). It falls when a window closes, and shakes off when a window moves (up to 2 s
-late for a mouse drag, which sends no event). It piles into a snowbank along the bottom of the screen,
-kept inside the bottom gap where windows reach it, which melts within about 3 minutes. Light snow
-falls on the desktop behind the windows. The bar and the HUD panels get frost on their edges, and
-the lock doors get a drift and falling snow, which also shows on the lock-screen pictures. Caps are
-static pictures and falling snow is a shader on the shared effects clock, so a built-up desktop costs
-nothing. Measured on the Core Ultra 9 185H, docked: qs idle with snow built up shows no difference
-from the season off (within noise, ~21 % of one core either way); closing 5 windows in about a
-second adds ~4.5 % of one core for those seconds.
+**WINTER** (AUTO: 1 Dec – 10 Mar): snow piles on the top edges of the visible windows, the desktop
+widgets and the HUD panels (14 px at 1440p by default, a dusting within ~20 s, most of the way in a few
+minutes, with a drifting shape and a lip over each corner). It falls when a window closes and shakes
+off when a window moves (up to 2 s late for a mouse drag, which sends no event); a dragged or resized
+widget's snow slides off and drips over about a second. A snowbank builds along the bottom of each
+screen from the desktop snowfall and everything that falls (up to 40 px; it covers the bottom of
+windows that reach the screen's edge). The bar and the panels get frost, the lock doors a drift and
+falling snow (also in the lock-screen pictures). MOUSE BRUSH: the cursor sweeping through snow pushes
+it aside and knocks some loose; the position comes from Hyprland's socket, so the overlay stays
+click-through. Turned off, the snow melts away over about 3½ minutes. At most 6 bursts of falling snow
+at once; more goes straight into the bank. Full piles cost nothing; measurements in
+`quickshell/docs/SEASONS.md`.
 
 ### Orrin voice presets and settings
 

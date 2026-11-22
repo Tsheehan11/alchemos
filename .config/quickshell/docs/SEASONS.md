@@ -1,10 +1,11 @@
 # Seasons
 
 An optional layer that runs on top of whatever skin and theme are in use. WINTER is the first pack:
-snow builds up on the top edges of the visible windows and falls when a window closes (shakes off
-when it moves). It piles into a snowbank along the bottom of the screen that melts, light snow falls
-on the desktop, and frost gathers on the bar and the HUD panels. It's off by default, and nothing of
-a pack exists while it's off.
+snow piles on the top edges of the visible windows, the desktop widgets and the HUD panels, falls when
+a window closes and shakes off when it moves. It builds a snowbank along the bottom of each screen;
+light snow falls on the desktop, frost gathers on the bar and the panels, and the cursor brushes
+through the piles. It's off by default. Turned off, the snow melts away (about 3½ minutes) and then
+nothing of the pack is left running.
 
 ## Turning it on
 
@@ -27,6 +28,9 @@ Settings → APPEARANCE → SEASONS has:
 | pack (only with more than one) | `seasonPack` | `winter` |
 | Snowfall: NONE / LIGHT / STEADY / HEAVY | `seasonDensity` 0–3 (the desktop's falling snow) | 1 |
 | Build-up speed ×0.25 … ×4 | `seasonBuildup` | 1 |
+| Snow on windows: 6 / 10 / 14 / 20 / 28 PX | `seasonCapMax` (deepest pile on windows, widgets ×0.8, panels; px at 1440p, scaled per screen) | 14 |
+| Snowbank: NONE / 20 / 40 / 60 / 80 PX | `seasonBankMax` (px at 1440p) | 40 |
+| Mouse brush | `seasonBrush` | on |
 | Season sounds | `seasonSounds` | off |
 | Season lights (the Govee strip) | `seasonLights` | on |
 
@@ -47,6 +51,8 @@ content is hidden, every timer stops and snow in the air drops straight into the
 | `SeasonWindows.qml` | where the windows are, per screen: the visible windows' uncovered top-edge spans, plus `closed` / `moved` / `switching` signals with the last known rects |
 | `SeasonLayer.qml` | the overlay on each screen: a click-through Top-layer window (empty input mask, no keyboard, `alchemos-season` with no fade), created only while a season is on; hosts the pack's `overlay` |
 | `SeasonFrost.qml` | the frost hook in `Bar.qml` and `HudFrame.qml` |
+| `SeasonPile.qml` | the pile hook in `WidgetCard.qml` (told `moving` while a card is dragged or resized; dragging itself is unchanged) and `HudFrame.qml`: a pack's `pile` effect on the host's top edge, drawn in the host's own window so windows cover it like the host; `screenPos()` from the PanelWindow's anchors and margins |
+| `SeasonCursor.qml` | the cursor for the mouse brush: `j/cursorpos` over Hyprland's request socket (a Quickshell `Socket`, no process; our end closes first, so no peer-closed warnings), 4 Hz, ~30 Hz while an effect says the cursor is near its snow (`setHot`), off while paused or with the brush off |
 | hooks | `GridBackground.qml` (the pack's `backdrop`), `SkinScene.qml` (its `lock`), `LockState.bgKey` (redraws the lock pictures when the season changes), `AppSearch.qml` (the phrase), `Govee.qml` (`season()`), `Osd` (`OsdState.note`) |
 
 **Window geometry.** Quickshell's `HyprlandToplevel.lastIpcObject` (`at`, `size`, `floating`,
@@ -73,6 +79,14 @@ once and shows the new workspace's 600 ms after the last switch event. Peek, a w
 fullscreen on / off only hide snow; a close drops it; a move, resize, float toggle or sending the
 window elsewhere shakes most of it off.
 
+**Off, melting.** Turning the season off (or AUTO's dates ending) keeps the last pack `present` and
+`melting`: frost, desktop snowfall and the lock touch go at once; the overlay and the piles melt and
+report what's left (`Season.melted`), and the overlay goes once every screen reported nothing left
+(15 minutes at most).
+
+**Burst budget.** At most `Season.maxBursts` (6) falling-snow bursts at once on all screens; a close,
+shake or spill beyond that goes straight into the bank, so a logout or a mass close can't spike.
+
 **Clock.** `Season.t` follows `Perf.time`, at most 30 updates a second docked (20 undocked), and only
 while something `hold()`s it (snow in the air). With effects set to STATIC (`Perf.fps` 0), snow drops
 into the bank without falling.
@@ -80,27 +94,42 @@ into the bank without falling.
 ## WINTER (`seasons/winter/`)
 
 `manifest.json`: AUTO 1 Dec – 10 Mar; effects `overlay` SnowOverlay, `backdrop` SnowAmbient,
-`frost` Frost, `lock` LockSnow, `lights` twinkle, `sound` sounds/snow-soft.wav; params `capMax` 6,
-`column` 4, `buildMinutes` 10, `bankMax` 36, `bankGap` 12, `meltSeconds` 180, `gravity` 900,
+`frost` Frost, `lock` LockSnow, `pile` WinterPile, `lights` twinkle, `sound` sounds/snow-soft.wav;
+params `capMax` 14 and `bankMax` 40 (defaults for the Settings rows), `column` 4, `buildSeconds` 60,
+`meltSeconds` 180, `gravity` 900,
 `frostDepth` 6; colours `snow`, `shade`, `frost`, `rime`; variants for `alchemos` (paler, finer
 frost) and `legacy` (frost in the preset's colour).
 
 | piece | how | cost |
 | --- | --- | --- |
-| snow on windows (`SnowCap`) | a heightfield per window, one column per 4 px, grows every 4 s (to 6 px in ~10 min at ×1) and is smoothed; a `Canvas` strip (w × 9 px) repainted only when a column changed by ½ px | nothing between repaints; a repaint is ~20 k px |
-| falling snow (`SnowBurst`, `shaders/snowfall.frag`) | one `ShaderEffect` per close / shake. Every flake's path is closed-form (seed, column, k, t), so nothing is simulated on the CPU; the item covers only the band the flakes are in, a few hundred px tall | one uniform per tick while snow is in the air |
-| snowbank (`SnowBank`) | a heightfield per screen fed by the landing times worked out at the start of a burst (queued, applied every 100 ms while snow is in the air), smoothed, ~6 % melt every 3 s, gone ~3 min after the last snow. Over windows that reach the bottom gap it stays inside the gap (12 px), elsewhere up to 36 px | repaints ≤10 Hz while snow lands, every 3 s while melting, then nothing |
+| snow on windows (`SnowCap`, `snow.js`) | a heightfield per window, one column per 4 px, growing every 2 s toward its own drift shape (two slow waves per pile, 55–100 % of the max) with an ease-out (τ 60 s at ×1: a dusting within ~20 s, ~10 px in 2 minutes, 14 px at 1440p); drawn as a soft crest with a lip hanging over each corner; a `Canvas` strip repainted only when a column changed by ½ px | nothing between repaints |
+| widget / panel piles (`WinterPile`) | the same, on every desktop widget card and HUD frame (0.8 × the window max). Dragged or resized, the snow slides toward the trailing side a column every 120 ms and drips off the edge and along the top (`Season.spill` → the overlay's falling snow) for about a second after it stops | grows like the caps; slides only while moving |
+| mouse brush | the cursor (radius 12 px at 1440p) dents caps, piles and the bank: 45 % of what it takes is pushed past the dent's rim (toward where it's moving), the rest is knocked loose as a small burst (bank snow pops up first), at most one toss per 180 ms per surface; dents refill as snow keeps building | the cursor read at 4 Hz, ~30 Hz near snow; repaints while brushing |
+| falling snow (`SnowBurst`, `shaders/snowfall.frag`) | one `ShaderEffect` per close / shake / spill / toss (up to 5 flakes per column, `lift` for snow knocked up out of the bank). Every flake's path is closed-form (seed, column, k, t), so nothing is simulated on the CPU; the item covers only the band the flakes are in, a few hundred px tall | one uniform per tick while snow is in the air |
+| snowbank (`SnowBank`) | a heightfield per screen built by the desktop snowfall landing (Snowfall LIGHT / STEADY / HEAVY: 3 / 5 / 8 px a minute at a dune's top) and by every close, shake and toss (landing times worked out at the start of a burst, applied every 100 ms while snow is in the air); dunes that drift slowly, each column with its own ceiling up to the Snowbank height (40 px at 1440p), smoothed. It holds while the season is on and melts within ~3½ minutes once it's off. It covers the bottom of windows that reach the screen's edge | repaints ≤10 Hz while snow lands, else when a column changed by ½ px |
 | desktop snowfall (`SnowAmbient`) | 1–3 tiled flake layers (`assets/flakes-*.png`) slid by the backdrop's clock; fades out whenever the backdrop freezes (windows over it, locked, combat, saver) | a few property writes per tick, 1–3 textured quads |
 | frost (`Frost`) | inner-edge gradients and a rime of small crystals along one edge, drawn once per size | none after the first paint |
 | lock (`LockSnow`) | a frosted rim, a drift along the bottom and snow in the air that falls only while the doors move; it's part of the captured lock pictures | runs only during the door animation |
 | lights | `alchemos-govee season twinkle`: sparkles over the theme colour (see the README's Govee section) | in the daemon, 10 fps |
 | sound | `pw-play` of a soft whoosh when a burst has over 200 flakes, at most every 4 s, off by default | |
 
-Measured 2026-11-22 on the Core Ultra 9 185H (Arc iGPU), docked, three screens, effects at 24 fps:
-qs used 21.5–21.7 % of one core with the season OFF and 20.6–21.5 % with WINTER ALWAYS and every
-cap full (30 s windows; the difference is noise). Closing 5 windows ~0.15 s apart took 26.0 % over
-the 5 s around it (+4.5 % for those seconds). With a fullscreen window the screen does no season
-work.
+Measured 2026-11-22 on the Core Ultra 9 185H (Arc iGPU), docked, three screens, effects at 24 fps,
+qs % of one core in 30 s windows (10 s for the sweeps, against a baseline taken right before):
+
+| state | qs CPU |
+| --- | --- |
+| season OFF | 15.6–16.0 % |
+| WINTER, every pile full, snowfall NONE, brush off | 16.0 % (no measurable cost: nothing ticks or repaints) |
+| WINTER, every pile full, defaults (snowfall LIGHT on two empty desktops, cursor read at 4 Hz) | 16.2–16.5 % (+0.4–0.6) |
+| sweeping the cursor along a snowbank for 10 s | +5.0–5.6 (shader dents, 20 Hz; was +7.7–8.8 repainting at 30 Hz) |
+| closing 5 windows ~0.15 s apart | +3.5 over the 5 s around it, +1.1 over 30 s |
+
+What made a full desktop cost ~2 % before: the bank re-fed and re-smoothed itself every 4 s, every full
+widget / panel pile repainted on every tick, two growers registered under empty keys kept the tick
+running, the diagnostics wall's MEMORY / STORAGE / WI-FI frames were re-created (with their frost and
+piles) on every stats refresh, and each panel's frost was five items redrawn with every frame of a host
+that animates. Now a full pile unregisters and nothing ticks, piles keep their snow across a re-created
+host (`Season.keep`), and frost is one cached texture.
 
 Rebuild the shader with `tools/seasons/build_shaders.sh` (qsb, from qt6-shadertools; the `.qsb` is
 committed). The flake tiles and the sound come from `tools/seasons/make_winter_assets.py`
@@ -116,7 +145,10 @@ committed). The flake tiles and the sound come from `tools/seasons/make_winter_a
    files by URL (`Qt.createComponent(Qt.resolvedUrl("X.qml"))` or a `Loader { source: "X.qml" }`).
    - `overlay` gets `screenName` and `live`; reads `SeasonWindows.layout[screenName]` and its signals.
    - `backdrop` gets `modelData` (the screen), `t`, `live`, `density`.
-   - `frost` gets `edge` (`bar` | `panel`); `lock` gets `doorP`.
+   - `frost` gets `edge` (`bar` | `panel`); `lock` gets `doorP`; `pile` gets `hook` (SeasonPile).
+   - Falling snow beyond the overlay: `Season.spill(screen, x0, x1, y, depth, drift)`; respect
+     `Season.takeBurst()` / `endBurst()` for anything that animates; melt while `Season.melting` and
+     report with `Season.melted(key, left)`; the brush: `SeasonCursor.moved` / `setHot`.
    - Read the look with `Season.param(k, default)`, `Season.color(k, default)`, `Season.look`.
    - Animate only off `Season.t` (call `Season.hold()` / `release()` around it) or the backdrop's `t`,
      never an animation of its own that runs at rest. Report counts with `Season.report(key, {...})`.
