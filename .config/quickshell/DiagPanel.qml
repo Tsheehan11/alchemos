@@ -103,15 +103,19 @@ PanelWindow {
             width: parent.width
             spacing: 18
 
+            // A fixed model (the values are bound inside the delegate): a model rebuilt from the stats re-created
+            // the three frames on every refresh
             Repeater {
-                model: [
-                    { label: "MEMORY", value: SysStats.ramUsedGb.toFixed(1) + " / " + SysStats.ramTotalGb.toFixed(0) + " GB", frac: SysStats.ram },
-                    { label: "STORAGE", value: Math.round(SysStats.diskUsedGb) + " / " + Math.round(SysStats.diskTotalGb) + " GB", frac: SysStats.diskTotalGb > 0 ? SysStats.diskUsedGb / SysStats.diskTotalGb : 0 },
-                    { label: "WI-FI", value: Math.round(SysStats.wifi * 100) + "%", frac: SysStats.wifi }
-                ]
+                model: 3
                 delegate: HudFrame {
                     fill: 0.55   // ambient wall panel: keeps its see-through look
-                    required property var modelData
+                    required property int index
+                    readonly property string label: ["MEMORY", "STORAGE", "WI-FI"][index]
+                    readonly property var modelData: index === 0
+                        ? { label: label, value: SysStats.ramUsedGb.toFixed(1) + " / " + SysStats.ramTotalGb.toFixed(0) + " GB", frac: SysStats.ram }
+                        : index === 1
+                        ? { label: label, value: Math.round(SysStats.diskUsedGb) + " / " + Math.round(SysStats.diskTotalGb) + " GB", frac: SysStats.diskTotalGb > 0 ? SysStats.diskUsedGb / SysStats.diskTotalGb : 0 }
+                        : { label: label, value: Math.round(SysStats.wifi * 100) + "%", frac: SysStats.wifi }
                     width: (col.width - 36) / 3; height: 112
                     title: modelData.label
                     Column {
@@ -128,7 +132,8 @@ PanelWindow {
                             Rectangle {
                                 width: parent.width * Math.max(0, Math.min(1, modelData.frac)); height: parent.height
                                 color: diag.cyan
-                                Behavior on width { enabled: !Perf.lite; NumberAnimation { duration: 600 } }
+                                // no width animation: it never ran while these frames were re-created on every
+                                // refresh, and running it now would redraw the wall for 600 ms every 2 s
                             }
                         }
                     }
