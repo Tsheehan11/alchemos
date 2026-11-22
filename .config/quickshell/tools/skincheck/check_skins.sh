@@ -51,6 +51,10 @@ for s in $skins; do
     [[ -n $quiet ]] || echo "ok   skin $s ($n renders${baseline:+})$( [[ -d $hud/skins/$s/baseline ]] && echo ', matches baseline')"
 done
 [[ -n ${SKINCHECK_KEEP:-} ]] && { mkdir -p "$SKINCHECK_KEEP"; cp -r "$work/out/." "$SKINCHECK_KEEP/"; }
+# the season's snowball logic (rolling, stacking, snowmen, restore): tools/seasons/test_snowballs.sh
+if [[ -z $baseline && -x $hud/tools/seasons/test_snowballs.sh ]]; then
+    "$hud/tools/seasons/test_snowballs.sh" ${quiet:+-q} || fail+=("snowballs")
+fi
 ((${#fail[@]})) && { echo "RED: skins ${fail[*]}"; exit 1; }
 [[ -n $quiet ]] && echo "skins ok"
 exit 0
