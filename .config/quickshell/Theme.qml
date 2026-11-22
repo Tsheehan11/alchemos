@@ -115,6 +115,14 @@ Singleton {
             property var skinPresets: ({})              // each skin's last look: { skin: { name, primary, secondary, background } }
             property int skinVersion: 0                 // 1 = STARK OS presets moved to their metals; 2 = voices per skin; 3 = ALCHEMOS voice picks; 4 = ALCHEMOS Pocket voices, Orrin/Selene designed (migrateSkins)
             property var skinVoices: ({})               // each skin's last voices: { skin: { orrinVoice, orrinSpeed, … } } (voiceKeys)
+            // Seasons (Season.qml, docs/SEASONS.md): hidden until unlocked, off by default
+            property bool seasonUnlocked: false         // Settings → APPEARANCE → SEASONS shows
+            property string seasonMode: "off"           // off | auto (the pack's dates) | always
+            property string seasonPack: "winter"        // a folder in quickshell/seasons/
+            property int seasonDensity: 1               // ambient snowfall on the desktop: 0 none … 3 heavy
+            property real seasonBuildup: 1.0            // how fast snow builds up on windows (0.25 – 4)
+            property bool seasonSounds: false           // a soft sound when a lot of snow falls
+            property bool seasonLights: true            // the Govee strip twinkles while a season is on
         }
     }
     property bool loaded: false   // settings.json has been read at least once

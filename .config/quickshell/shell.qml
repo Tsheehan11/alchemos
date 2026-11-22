@@ -48,6 +48,15 @@ ShellRoot {
         WidgetMaker {}
     }
 
+    // Seasons (Season.qml, docs/SEASONS.md): the pack's overlay over the windows, only while a season is on
+    LazyLoader {
+        active: Season.on
+        Variants {
+            model: Quickshell.screens
+            SeasonLayer {}
+        }
+    }
+
     // Overlays: radial launcher, app search, Orrin pop-up
     Variants {
         model: Quickshell.screens

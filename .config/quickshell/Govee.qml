@@ -21,6 +21,8 @@ Singleton {
         Quickshell.execDetached(["alchemos-govee", "speed", String(v)]);
     }
     function event(name) { Quickshell.execDetached(["alchemos-govee", "event", name]); }
+    // a season's light animation while it's on ("twinkle"), "off" = none (Season.qml)
+    function season(name) { Quickshell.execDetached(["alchemos-govee", "season", String(name || "off")]); }
 
     FileView {
         id: cfgFile

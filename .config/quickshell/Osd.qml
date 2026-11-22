@@ -25,7 +25,7 @@ PanelWindow {
     mask: Region {}
 
     readonly property bool isVol: OsdState.kind === "volume"
-    readonly property bool isRole: OsdState.kind === "role"
+    readonly property bool isRole: OsdState.kind === "role" || OsdState.kind === "note"
     readonly property color accent: isVol && OsdState.muted ? "#ff5f5f" : (isVol || isRole ? Theme.primary : Theme.secondary)
     readonly property string icon: isVol
         ? (OsdState.muted || OsdState.value === 0 ? String.fromCodePoint(0xF0581)
@@ -68,7 +68,7 @@ PanelWindow {
             spacing: 8
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "DISPLAY // " + OsdState.screenName + " SHOWS"
+                text: OsdState.kind === "note" ? OsdState.title : "DISPLAY // " + OsdState.screenName + " SHOWS"
                 color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: 11; font.letterSpacing: 3
             }
             Text {

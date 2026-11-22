@@ -169,6 +169,7 @@ PanelWindow {
                     }
                     onTextChanged: {
                         if (Skin.isSecret(text)) { text = ""; LauncherState.closeAll(); Skin.toggle(true); return; }   // the hidden skin switch
+                        if (Season.isSecret(text)) { text = ""; LauncherState.closeAll(); Season.secret(); return; }   // seasons (Season.qml)
                         win.query = text; win.selected = 0;
                     }
 

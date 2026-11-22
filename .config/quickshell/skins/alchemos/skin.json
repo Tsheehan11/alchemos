@@ -99,6 +99,7 @@
         "os": "ALCHEMOS",
         "control": "ALCHEMOS // CONTROL",
         "settings": "ALCHEMOS // SETTINGS",
+        "seasonTitle": "THE SEASON TURNS", "seasonOn": "{pack}", "seasonOff": "THE THAW",
         "lockMessage": "COAGULA",
         "lockSub": "ALCHEMOS // SEALED",
         "unlockMessage": "SOLVE",

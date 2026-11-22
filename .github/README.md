@@ -205,6 +205,7 @@ qs ipc call settings open appearance     # open a Settings tab
 | Battery saver | SYSTEM | `autoSaver`, `batteryFps`, `saverNoBlur`, `saverLowRefresh`, `saverStopOrrin` |
 | Combat mode | Control center | `game*` keys · `alchemos-game/games.conf` (extra game window classes) |
 | VPN providers | NETWORK → VPN | `alchemos-vpn/providers.json` |
+| Seasons (once unlocked) | APPEARANCE → SEASONS | `season*` keys · `qs ipc call season …` · `quickshell/seasons/<pack>/` |
 
 ### Themes and custom presets
 
@@ -376,6 +377,22 @@ the DreamView "razer" stream):
 - **Colour overrides** for hues LEDs render badly: `alchemos-govee override "#ff5a4d" "#ff2000"`.
 - Test an animation with `alchemos-govee anim unlock`; see the rest with `alchemos-govee` (no args).
 
+### Seasons
+
+An optional layer that runs over whatever skin and theme are in use. It stays hidden until it's
+unlocked with a hidden phrase in the app search (`Super + R`) or with `qs ipc call season set …`.
+After that, Settings → APPEARANCE → SEASONS has MODE (OFF, the default / AUTO = the pack's own
+dates / ALWAYS), the pack, snowfall density, build-up speed, sounds and lights. Using the phrase
+again toggles ALWAYS ↔ OFF. With the mode OFF, nothing of a pack is created: no windows, timers or
+polling.
+
+A pack is a folder, `quickshell/seasons/<id>/`, with a `manifest.json` (name, AUTO date ranges, the
+effects it has, its look and per-skin variants) and the QML its effects name. `Season.qml` is the
+engine, and it knows nothing about any one pack. Effects pause in combat mode, in battery saver,
+while locked, while the screens settle after a monitor change, in the overview and during
+screenshots, and on any screen with a fullscreen window. `qs ipc call season status` says why.
+See `quickshell/docs/SEASONS.md`.
+
 ### Orrin voice presets and settings
 
 Settings → ORRIN: Claude model (`auto` = Haiku, Sonnet when needed · or haiku / sonnet / opus),
@@ -500,6 +517,7 @@ all use the same entry points (`quickshell/shell.qml`):
 | `game` | `refresh`, `toggle` | `alchemos-game` |
 | `orrin` | `online` (heartbeat; a restarted HUD answers `resync`), `restore`, `listening`, `transcript`, `thinking`, `tool`, `reply`, `confirm`, `toast`, `error`… | `orrin/core/hud.py` → the Orrin toast |
 | `osd` | `brightness` | brightness keys |
+| `season` | `set off\|auto\|always`, `pack <id>`, `status`, `fill` (test: every visible cap full) | scripts, testing |
 
 ```sh
 qs ipc call widgets add clock diag top-right '{"tz":"America/New_York"}'

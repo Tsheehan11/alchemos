@@ -626,6 +626,61 @@ PanelWindow {
                             }
                         }
                     }
+
+                    // Seasons (Season.qml): not here at all until unlocked
+                    Column {
+                        visible: Season.unlocked
+                        width: parent.width
+                        spacing: 10
+                        Text { text: "SEASONS"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
+                        Row {
+                            spacing: 10
+                            Repeater {
+                                model: [["off", "OFF"], ["auto", "AUTO"], ["always", "ALWAYS"]]
+                                delegate: SmallButton {
+                                    required property var modelData
+                                    text: modelData[1]
+                                    active: Season.mode === modelData[0]
+                                    onClicked: Season.setMode(modelData[0])
+                                }
+                            }
+                        }
+                        Text {
+                            width: parent.width; wrapMode: Text.WordWrap
+                            text: Season.mode === "auto" ? (Season.activeId ? Season.nameOf(Season.activeId) + " is in season now" : "Nothing is in season today")
+                                : Season.on && !Season.live ? "Paused: " + Season.pausedWhy : ""
+                            visible: text !== ""
+                            color: Theme.textSoft; font.family: Style.fonts.body; font.pixelSize: 12
+                        }
+                        Flow {
+                            visible: Season.listed.length > 1
+                            width: parent.width
+                            spacing: 10
+                            Repeater {
+                                model: Season.listed
+                                delegate: SmallButton {
+                                    required property string modelData
+                                    text: Season.nameOf(modelData)
+                                    active: Season.packId === modelData
+                                    onClicked: Season.setPack(modelData)
+                                }
+                            }
+                        }
+                        Stepper {
+                            width: parent.width; label: "Snowfall"; hint: "Falling on the desktop, behind windows"
+                            valueText: ["NONE", "LIGHT", "STEADY", "HEAVY"][Math.max(0, Math.min(3, Theme.cfg.seasonDensity))]
+                            onDec: Theme.cfg.seasonDensity = Math.max(0, Theme.cfg.seasonDensity - 1)
+                            onInc: Theme.cfg.seasonDensity = Math.min(3, Theme.cfg.seasonDensity + 1)
+                        }
+                        Stepper {
+                            width: parent.width; label: "Build-up speed"; hint: "How fast snow gathers on windows"
+                            valueText: "×" + Theme.cfg.seasonBuildup
+                            onDec: Theme.cfg.seasonBuildup = Math.max(0.25, Theme.cfg.seasonBuildup / 2)
+                            onInc: Theme.cfg.seasonBuildup = Math.min(4, Theme.cfg.seasonBuildup * 2)
+                        }
+                        Toggle { width: parent.width; label: "Season sounds"; hint: "A soft sound when a lot of snow falls"; checked: Theme.cfg.seasonSounds; onToggled: Theme.cfg.seasonSounds = !Theme.cfg.seasonSounds }
+                        Toggle { width: parent.width; label: "Season lights"; hint: "The light strip joins in while a season is on"; checked: Theme.cfg.seasonLights; onToggled: Theme.cfg.seasonLights = !Theme.cfg.seasonLights }
+                    }
                 }
 
                 // ════════ DISPLAY ════════

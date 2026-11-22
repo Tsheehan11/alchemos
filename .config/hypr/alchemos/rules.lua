@@ -30,6 +30,13 @@ hl.layer_rule({
     match = { namespace = "^(selection|alchemos-shot-flash)$" },
     no_anim = true,
 })
+-- Seasons (quickshell/Season.qml): the overlay over the windows comes and goes with the season, never
+-- with a fade (it hides its own content while paused).
+hl.layer_rule({
+    name  = "alchemos-season-no-anim",
+    match = { namespace = "alchemos-season" },
+    no_anim = true,
+})
 -- satty (annotate) floats over the desktop instead of tiling
 hl.window_rule({
     name  = "alchemos-shot-satty",

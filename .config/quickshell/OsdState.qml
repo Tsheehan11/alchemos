@@ -11,7 +11,7 @@ import Quickshell.Services.Pipewire
 Singleton {
     id: root
 
-    property string kind: "volume"     // volume | brightness | role
+    property string kind: "volume"     // volume | brightness | role | note
     property string screenName: ""     // role: the screen it was changed on
     property string text: ""           // role: "MUSIC", "AUTO · CLOCK"
     property real value: 0
@@ -35,6 +35,16 @@ Singleton {
         root.showing = true;
         hide.restart();
     }
+
+    // A short two-line note (title, text): a season turned on / off (Season.qml)
+    function note(title, text) {
+        root.kind = "note";
+        root.title = title;
+        root.text = text;
+        root.showing = true;
+        hide.restart();
+    }
+    property string title: ""
 
     // ── Volume ──
     readonly property var sink: Pipewire.defaultAudioSink

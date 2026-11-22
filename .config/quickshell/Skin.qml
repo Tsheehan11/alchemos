@@ -50,6 +50,7 @@ Singleton {
         aliases: {},
         glyphs: { ring: [], sun: "" },
         components: {},
+        seasons: {},            // per season pack: { "<pack>": { colors, params, … } } over the pack's own look (docs/SEASONS.md)
         cursor: "",
         personas: {
             orrin: { name: "JARVIS", call: "Jarvis", dotted: "J.A.R.V.I.S", glyph: "◉", idle: "○", starting: "◌", accent: "" },
@@ -58,6 +59,7 @@ Singleton {
         text: {
             os: "HUD", control: "HUD // CONTROL", settings: "HUD // SETTINGS",
             host: "stark",          // the diagnostics wall's user@host line (LEGACY reads this base value)
+            seasonTitle: "SEASON", seasonOn: "{pack}", seasonOff: "OFF",    // the OSD when a season turns on / off ({pack} = its name)
             lockMessage: "LOCKING", lockSub: "", unlockMessage: "UNLOCKED", lockTitle: "LOCKED", denied: "TRY AGAIN",
             lockGlyph: "◆", mark: "◆", clockName: "Clock",
             // hyprlock's password box and fingerprint lines; the HUD's unlock / power words ({name} = greetName)
