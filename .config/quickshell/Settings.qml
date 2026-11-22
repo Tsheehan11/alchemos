@@ -691,6 +691,12 @@ PanelWindow {
                             onInc: Theme.cfg.seasonBankMax = [0, 20, 40, 60, 80].find(v => v > Theme.cfg.seasonBankMax) || 80
                         }
                         Toggle { width: parent.width; label: "Mouse brush"; hint: "The cursor pushes snow aside and knocks some loose"; checked: Theme.cfg.seasonBrush; onToggled: Theme.cfg.seasonBrush = !Theme.cfg.seasonBrush }
+                        Toggle {
+                            width: parent.width; label: "Snowballs"
+                            hint: Theme.cfg.seasonBrush ? "Sweep along the snowbank to roll one; push a small one into a bigger one to stack them" : "Needs Mouse brush"
+                            checked: Theme.cfg.seasonSnowballs && Theme.cfg.seasonBrush
+                            onToggled: Theme.cfg.seasonSnowballs = !Theme.cfg.seasonSnowballs
+                        }
                         Toggle { width: parent.width; label: "Season sounds"; hint: "A soft sound when a lot of snow falls"; checked: Theme.cfg.seasonSounds; onToggled: Theme.cfg.seasonSounds = !Theme.cfg.seasonSounds }
                         Toggle { width: parent.width; label: "Season lights"; hint: "The light strip joins in while a season is on"; checked: Theme.cfg.seasonLights; onToggled: Theme.cfg.seasonLights = !Theme.cfg.seasonLights }
                     }

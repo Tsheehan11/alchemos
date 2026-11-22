@@ -61,4 +61,8 @@ Singleton {
     function hold() {} function release() {} function sound() {} function report(k, v) {}
     function isSecret(q) { return false; } function secret() {} function setMode(m) { return ""; } function setPack(id) { return ""; }
     signal fillRequested()
+    signal clearRequested()
+    signal stageRequested()
+    readonly property bool toys: true
+    function persisted(k) { return undefined; } function persist(k, v) {} function forgetAll() {}
 }

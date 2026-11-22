@@ -1,4 +1,5 @@
 {
+    "//hat": "the snowman's hat per skin (variants / a skin's seasons.winter.hat): plain (default) | alchemist | tech",
     "//": "A season pack (docs/SEASONS.md). Effects name QML files in this folder (false or left out = none); lights is an alchemos-govee animation, sound a file played with pw-play. Keys starting with // are notes.",
     "id": "winter",
     "name": "WINTER",
@@ -20,7 +21,7 @@
     },
     "colors": { "snow": "#f4f8ff", "shade": "#b9c9e2", "frost": "#dbe9ff", "rime": "#ffffff" },
     "variants": {
-        "alchemos": { "colors": { "frost": "#e6eefb", "shade": "#c3bfb6" }, "frostStyle": "engraved" },
-        "legacy": { "colors": { "frost": "theme:primary" }, "frostStyle": "holo" }
+        "alchemos": { "colors": { "frost": "#e6eefb", "shade": "#c3bfb6" }, "frostStyle": "engraved", "hat": "alchemist" },
+        "legacy": { "colors": { "frost": "theme:primary" }, "frostStyle": "holo", "hat": "tech" }
     }
 }

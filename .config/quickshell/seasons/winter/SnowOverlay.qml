@@ -119,7 +119,7 @@ Item {
             const dt = Season.tickMs / 1000;
             if (ov.melting) {
                 ov.meltCaps();
-                const bankLeft = ov.bank ? (ov.bank.meltTick(dt), ov.bank.total) : 0;
+                const bankLeft = (ov.bank ? (ov.bank.meltTick(dt), ov.bank.total) : 0) + (ov.balls ? ov.balls.meltTick(dt) : 0);
                 const key = ov.screenName, left = ov.capsLeft + bankLeft + ov.queue.length + ov.bursts.length;
                 Qt.callLater(() => Season.melted(key, left));    // may end the season: this overlay goes with it
                 return;
@@ -307,6 +307,18 @@ Item {
     Binding { target: bankLoader.item; property: "live"; value: ov.live; when: bankLoader.status === Loader.Ready }
     Connections { target: Roles; function onDockedChanged() { if (ov.bank) ov.bank.clear(); } }
 
+    // ── Snowballs and snowmen on the bank (Snowballs.qml): only with the mouse brush, which rolls them ──
+    Loader {
+        id: ballsLoader
+        anchors.fill: parent
+        active: Season.toys
+        source: "Snowballs.qml"
+    }
+    readonly property var balls: ballsLoader.item
+    Binding { target: ballsLoader.item; property: "screenName"; value: ov.screenName; when: ballsLoader.status === Loader.Ready }
+    Binding { target: ballsLoader.item; property: "bank"; value: ov.bank; when: ballsLoader.status === Loader.Ready }
+    Binding { target: ballsLoader.item; property: "live"; value: ov.live; when: ballsLoader.status === Loader.Ready }
+
     // melting (the season turned off): the tick above tells Season what's left, so the overlay goes once it's gone
     onMeltingChanged: if (melting) { ov.capsLeft = 1; ov.growing = false; }
 
@@ -338,8 +350,10 @@ Item {
     }
     function brushAt(here) {
         const key = "ov:" + ov.screenName;
-        if (!here) { SeasonCursor.setHot(key, false); ov.endBrush(); return; }
+        if (!here) { SeasonCursor.setHot(key, false); if (ov.balls) SeasonCursor.setHot("balls:" + ov.screenName, false); ov.endBrush(); return; }
         const x = SeasonCursor.x, y = SeasonCursor.y;
+        // a ball being pushed (or one being rolled up) takes the cursor; the bank isn't brushed then
+        if (ov.balls && ov.balls.cursor(x, y, SeasonCursor.vx, SeasonCursor.sweeping)) { ov.endBrush(); return; }
         const b = SeasonWindows.border, r = ov.brushR;
         let near = false, hit = null;
         if (ov.bank && ov.bank.peak > 0.5 && y > ov.height - ov.bank.peak - ov.reach) {
@@ -442,6 +456,8 @@ Item {
         Season.report(ov.screenName, { caps: ov.entries.filter(e => ov.caps[e.addr] && ov.caps[e.addr].heights.some(v => v > 0.4)).length,
                                        windows: ov.entries.length, capTop: Math.round(top * 10) / 10, falling: ov.flakesInAir,
                                        bursts: ov.bursts.length, merged: ov.merged,
-                                       bank: ov.bank ? Math.round(ov.bank.peak * 10) / 10 : 0, queued: ov.queue.length, hidden: ov.switchHide });
+                                       bank: ov.bank ? Math.round(ov.bank.peak * 10) / 10 : 0, queued: ov.queue.length, hidden: ov.switchHide,
+                                       balls: ov.balls ? ov.balls.looseCount() : 0, snowmen: ov.balls ? ov.balls.snowmenCount() : 0,
+                                       rolling: ov.balls ? ov.balls.moving : false });
     }
 }

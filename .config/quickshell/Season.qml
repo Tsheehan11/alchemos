@@ -9,7 +9,8 @@ pragma Singleton
 // Off (the default), nothing of a pack is created: shell.qml's overlay, the frost and lock hooks
 // and the desktop hook are all inactive Loaders.
 // Turned off, the pack's overlay stays (`present`, `melting`) until its snow has melted (melted()).
-//   qs ipc call season set off|auto|always · pack <id> · status · fill (test: every visible cap full)
+//   qs ipc call season set off|auto|always · pack <id> · status · clear (what a pack keeps: snowballs…)
+//                      fill (test: every visible pile full) · stage (test: a pack's showpiece, e.g. snowmen)
 import QtQuick
 import Qt.labs.folderlistmodel
 import Quickshell
@@ -90,7 +91,7 @@ Singleton {
     function melted(key, amount) {
         const l = Object.assign({}, root.left); l[key] = amount; root.left = l;
         if (!root.melting || Object.keys(SeasonWindows.mons).some(n => !(n in l))) return;
-        if (Object.keys(l).every(k => !(l[k] > 0.05))) root.lingering = false;
+        if (Object.keys(l).every(k => !(l[k] > 0.05))) { root.lingering = false; root.forgetAll(); }   // melted: nothing kept
     }
 
     // An effect's QML in the shown pack ("" = the pack has none of that kind)
@@ -225,13 +226,46 @@ Singleton {
         return "";
     }
     signal fillRequested()
+    signal clearRequested()
+    signal stageRequested()
+
+    // Snowballs (the pack's toys): only with the mouse brush, which drives them (Settings → SEASONS)
+    readonly property bool toys: Theme.cfg.seasonBrush !== false && Theme.cfg.seasonSnowballs !== false
+
+    // ── What a pack keeps across HUD restarts (snowballs, snowmen), by key (e.g. a monitor's description):
+    // $XDG_STATE_HOME/alchemos/seasons.json, written 2 s after the last change. Cleared by `season clear`
+    // and once a turned-off season has melted.
+    readonly property string statePath: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/alchemos/seasons.json"
+    property var saved: ({})
+    FileView {
+        id: stateFile
+        path: root.statePath
+        blockLoading: true
+        printErrors: false
+        onLoaded: { try { root.saved = JSON.parse(text()) || {}; } catch (e) { root.saved = ({}); } }
+    }
+    function persisted(key) { return root.saved[key]; }
+    function persist(key, value) {
+        const s = Object.assign({}, root.saved);
+        if (value === undefined || value === null) delete s[key]; else s[key] = value;
+        root.saved = s;
+        saveTimer.restart();
+    }
+    function forgetAll() { root.saved = ({}); saveTimer.restart(); }
+    Timer {
+        id: saveTimer; interval: 2000
+        onTriggered: Quickshell.execDetached(["sh", "-c", 'mkdir -p "$(dirname "$1")" && printf "%s\n" "$2" > "$1.tmp" && mv -f "$1.tmp" "$1"',
+                                              "sh", root.statePath, JSON.stringify(root.saved)])
+    }
 
     IpcHandler {
         target: "season"
         function set(mode: string): string { return root.setMode(mode) || root.status(); }
         function pack(id: string): string { return root.setPack(id) || root.status(); }
         function status(): string { return root.status(); }
-        function fill(): string { root.fillRequested(); return "filled the visible caps"; }
+        function fill(): string { root.fillRequested(); return "filled the visible piles"; }
+        function clear(): string { root.clearRequested(); root.forgetAll(); return "cleared"; }
+        function stage(): string { root.stageRequested(); return root.toys ? "staged" : "snowballs are off (they need the mouse brush)"; }
     }
     // pack effects add what they know (caps per screen, flakes falling, bank height) through report()
     property var reports: ({})

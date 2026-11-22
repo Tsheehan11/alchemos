@@ -62,6 +62,19 @@ Canvas {
         if (!throttle.running) throttle.start();
         return d.sum;
     }
+    // a rolling snowball takes up to `depth` px from the columns under [xa, xb]; returns the area taken (px²)
+    function scoop(xa, xb, depth) {
+        ensure();
+        const a = Math.max(0, Math.floor(Math.min(xa, xb) / colW)), z = Math.min(cols - 1, Math.floor(Math.max(xa, xb) / colW));
+        let area = 0;
+        for (let i = a; i <= z; i++) {
+            const t = Math.min(levels[i], depth);
+            levels[i] -= t;
+            area += t * colW;
+        }
+        if (area > 0) { dirty = true; if (!throttle.running) throttle.start(); }
+        return area;
+    }
     property bool dirty: false
     Timer { id: throttle; interval: 100; onTriggered: if (bank.dirty) { bank.relax(); bank.dirty = false; bank.paintIfMoved(true); } }
     // heaps settle (no column more than 2 px over its neighbours' mean) and smooth out (1-2-1)

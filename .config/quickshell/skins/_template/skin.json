@@ -89,7 +89,7 @@
     "//namer": "SAVE AS PRESET's suggestions: { \"entries\": [{ \"name\": \"COBALT\", \"glyph\": \"\", \"h\": 215, \"s\": 0.7, \"l\": 0.45 }, …], \"compound\": true, \"joiner\": \"-\" }. h in degrees, s and l 0..1; the nearest entry to the primary colour wins, compound pairs it with the accent's. null = plain colour names (RED, TEAL, SILVER…).",
 
     "seasons": {},
-    "//seasons": "this skin's look for season packs (docs/SEASONS.md), over the pack's own manifest and its variant for this skin: { \"winter\": { \"colors\": { \"snow\": \"#f4f8ff\", \"shade\": \"#b9c9e2\", \"frost\": \"theme:secondary\", \"rime\": \"#ffffff\" }, \"params\": { \"capMax\": 6, \"bankMax\": 36 }, \"frostStyle\": \"engraved\" } }. Colours: #hex or theme:<token>. {} = the pack's look.",
+    "//seasons": "this skin's look for season packs (docs/SEASONS.md), over the pack's own manifest and its variant for this skin: { \"winter\": { \"colors\": { \"snow\": \"#f4f8ff\", \"shade\": \"#b9c9e2\", \"frost\": \"theme:secondary\", \"rime\": \"#ffffff\" }, \"params\": { \"capMax\": 6, \"bankMax\": 36 }, \"frostStyle\": \"engraved\", \"hat\": \"plain\" } }. hat: the snowman's hat, plain | alchemist | tech. Colours: #hex or theme:<token>. {} = the pack's look.",
 
     "voices": null,
     "//voices": "the skin's default voices: { \"orrin\": { \"voice\": \"bm_george\", \"speed\": 0.94, \"pitch\": -0.5 }, \"selene\": { … } } with an \"effect\" per persona or one \"effect\" for both (Kokoro / piper voice names as in Settings; effect presets from jarvis/effects.json). Applied the first time the skin is used; after that whatever is set in Settings is remembered per skin. null = keep the current voices.",

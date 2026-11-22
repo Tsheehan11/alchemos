@@ -124,6 +124,7 @@ Singleton {
             property int seasonCapMax: 14               // snow on windows, widgets and panels: px at 1440p (scaled per screen)
             property int seasonBankMax: 40              // the snowbank along the bottom: px at 1440p (0 = none)
             property bool seasonBrush: true             // the cursor pushes snow aside (cursor read from Hyprland's socket)
+            property bool seasonSnowballs: true         // …and rolls snowballs along the snowbank (needs seasonBrush)
             property bool seasonSounds: false           // a soft sound when a lot of snow falls
             property bool seasonLights: true            // the Govee strip twinkles while a season is on
         }

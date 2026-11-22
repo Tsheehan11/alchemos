@@ -163,6 +163,7 @@ ShellRoot {
                     item.screenName = "DP-1"; item.live = true;
                     item.sync();
                     item.fill();
+                    Season.stageRequested();                  // two snowmen (the skin's hat) and four balls
                     item.fall("a2", { x: 792, y: 120, w: 792, h: 860 }, 1, 0);
                     item.flush();
                 }
