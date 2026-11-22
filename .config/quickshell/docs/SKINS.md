@@ -139,10 +139,15 @@ image gives way to the live screen; battery saver: the seal alone. The skin chec
 
 A season pack (`quickshell/seasons/<id>/`) draws over every skin. Its manifest can carry a variant per
 skin id (`variants.alchemos`, `variants.legacy`); a skin the pack doesn't know can style it from its
-own `skin.json` `seasons` entry, which wins over the variant. The hooks in the shared components are
+own `skin.json` `seasons` entry, which wins over the variant. WINTER's snowman wears the skin's hat:
+`hat` in the variant or the skin's `seasons.winter` (`plain`, the default and `_template`'s; `alchemist`,
+ALCHEMOS's bent cone with a crescent and a star; `tech`, LEGACY's visor cap with a glowing band and an
+antenna light), drawn in the theme's colours by `seasons/winter/SnowmanDeco.qml`, so the private LEGACY
+repo needs no file for it. The hooks in the shared components are
 inactive Loaders while no season is on, so a skin's renders (and LEGACY's baseline) don't change.
 The skin check renders `season-bar`, `season-frames`, `season-overlay`, `season-burst`,
-`season-ambient` and `season-lock` for every skin, with WINTER forced on (`mocks/Season.qml`).
+`season-ambient`, `season-lock` and `season-dent` for every skin (the overlay render with two staged
+snowmen in the skin's hat), with WINTER forced on (`mocks/Season.qml`).
 
 ## How switching works
 

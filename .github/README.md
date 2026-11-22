@@ -388,7 +388,7 @@ An optional layer that runs over whatever skin and theme are in use. It stays hi
 unlocked with a hidden phrase in the app search (`Super + R`) or with `qs ipc call season set …`.
 After that, Settings → APPEARANCE → SEASONS has MODE (OFF, the default / AUTO = the pack's own
 dates / ALWAYS), the pack, snowfall density, build-up speed, how deep snow gets on windows and in the
-snowbank, MOUSE BRUSH, sounds and lights. Using the phrase
+snowbank, MOUSE BRUSH, SNOWBALLS, sounds and lights. Using the phrase
 again toggles ALWAYS ↔ OFF. With the mode OFF, nothing of a pack is created: no windows, timers or
 polling.
 
@@ -404,11 +404,15 @@ widgets and the HUD panels (14 px at 1440p by default, a dusting within ~20 s, m
 minutes, with a drifting shape and a lip over each corner). It falls when a window closes and shakes
 off when a window moves (up to 2 s late for a mouse drag, which sends no event); a dragged or resized
 widget's snow slides off and drips over about a second. A snowbank builds along the bottom of each
-screen from the desktop snowfall and everything that falls (up to 40 px; it covers the bottom of
-windows that reach the screen's edge). The bar and the panels get frost, the lock doors a drift and
+screen from the desktop snowfall and everything that falls (up to 40 px), drawn behind the windows
+so it only shows on the empty desktop and in the gaps. The bar and the panels get frost, the lock doors a drift and
 falling snow (also in the lock-screen pictures). MOUSE BRUSH: the cursor sweeping through snow pushes
 it aside and knocks some loose; the position comes from Hyprland's socket, so the overlay stays
-click-through. Turned off, the snow melts away over about 3½ minutes. At most 6 bursts of falling snow
+click-through. SNOWBALLS (with the brush): sweep along the snowbank to roll a ball that grows as it
+rolls; push a ball into one at least 20 % bigger to stack it; three make a snowman wearing the skin's
+hat (a hard push knocks its head off). 4 loose balls and 2 snowmen a screen, kept per monitor across
+HUD restarts in `~/.local/state/alchemos/seasons.json`; `qs ipc call season clear` removes them.
+Turned off, the snow (and the snowmen) melts away over about 3½ minutes. At most 6 bursts of falling snow
 at once; more goes straight into the bank. Full piles cost nothing; measurements in
 `quickshell/docs/SEASONS.md`.
 
@@ -536,7 +540,7 @@ all use the same entry points (`quickshell/shell.qml`):
 | `game` | `refresh`, `toggle` | `alchemos-game` |
 | `orrin` | `online` (heartbeat; a restarted HUD answers `resync`), `restore`, `listening`, `transcript`, `thinking`, `tool`, `reply`, `confirm`, `toast`, `error`… | `orrin/core/hud.py` → the Orrin toast |
 | `osd` | `brightness` | brightness keys |
-| `season` | `set off\|auto\|always`, `pack <id>`, `status`, `fill` (test: every visible cap full) | scripts, testing |
+| `season` | `set off\|auto\|always`, `pack <id>`, `status`, `clear` (snowballs and snowmen), `fill` / `stage` (tests: full piles; two snowmen and four balls) | scripts, testing |
 
 ```sh
 qs ipc call widgets add clock diag top-right '{"tz":"America/New_York"}'
