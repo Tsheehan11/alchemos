@@ -1,0 +1,11 @@
+{
+  "schema": "alchemos-theme",
+  "version": 1,
+  "name": "AURUM",
+  "glyph": "☉",
+  "colors": {
+    "primary": "#ffc04a",
+    "secondary": "#ff8f3a",
+    "background": "#0b0803"
+  }
+}
