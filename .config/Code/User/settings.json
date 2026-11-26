@@ -45,5 +45,11 @@
     "uwcs-010": "linux",
     "uwcs-012": "linux"
   },
-  "remote.SSH.connectTimeout": 30
+  "remote.SSH.connectTimeout": 30,
+  "claudeCode.preferredLocation": "panel",
+  "editor.inlineSuggest.enabled": false,
+  "github.copilot.enable": {
+    "*": false
+  },
+  "github.copilot.nextEditSuggestions.enabled": false
 }
