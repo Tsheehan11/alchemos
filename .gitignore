@@ -1,0 +1,3 @@
+# Python bytecode never belongs in the repo (a patch once carried a .pyc in; see 4cbbd96a)
+__pycache__/
+*.pyc
