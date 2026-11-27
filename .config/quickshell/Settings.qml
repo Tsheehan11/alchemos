@@ -542,6 +542,39 @@ PanelWindow {
                                 }
                             }
                         }
+                        Text { text: "MUSIC STYLE"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
+                        Text {
+                            text: Govee.musicStyle === "spectrum" ? "Bars only: bass at the near end, treble at the far end."
+                                : Govee.musicStyle === "pulse" ? "The whole strip breathes with the bass; accent ripples, sparks and drop waves on top."
+                                : "Bars + accent ripples on beats, sparks on hi-hats, a wave on drops, accent lean in loud parts."
+                            color: Theme.textSoft; font.family: Style.fonts.body; font.pixelSize: 12
+                        }
+                        Row {
+                            spacing: 10
+                            Repeater {
+                                model: Govee.musicStyles
+                                delegate: SmallButton {
+                                    required property var modelData
+                                    text: modelData.toUpperCase()
+                                    active: Govee.musicStyle === modelData
+                                    onClicked: Govee.setMusicStyle(modelData)
+                                }
+                            }
+                        }
+                        Row {
+                            spacing: 10
+                            visible: Govee.musicStyle !== "spectrum"
+                            Text { text: "ACCENT"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: 11; font.letterSpacing: 2; anchors.verticalCenter: parent.verticalCenter }
+                            Repeater {
+                                model: [[0.0, "OFF"], [0.5, "SUBTLE"], [1.0, "FULL"]]
+                                delegate: SmallButton {
+                                    required property var modelData
+                                    text: modelData[1]
+                                    active: Math.abs(Govee.musicAccent - modelData[0]) < 0.01
+                                    onClicked: Govee.setMusicAccent(modelData[0])
+                                }
+                            }
+                        }
                         Text { text: "ANIMATION SPEED"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
                         Row {
                             spacing: 10

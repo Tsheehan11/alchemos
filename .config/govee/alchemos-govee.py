@@ -16,6 +16,11 @@ Usage:
                                         (both skipped when the strip is off or busy)
   alchemos-govee speed <0.5-2.0>           animation speed multiplier
   alchemos-govee level <0.05-1.0>          steady-colour brightness (theme / manual modes)
+  alchemos-govee music-style <reactive|spectrum|pulse>
+                                        music look: reactive = bars + accent ripples on beats, sparks on
+                                        hi-hats, a wave on drops, accent lean in loud parts; spectrum = bars
+                                        only; pulse = whole strip on the bass + the accent effects
+  alchemos-govee music-accent <0-1>        strength of those accent effects (0 = off)
   alchemos-govee suspend                   spiral the strip out, then systemctl suspend
   alchemos-govee mode <auto|music|theme|off>
   alchemos-govee theme <primary> [accent]  hex colours, e.g. 00dcff ff8a00
@@ -53,6 +58,8 @@ DEFAULTS = {
     "idle_level": 1.0,         # steady-colour brightness, theme + manual modes (0-1)
     "music_floor": 0.12,       # dimmest point while music is playing
     "music_gain": 1.0,
+    "music_style": "reactive", # reactive | spectrum | pulse (MUSIC_STYLES)
+    "music_accent": 1.0,       # accent effects strength in reactive / pulse (0 = none, 1 = full)
     "silence_seconds": 3.0,    # auto mode drops back to theme after this much silence
     "gamma": 2.2,              # LED hue correction: screen colours look washed/purple without it
                                # (a number, or [r, g, b] for a gamma per channel)
@@ -757,6 +764,147 @@ def anim_twinkle(p, a, cur, fps, n):  # a season's sparkles for ~4 s (the daemon
     yield base
 
 
+# ---------- music effects: the accent colour on top of the music sync ----------
+MUSIC_STYLES = ("reactive", "spectrum", "pulse")
+# reactive = the spectrum bars + accent layers (default) · spectrum = the bars only (the original look)
+# pulse = the whole strip breathes with the bass in the primary colour + the accent layers, no bars
+
+
+def fx_accent(p, a):
+    """The colour the music effects draw in: the theme accent, unless it would vanish on the strip, i.e. near
+    black (LEDs can't show it) or too close to the primary (a custom preset with near-equal colours)."""
+    if max(a) < 60:
+        a = p
+    if math.dist(p, a) < 70:
+        a = mix(a, WHITE, 0.55)
+    return a
+
+
+class MusicFX:
+    """Accent layers over the music sync, fed with cava frames and drawn per segment (0 = the visible end).
+
+      beats    a bass onset sends an accent ripple from the visible end down the strip
+      sparks   a hi-hat / snare onset (treble jump) flashes one segment near the far end, accent with a touch of white
+      surge    loudness well above the last ~8 s (a drop, a chorus kicking in) sends one accent wave out from
+               the middle both ways
+      heat     0-1, how loud this part is against the song so far; leans the whole strip toward the accent
+
+    feed(bars, now) runs on the cava thread, render(base, p, a, now) on the light loop; both take self.lock.
+    Strobe and glitch guards: ripples ≥ 0.18 s apart (≤ 5.5 a second, like the old beat flash), surges ≥ 6 s apart,
+    at most 3 ripples and n // 3 sparks alive, nothing spawns from near-silence, after a cava stall (> 0.5 s) or in
+    the first frame after one, NaN / out-of-range bars are clamped, and everything decays by wall time, so the
+    loop's fps (12 or 30) changes nothing. Pure apart from its own state: tests drive `now` directly."""
+    RIPPLE_GAP, SPARK_GAP, SURGE_GAP = 0.18, 0.09, 6.0
+    RIPPLE_SPEED, RIPPLE_WIDTH, RIPPLE_LIFE = 22.0, 2.2, 0.9     # segments / s, gaussian width (segments), s
+    SPARK_LIFE, SURGE_LIFE, WARMUP = 0.3, 0.9, 4.0
+    MAX_RIPPLES = 3
+
+    def __init__(self, n, seed=None):
+        import random
+        self.n, self.rnd, self.lock = n, random.Random(seed), threading.Lock()
+        self.reset()
+
+    def reset(self):
+        """Drop every live effect and the song averages (music stopped, lock, combat, segment count change)."""
+        self.ripples, self.sparks, self.surges = [], [], []
+        self.bass_avg = self.treble_avg = self.short = self.long = self.heat = 0.0
+        self.last_ripple = self.last_spark = self.last_surge = -1e9
+        self.last_feed = self.started = None
+
+    def _prune(self, now):
+        self.ripples = [r for r in self.ripples if 0 <= now - r[0] < self.RIPPLE_LIFE]
+        self.sparks = [s for s in self.sparks if 0 <= now - s[1] < self.SPARK_LIFE]
+        self.surges = [t for t in self.surges if 0 <= now - t < self.SURGE_LIFE]
+
+    def live(self):
+        return bool(self.ripples or self.sparks or self.surges) or self.heat > 0.01
+
+    def feed(self, bars, now):
+        if not bars:
+            return
+        v = [clamp(x, 0.0, 1.0) if x == x else 0.0 for x in bars]   # x == x is False for NaN
+        k = len(v)
+        bass = sum(v[:3]) / min(3, k)
+        treble = sum(v[-5:]) / min(5, k) if k >= 8 else v[-1]
+        overall = sum(v) / k
+        with self.lock:
+            if self.last_feed is None or now - self.last_feed > 0.5:   # first frame, or cava stalled: re-seed
+                self.bass_avg, self.treble_avg = bass, treble
+                if self.started is None:
+                    self.short = self.long = overall
+                    self.started = now
+                self.last_feed = now
+                return
+            dt = clamp(now - self.last_feed, 0.0, 0.25)
+            self.last_feed = now
+            self._prune(now)   # also here, so styles that never render (spectrum, whole-strip) stay bounded
+
+            def ema(old, x, tau):
+                return old + (x - old) * (1 - math.exp(-dt / tau))
+            loud = overall > 0.03
+            if loud and bass > 0.35 and bass > self.bass_avg * 1.35 and now - self.last_ripple >= self.RIPPLE_GAP:
+                strength = clamp(0.45 + (bass - self.bass_avg) / max(0.2, self.bass_avg), 0.45, 1.0)
+                self.ripples = (self.ripples + [(now, strength)])[-self.MAX_RIPPLES:]
+                self.last_ripple = now
+            # hi-hats repeat, so their average sits high: an onset is a jump above it, not a multiple of it
+            if (loud and treble > 0.22 and treble > self.treble_avg + max(0.1, 0.4 * self.treble_avg)
+                    and now - self.last_spark >= self.SPARK_GAP):
+                busy = {s[0] for s in self.sparks}
+                zone = [i for i in range(max(0, self.n - max(3, self.n // 3)), self.n) if i not in busy]
+                if zone and len(self.sparks) < max(1, self.n // 3):
+                    self.sparks.append((self.rnd.choice(zone), now, clamp(treble * 1.4, 0.5, 1.0)))
+                    self.last_spark = now
+            self.bass_avg = ema(self.bass_avg, bass, 0.6)
+            self.treble_avg = ema(self.treble_avg, treble, 0.4)
+            self.short = ema(self.short, overall, 0.5)
+            self.long = ema(self.long, overall, 8.0)
+            warm = now - self.started >= self.WARMUP
+            if (warm and self.long > 0.04 and self.short > 0.25 and self.short > self.long * 1.6
+                    and now - self.last_surge >= self.SURGE_GAP):
+                self.surges = [now]
+                self.last_surge = now
+            want = clamp((self.short / max(self.long, 0.02) - 0.9) / 0.8, 0.0, 1.0) if warm and loud else 0.0
+            self.heat = ema(self.heat, want, 1.5)
+
+    def render(self, base, p, a, now, strength=1.0):
+        """base: the music frame underneath (one colour per segment). Returns a new frame, every channel 0-255."""
+        n, acc = len(base), fx_accent(p, a)
+        strength = clamp(strength, 0.0, 1.0)
+        glow, white = [0.0] * n, [0.0] * n
+        with self.lock:
+            self._prune(now)
+            ripples, sparks, surges, heat = list(self.ripples), list(self.sparks), list(self.surges), self.heat
+        for t0, s in ripples:
+            age = now - t0
+            x, fade = self.RIPPLE_SPEED * age, (1 - age / self.RIPPLE_LIFE) ** 1.5
+            for i in range(n):
+                d = (i - x) / self.RIPPLE_WIDTH
+                glow[i] = max(glow[i], s * fade * math.exp(-d * d))
+        for seg, t0, s in sparks:
+            if seg < n:
+                k = (1 - (now - t0) / self.SPARK_LIFE) ** 2
+                glow[seg] = max(glow[seg], s * k)
+                white[seg] = max(white[seg], 0.3 * s * k)
+        mid = (n - 1) / 2
+        for t0 in surges:
+            u = (now - t0) / self.SURGE_LIFE
+            x, fade = (mid + 2) * u, (1 - u) ** 1.2
+            for i in range(n):
+                d = (abs(i - mid) - x) / 1.8
+                glow[i] = max(glow[i], 0.9 * fade * math.exp(-d * d))
+        out = []
+        for i, c in enumerate(base):
+            lvl = max(c) / 255.0
+            # heat: the base leans toward the accent at the base's own brightness (no brightening, no flashing)
+            lean = scale(acc, lvl * 255.0 / max(1.0, max(acc)))
+            c = mix(c, lean, 0.35 * heat * strength)
+            g = clamp(glow[i] * strength, 0.0, 1.0)
+            c = mix(c, acc, 0.85 * g)
+            c = mix(c, WHITE, white[i] * strength)
+            out.append(tuple(clamp(x, 0.0, 255.0) for x in c))
+        return out
+
+
 ANIMS = {"boot": anim_boot, "login": anim_login, "unlock": anim_unlock, "lock": anim_lock,
          "logout": anim_logout, "shutdown": anim_shutdown, "sleep": anim_sleep, "wake": anim_wake}
 EXTRA_ANIMS = {"theme": anim_theme, "park": anim_park, "alert": anim_alert, "listen": anim_listen, "twinkle": anim_twinkle}
@@ -836,6 +984,7 @@ class Daemon:
         self.last_sound = self.last_frame = self.last_beat = 0.0
         self.bars = []
         self.seg_lvl = [0.0] * self.nseg
+        self.fx = MusicFX(self.nseg)   # accent ripples / sparks / surges / heat over the music sync
         self.suspending = False   # between PrepareForSleep(true) and the resume handling
         self.logind = None
         self.season = read_season()   # a season's lights while idle (SEASON_FILE)
@@ -884,7 +1033,9 @@ class Daemon:
                 "rgb": [int(x) for x in self.cur], "cava": self.cava is not None,
                 "parked": self.parked, "docked": docked(), "home": at_home(self.cfg),
                 "segments": self.nseg, "stream": self.strip.stream, "fps": self.fps,
-                "anim_speed": self.speed, "anim": self.anim_name, "season": self.season or None,
+                "anim_speed": self.speed, "anim": self.anim_name,
+                "music_style": self.music_style(), "music_accent": self.cfg.get("music_accent", 1.0),
+                "heat": round(self.fx.heat, 2), "season": self.season or None,
                 "inhibitor": bool(self.logind and self.logind.fd is not None)}
 
     # --- audio via cava ---
@@ -939,6 +1090,7 @@ class Daemon:
             if overall > 0.02:
                 self.last_sound = now
             self.last_frame = now
+            self.fx.feed(v, now)
 
     def music_active(self):
         if self.combat:       # game audio isn't music: hold the theme glow until combat ends
@@ -1002,6 +1154,7 @@ class Daemon:
         if n != self.nseg:
             self.nseg, self.strip.n = n, n
             self.curf, self.seg_lvl = solid(self.cur, n), [0.0] * n
+            self.fx = MusicFX(n)
         self.strip.stream, self.strip.fails = stream, 0  # a reload retries a failed stream
         self.fps = self.loop_fps()
         self.strip.last_rgb = self.strip.last_frame = None  # resend with new calibration
@@ -1203,8 +1356,16 @@ class Daemon:
             if time.monotonic() - self.last_frame > 0.5:
                 self.level = self.flash = 0.0
             floor = self.cfg.get("music_floor", 0.12)
-            return scale(mix(p, a, self.flash * 0.85), floor + (1 - floor) * self.level)
+            tint = self.flash * 0.85
+            if self.music_style() != "spectrum":   # whole-strip output: beat flash + heat lean, in the visible accent
+                a = fx_accent(p, a)
+                tint = max(tint, 0.35 * self.fx.heat * clamp(self.cfg.get("music_accent", 1.0), 0.0, 1.0))
+            return scale(mix(p, a, tint), floor + (1 - floor) * self.level)
         return scale(p, self.cfg.get("idle_level", 1.0))
+
+    def music_style(self):
+        s = self.cfg.get("music_style", "reactive")
+        return s if s in MUSIC_STYLES else "reactive"
 
     def twinkling(self):
         return (self.season == "twinkle" and self.cfg.get("mode") in ("auto", "theme")
@@ -1243,6 +1404,9 @@ class Daemon:
         if self.powered is not True:
             self.set_power(True)
         music = self.music_active() and not self.locked and self.cfg.get("mode") != "manual"
+        if not music and self.fx.live():   # music stopped / lock / combat: no ripple left half-way down the strip
+            with self.fx.lock:
+                self.fx.reset()
         if music and self.strip.stream:
             f = self.spectrum()
             self.curf, self.cur = f, average(f)
@@ -1264,9 +1428,31 @@ class Daemon:
             self.strip.rgb(self.cur)
 
     def spectrum(self):
+        """The music frame for the current style: the cava bars (spectrum), the bars + accent effects (reactive),
+        or the bass pulse + accent effects (pulse)."""
+        style = self.music_style()
+        p, a = theme_colors(self.theme, self.cfg)
+        if style == "pulse":
+            base = self.pulse_frame(p)
+        else:
+            base = self.bars_frame(p, a)
+        if style == "spectrum":
+            return base
+        return self.fx.render(base, p, a, time.monotonic(), self.cfg.get("music_accent", 1.0))
+
+    def pulse_frame(self, p):
+        """The whole strip breathes with the bass in the primary colour, a little brighter at the visible end."""
+        n = self.nseg
+        if time.monotonic() - self.last_frame > 0.5:
+            self.level = self.flash = 0.0
+        floor = max(self.cfg.get("music_floor", 0.12), 0.3)
+        lvl = floor + (1 - floor) * self.level
+        return [scale(mix(p, WHITE, self.flash * 0.1 * (1 - i / max(1, n - 1))), lvl * (1 - 0.15 * i / max(1, n - 1)))
+                for i in range(n)]
+
+    def bars_frame(self, p, a):
         """cava bars across the strip: bass at the visible end, treble at the far end."""
         n = self.nseg
-        p, a = theme_colors(self.theme, self.cfg)
         bars = self.bars
         if not bars or time.monotonic() - self.last_frame > 0.5:
             vals = [0.0] * n
@@ -1449,6 +1635,18 @@ def main(argv):
         except (IndexError, ValueError):
             sys.exit("usage: alchemos-govee level <0.05-1.0>")
         update_config(idle_level=round(clamp(v, 0.05, 1.0), 2))
+        _poke()
+    elif cmd == "music-style":
+        if not args or args[0] not in MUSIC_STYLES:
+            sys.exit("usage: alchemos-govee music-style <" + "|".join(MUSIC_STYLES) + ">")
+        update_config(music_style=args[0])
+        _poke()
+    elif cmd == "music-accent":
+        try:
+            v = float(args[0])
+        except (IndexError, ValueError):
+            sys.exit("usage: alchemos-govee music-accent <0-1>")
+        update_config(music_accent=round(clamp(v, 0.0, 1.0), 2))
         _poke()
     elif cmd == "oneshot":
         if not args or args[0] not in ANIMS:

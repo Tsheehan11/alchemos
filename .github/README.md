@@ -370,10 +370,18 @@ the DreamView "razer" stream):
 - **Modes:** `auto` (theme colour, switching to a music spectrum from cava while audio plays),
   `music`, `theme`, `manual`, `off`. In combat mode music sync pauses (game audio isn't music): the
   strip eases to the theme glow and picks the music back up when the game ends.
+- **Music styles** (Settings → APPEARANCE → AMBIENT LIGHTS, or `alchemos-govee music-style`):
+  `reactive` (default) = the spectrum bars plus accent-colour layers: a ripple runs down the strip on
+  each kick, hi-hats spark single segments at the far end, a drop or chorus sends one wave out from the
+  middle, and loud parts lean the whole strip toward the accent; `spectrum` = the bars only;
+  `pulse` = the whole strip breathes with the bass, with the same accent layers on top.
+  `alchemos-govee music-accent 0-1` sets their strength. Strobe guards: beats ≥ 0.18 s apart, drop
+  waves ≥ 6 s apart, nothing from silence or a stalled cava (`tests/test_music_fx.py`).
 - **Events:** boot, login, lock, unlock, logout, shutdown, sleep, wake, plus `alert` (a widget timer
   finished) and `listen` (Orrin heard the wake word).
 - **Tuning** in `govee/config.json`: `idle_level`, `music_floor`, `music_gain`, `gamma`,
-  `white_balance`, `segment_fps`, `anim_speed`, `require_docked`, `silence_seconds`.
+  `white_balance`, `segment_fps`, `anim_speed`, `require_docked`, `silence_seconds`, `music_style`,
+  `music_accent`.
 - **Colour overrides** for hues LEDs render badly: `alchemos-govee override "#ff5a4d" "#ff2000"`.
 - **Seasons:** while a season with lights is on (Settings → APPEARANCE → SEASONS → Season lights), the
   HUD runs `alchemos-govee season twinkle`: in `theme` mode (and `auto` with no music playing), a few
