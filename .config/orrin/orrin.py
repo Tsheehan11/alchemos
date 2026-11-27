@@ -120,7 +120,12 @@ if __name__ == "__main__" and sys.argv[1:2] == ["usage"]:
     from core import usage                 # whole-account Claude usage for the HUD (no Claude, no tokens)
     sys.exit(usage.main(sys.argv[2:]))
 if __name__ == "__main__" and sys.argv[1:2] == ["brain"]:
-    from core import local_llm             # status / shadow / report / bench of the local model tier (no models loaded)
+    try:
+        from core import local_llm         # status / shadow / report / bench of the local model tier (no models loaded)
+    except Exception as e:
+        print(f"orrin brain: the local model tier can't load ({type(e).__name__}: {e}); Orrin runs on Claude only",
+              file=sys.stderr)
+        sys.exit(1)
     sys.exit(local_llm.cli(sys.argv[2:]))
 if __name__ == "__main__" and sys.argv[1:2] == ["router"]:
     sys.path.insert(0, str(ORRIN_DIR / "mcp"))
@@ -709,9 +714,14 @@ def text_mode(args):
         return False
 
     j = Orrin(cfg, dry_run=args.dry_run, confirm_sync=confirm)
-    from core import local_llm
-    if j.llm and j.llm.enabled() and local_llm.healthy():   # the voice loop's server is up: use it (shadow or live)
-        j.llm.warm_up(timeout=120)
+    if j.llm and j.llm.enabled():             # j.llm is None when core/local_llm.py is missing or broken: Claude only
+        try:
+            from core import local_llm
+            if local_llm.healthy():           # the voice loop's server is up: use it (shadow or live)
+                j.llm.warm_up(timeout=120)
+        except Exception as e:
+            log(f"ORRIN: local model tier unavailable ({type(e).__name__}: {e}), Claude only")
+            j.llm = None
     voice = None
     if args.speak:
         from core.voice import Voice
