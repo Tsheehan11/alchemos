@@ -48,13 +48,13 @@ PORT = 47989                                    # Moonlight's default; nothing t
 WEBUI_PORT = 47990
 
 DEFAULTS = {"output": "IPAD", "workspace": 10,
-            "resolution": "2360x1640", "orientation": "landscape", "scale": 2, "refresh": 60,
+            "resolution": "2360x1640", "orientation": "landscape", "scale": 1.6, "refresh": 60,
             "resolutions": ["2360x1640", "1770x1230", "1180x820"],
-            "saver_scale": 1.5, "saver_refresh": 30,
+            "saver_scale": [1.5, 1.2], "saver_refresh": 30,
             "link_max_bitrate_kbps": 20000, "tailnet": True, "sunshine_log_level": "info"}
 LAYOUT = PERSIST / "layout.json"                # Settings → Display choices, per setup (docked / laptop)
 LAPTOP = "eDP-1"
-SCALES = (1, 1.25, 1.5, 2)
+SCALES = (1, 1.2, 1.25, 1.5, 1.6, 2)    # multiples of 1/120 (wp_fractional_scale), as Hyprland needs
 SIDES = ("right", "left", "top", "bottom")
 ORIENTATIONS = ("landscape", "portrait")
 
@@ -420,16 +420,20 @@ def save_layout(setup, lay):
 def geometry(cfg, lay, saver):
     """(width, height, refresh, scale) of the IPAD mode. Portrait is a portrait mode (no transform,
     so the captured frame is already upright). Battery saver keeps the logical size, so windows
-    don't move, at a lower resolution (saver_scale, when that gives whole pixels) and saver_refresh."""
+    don't move, at a lower resolution and saver_refresh. saver_scale is a scale or a list tried in
+    order: the first below the layout's scale that keeps whole pixels wins (none: the same resolution)."""
     w, h = parse_res(lay["resolution"])
     if lay.get("orientation") == "portrait":
         w, h = h, w
     s, r = float(lay["scale"]), int(cfg["refresh"])
     if saver:
-        ss = float(cfg.get("saver_scale") or s)
+        want = cfg.get("saver_scale")
         lw, lh = w / s, h / s
-        if ss < s and whole(lw * ss) and whole(lh * ss):
-            w, h, s = round(lw * ss), round(lh * ss), ss
+        for ss in (want if isinstance(want, list) else [want]):
+            if isinstance(ss, (int, float)) and not isinstance(ss, bool) and 1 <= ss < s \
+                    and whole(lw * ss) and whole(lh * ss):
+                w, h, s = round(lw * ss), round(lh * ss), float(ss)
+                break
         r = int(cfg.get("saver_refresh") or r)
     return w, h, r, (int(s) if whole(s) else s)
 

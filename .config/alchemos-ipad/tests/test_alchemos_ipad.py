@@ -140,7 +140,7 @@ class Placement(unittest.TestCase):
         {"name": "eDP-1", "description": "BOE", "x": 5120, "y": 120, "width": 1920, "height": 1200, "scale": 1, "transform": 0, "disabled": False, "mirrorOf": "none"},
     ]
     laptop = [{"name": "eDP-1", "description": "BOE", "x": 0, "y": 0, "width": 1920, "height": 1200, "scale": 1, "transform": 0, "disabled": False, "mirrorOf": "none"}]
-    lay = staticmethod(lambda **kw: dict({"resolution": "2360x1640", "orientation": "landscape", "scale": 2,
+    lay = staticmethod(lambda **kw: dict({"resolution": "2360x1640", "orientation": "landscape", "scale": 1.6,
                                           "anchor": "", "side": "right", "offset": 0}, **kw))
 
     def test_right_of_rightmost(self):
@@ -160,20 +160,35 @@ class Placement(unittest.TestCase):
 
     def test_ipad_air_11_full_and_saver(self):
         cfg = A.config()
-        self.assertEqual(A.geometry(cfg, self.lay(), False), (2360, 1640, 60, 2))
-        # battery saver: the same 1180x820 logical size, so windows don't move, at 30 Hz
-        self.assertEqual(A.geometry(cfg, self.lay(), True), (1770, 1230, 30, 1.5))
+        self.assertEqual((cfg["scale"], cfg["saver_scale"]), (1.6, [1.5, 1.2]))
+        self.assertEqual(A.geometry(cfg, self.lay(), False), (2360, 1640, 60, 1.6))      # 1475x1025 logical
+        # battery saver: the same 1475x1025 logical size, so windows don't move, at 30 Hz (1.5 isn't whole there)
+        self.assertEqual(A.geometry(cfg, self.lay(), True), (1770, 1230, 30, 1.2))
+        # at scale 2 (1180x820 logical) the first choice still fits, as before
+        self.assertEqual(A.geometry(cfg, self.lay(scale=2), False), (2360, 1640, 60, 2))
+        self.assertEqual(A.geometry(cfg, self.lay(scale=2), True), (1770, 1230, 30, 1.5))
 
     def test_portrait_is_a_portrait_mode(self):
         cfg = A.config()
-        self.assertEqual(A.geometry(cfg, self.lay(orientation="portrait"), False), (1640, 2360, 60, 2))
-        self.assertEqual(A.geometry(cfg, self.lay(orientation="portrait"), True), (1230, 1770, 30, 1.5))
+        self.assertEqual(A.geometry(cfg, self.lay(orientation="portrait"), False), (1640, 2360, 60, 1.6))
+        self.assertEqual(A.geometry(cfg, self.lay(orientation="portrait"), True), (1230, 1770, 30, 1.2))
+        self.assertEqual(A.geometry(cfg, self.lay(orientation="portrait", scale=2), True), (1230, 1770, 30, 1.5))
 
     def test_saver_never_raises_the_resolution(self):
         cfg = A.config()
-        self.assertEqual(A.geometry(cfg, self.lay(scale=1), True), (2360, 1640, 30, 1))       # 1.5 > 1: keep, 30 Hz
-        self.assertEqual(A.geometry(cfg, self.lay(resolution="1770x1230", scale=1.5), True), (1770, 1230, 30, 1.5))
-        self.assertEqual(A.geometry(dict(cfg, saver_scale=1), self.lay(), True), (1180, 820, 30, 1))   # the lightest
+        self.assertEqual(A.geometry(cfg, self.lay(scale=1), True), (2360, 1640, 30, 1))       # 1.5, 1.2 > 1: keep, 30 Hz
+        self.assertEqual(A.geometry(cfg, self.lay(resolution="1770x1230", scale=1.5), True), (1416, 984, 30, 1.2))     # 1180x820 at 1.2
+        self.assertEqual(A.geometry(cfg, self.lay(resolution="1770x1230", scale=1.2), True), (1770, 1230, 30, 1.2))
+        self.assertEqual(A.geometry(dict(cfg, saver_scale=1), self.lay(), True), (1475, 1025, 30, 1))   # the lightest
+        self.assertEqual(A.geometry(dict(cfg, saver_scale=1), self.lay(scale=2), True), (1180, 820, 30, 1))
+
+    def test_saver_scale_number_or_list(self):
+        cfg = A.config()
+        self.assertEqual(A.geometry(dict(cfg, saver_scale=1.5), self.lay(scale=2), True), (1770, 1230, 30, 1.5))
+        self.assertEqual(A.geometry(dict(cfg, saver_scale=1.5), self.lay(), True), (2360, 1640, 30, 1.6))   # not whole: keep
+        self.assertEqual(A.geometry(dict(cfg, saver_scale=[1.25, 1.2]), self.lay(), True), (1770, 1230, 30, 1.2))
+        self.assertEqual(A.geometry(dict(cfg, saver_scale=None), self.lay(), True), (2360, 1640, 30, 1.6))
+        self.assertEqual(A.geometry(dict(cfg, saver_scale=["x", True]), self.lay(), True), (2360, 1640, 30, 1.6))
 
     def test_saver_keeps_logical_size_for_every_valid_layout(self):
         cfg = A.config()
@@ -188,9 +203,12 @@ class Placement(unittest.TestCase):
                     self.assertEqual(sr, 30)
 
     def test_valid_scales(self):
-        self.assertEqual(A.valid_scales("2360x1640"), [1, 1.25, 2])     # 2360/1.5 isn't whole
-        self.assertEqual(A.valid_scales("1770x1230"), [1, 1.25, 1.5, 2])
-        self.assertEqual(A.valid_scales("1180x820"), [1, 1.25, 2])      # 1180/1.5 isn't whole
+        self.assertEqual(A.valid_scales("2360x1640"), [1, 1.25, 1.6, 2])          # 2360/1.2, 2360/1.5 aren't whole
+        self.assertEqual(A.valid_scales("1770x1230"), [1, 1.2, 1.25, 1.5, 2])     # 1770/1.6 isn't whole
+        self.assertEqual(A.valid_scales("1180x820"), [1, 1.25, 2])                # 1180/1.2, 1.5, 1.6 aren't whole
+        self.assertEqual(A.valid_scales("1640x2360"), [1, 1.25, 1.6, 2])          # portrait: the same scales
+        for s in A.SCALES:                                                         # Hyprland's 1/120 steps
+            self.assertTrue(A.whole(s * 120), s)
 
     def test_every_side(self):
         size = (1180, 820)
@@ -217,7 +235,9 @@ class Placement(unittest.TestCase):
     def test_check_layout(self):
         cfg = A.config()
         self.assertEqual(A.check_layout(cfg, self.lay()), "")
+        self.assertEqual(A.check_layout(cfg, self.lay(scale=2)), "")
         self.assertIn("whole pixels", A.check_layout(cfg, self.lay(scale=1.5)))
+        self.assertIn("whole pixels", A.check_layout(cfg, self.lay(resolution="1770x1230", scale=1.6)))
         self.assertIn("resolution", A.check_layout(cfg, self.lay(resolution="2732x2048")))
         self.assertIn("orientation", A.check_layout(cfg, self.lay(orientation="upside")))
         self.assertIn("side", A.check_layout(cfg, self.lay(side="behind")))
@@ -237,10 +257,12 @@ class Placement(unittest.TestCase):
 
     def test_spec_and_matching(self):
         spec, info = A.target_spec(A.config(), self.docked, False)
-        self.assertEqual(spec, {"output": "IPAD", "mode": "2360x1640@60", "position": "7040x120", "scale": 2})
-        self.assertEqual((info["logical"], info["stream"]), ("1180x820", "2360x1640"))
-        self.assertEqual(A.spec_lua(spec), '{ output = "IPAD", mode = "2360x1640@60", position = "7040x120", scale = 2 }')
-        live = {"name": "IPAD", "width": 2360, "height": 1640, "x": 7040, "y": 120, "scale": 2.0, "refreshRate": 60.0}
+        self.assertEqual(spec, {"output": "IPAD", "mode": "2360x1640@60", "position": "7040x120", "scale": 1.6})
+        self.assertEqual((info["logical"], info["stream"]), ("1475x1025", "2360x1640"))
+        self.assertEqual(A.spec_lua(spec), '{ output = "IPAD", mode = "2360x1640@60", position = "7040x120", scale = 1.6 }')
+        saver, sinfo = A.target_spec(A.config(), self.docked, True)
+        self.assertEqual((saver["mode"], saver["scale"], sinfo["logical"]), ("1770x1230@30", 1.2, "1475x1025"))
+        live = {"name": "IPAD", "width": 2360, "height": 1640, "x": 7040, "y": 120, "scale": 1.6, "refreshRate": 60.0}
         self.assertTrue(A.monitor_matches(live, spec))
         self.assertFalse(A.monitor_matches(dict(live, x=0), spec))
         self.assertFalse(A.monitor_matches(dict(live, refreshRate=30.0), spec))
