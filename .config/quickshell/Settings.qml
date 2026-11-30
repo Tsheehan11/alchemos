@@ -867,6 +867,14 @@ PanelWindow {
                         }
                     }
 
+                    Text { text: "KEYBOARD"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
+                    Toggle {
+                        width: parent.width; label: "NUMPAD WORKSPACES"
+                        hint: "Numpad 1–9 go to workspaces 1–9, 0 to the iPad's · Shift sends the window"
+                              + (Numpad.paused && Numpad.enabled ? " · paused: " + Skin.combatText("tile") + " is on" : " · paused during " + Skin.combatText("tile"))
+                        checked: Theme.cfg.numpadWorkspaces; onToggled: Theme.cfg.numpadWorkspaces = !Theme.cfg.numpadWorkspaces
+                    }
+
                     Text { text: "COMBAT MODE"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
                     Item {
                         width: parent.width; height: 34

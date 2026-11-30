@@ -173,12 +173,19 @@ watcher; the HUD starts Orrin (the service) when docked.
 | `Super + ←↑→↓` | Move focus (`+ Shift`: move window) |
 | `Super + 1…9` | Workspace (`+ Shift`: send window there) |
 | `Super + 0` | Workspace 10, the iPad screen's own (`+ Shift`: send window there) |
+| `Numpad 1…9` | Workspace 1–9, no modifier, NumLock on or off (`+ Shift`: send window there) |
+| `Numpad 0` | Workspace 10, the iPad's (`+ Shift`: send window there) |
 | `Super + drag` | Left: move window · right: resize |
 | `Super + Shift + M` | Exit Hyprland |
 | Media / volume / brightness keys | wpctl / playerctl / brightnessctl, with the HUD's pop-up |
 | "Hey Orrin…" / "Hey Selene…" | Everything else |
 
 Docked, workspaces 1–3 live on the main monitor, 4–6 on the second and 7–9 on the laptop.
+
+The numpad binds go by keycode, so NumLock doesn't matter; `/ * - + Enter .` stay normal keys. They
+pause while combat mode (the ATHANOR) is on, since games use the numpad, and come back when it ends.
+Settings → SYSTEM → **NUMPAD WORKSPACES** (or `qs ipc call binds numpad on|off|status`) turns them
+off so the numpad types again; it applies live, no Hyprland reload.
 
 ---
 
@@ -211,6 +218,7 @@ qs ipc call settings open appearance     # open a Settings tab
 | Orrin voice, effect, model, speaker, mic | ORRIN | `orrin*` keys · `orrin/effects.json` |
 | Radial launcher entries | LAUNCHER | `settings.json` → `launcherApps` |
 | Idle dim / lock / screen-off / sleep | SYSTEM | `idleDim`, `idleLock`, `idleScreenOff`, `idleSleep` |
+| Numpad workspace keys | SYSTEM → KEYBOARD | `numpadWorkspaces` · `qs ipc call binds numpad on\|off\|status` |
 | Battery saver | SYSTEM | `autoSaver`, `batteryFps`, `saverNoBlur`, `saverLowRefresh`, `saverStopOrrin` |
 | Combat mode | Control center | `game*` keys · `alchemos-game/games.conf` (extra game window classes) |
 | VPN providers | NETWORK → VPN | `alchemos-vpn/providers.json` |
@@ -399,7 +407,7 @@ Hyprland 0.56 reads `~/.config/hypr/hyprland.lua`, which only loads the modules 
 | `monitors.lua` | desk monitors by `desc:`, workspace homes (1–3 left, 4–6 middle, 7–9 laptop), then the HUD's `display-profile.lua` |
 | `theme.lua` | cursor env (rewritten by `alchemos-cursor/build.sh`) and the start-up border / shadow / background colours |
 | `looks.lua` | gaps, blur, shadows, animations, dwindle, input, misc (`anr_missed_pings`, lock restore) |
-| `binds.lua` | every keybind |
+| `binds.lua` | every keybind. The numpad workspace binds keep their handles in the Lua global `alchemos_numpad`; `alchemos_numpad.set("pref"\|"combat", bool)` switches them live (from `Numpad.qml` and `alchemos-game`), and a reload rereads both from `settings.json` and the combat state file |
 | `rules.lua` | window rules (no app maximize, Spotify on `special:music`) and the doors' layer rule |
 | `peek.lua` | Super + D: moves the workspace's windows to `special:peek<id>` and back. Those workspaces are the only state, so reloads and HUD restarts can't lose windows; `quickshell/Peek.qml` brings them back on lock, dock change, a new window there, and HUD start (`qs ipc call peek status`) |
 | `autostart.lua` | `QT_QPA_PLATFORM` and what starts once at login (`hl.on("hyprland.start")`) |

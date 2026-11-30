@@ -10,6 +10,8 @@ ShellRoot {
     readonly property bool projectsAuto: ProjectsFeed.auto
     // started here so a crash's leftovers (hotspot, open port, Wi-Fi band) are undone at login (IPad.qml)
     readonly property string ipadState: IPad.state
+    // started here so the numpad workspace binds follow the setting from login (Numpad.qml)
+    readonly property bool numpadOn: Numpad.on
 
     // Animated hologram background, on every screen
     Variants {
@@ -336,6 +338,15 @@ ShellRoot {
         target: "profiles"
         function status(): string { return Profiles.key + " · " + Profiles.name + " · " + Theme.cfg.displayLayout }
         function recheck(): void { Profiles.recheck(true) }
+    }
+    //   qs ipc call binds numpad on|off|status   (numpad → workspaces; Settings → SYSTEM, Numpad.qml)
+    IpcHandler {
+        target: "binds"
+        function numpad(state: string): string {
+            if (state === "on" || state === "off") Numpad.set(state === "on");
+            else if (state !== "status") return "usage: numpad on|off|status";
+            return Numpad.status();
+        }
     }
     // Saved preferences from the shell: `qs ipc call theme set panelOpacity 0.9`
     IpcHandler {

@@ -58,6 +58,51 @@ end
 bind("0",         hl.dsp.focus({ workspace = 10 }))
 bind("SHIFT + 0", hl.dsp.window.move({ workspace = 10, follow = true }))
 
+-- Numpad → workspaces, no modifier: KP1–KP9 = 1–9, KP0 = 10 (iPad); Shift + key sends the window
+-- there, like Super + Shift + number. Bound by keycode, so NumLock on or off is the same key.
+-- The numpad's / * - + Enter . stay unbound. The binds are live-switchable (set_enabled, no reload):
+--   pref    Settings → SYSTEM → NUMPAD WORKSPACES (cfg.numpadWorkspaces; Numpad.qml pushes changes,
+--           `qs ipc call binds numpad on|off|status`)
+--   combat  paused while combat mode / the ATHANOR is lit (~/.local/bin/alchemos-game pushes it),
+--           because some games use the numpad
+-- Both go through `hyprctl eval 'alchemos_numpad.set("pref"|"combat", bool)'`; a reload rereads them
+-- from settings.json and the alchemos-game state file, so it never brings the binds back by mistake.
+do
+    local function slurp(path)
+        local f = path and io.open(path, "r")
+        if not f then return "" end
+        local s = f:read("a") or ""
+        f:close()
+        return s
+    end
+    local home    = os.getenv("HOME") or ""
+    local runtime = os.getenv("XDG_RUNTIME_DIR") or ""
+    local np = {
+        pref   = not slurp(home .. "/.config/quickshell/settings.json"):find('"numpadWorkspaces"%s*:%s*false'),
+        combat = slurp(runtime .. "/alchemos-game/state.json"):find('"active"%s*:%s*true') ~= nil,
+        binds  = {},
+    }
+    function np.on() return np.pref and not np.combat end
+    function np.apply()
+        local on = np.on()
+        for _, b in ipairs(np.binds) do b:set_enabled(on) end
+        return on
+    end
+    function np.set(what, value)
+        if what == "pref" or what == "combat" then np[what] = value and true or false end
+        return np.apply()
+    end
+    -- keycode → workspace (xkb evdev: KP7 79 KP8 80 KP9 81 · KP4 83 KP5 84 KP6 85 · KP1 87 KP2 88 KP3 89 · KP0 90)
+    local pad = { [87] = 1, [88] = 2, [89] = 3, [83] = 4, [84] = 5, [85] = 6, [79] = 7, [80] = 8, [81] = 9, [90] = 10 }
+    for code, ws in pairs(pad) do
+        local key = "code:" .. code
+        table.insert(np.binds, hl.bind(key,              hl.dsp.focus({ workspace = ws })))
+        table.insert(np.binds, hl.bind("SHIFT + " .. key, hl.dsp.window.move({ workspace = ws, follow = true })))
+    end
+    np.apply()
+    alchemos_numpad = np
+end
+
 -- Mouse: Super + drag to move/resize. 0.56 ignores `mouse` (drag() / resize() wait for the
 -- button release themselves); newer Hyprland needs it, so it stays.
 bind("mouse:272", hl.dsp.window.drag(),   { mouse = true })

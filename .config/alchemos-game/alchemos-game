@@ -282,6 +282,12 @@ def hypr_game_opts(st):
     return want
 
 
+def numpad_pause(paused):
+    """The numpad workspace binds (hypr/alchemos/binds.lua) step aside while engaged: games use the
+    numpad. Live through the Lua global, no reload; a reload rereads this state file itself."""
+    hyprctl("eval", f'if alchemos_numpad then alchemos_numpad.set("combat", {"true" if paused else "false"}) end')
+
+
 def engage(st, cfg):
     st["saved"], st["owns"] = {}, []
     if cfg["gameHypr"]:
@@ -299,6 +305,7 @@ def engage(st, cfg):
         st["saved"]["notify"] = n
         st["owns"].append("notify")
     st["active"], st["since"] = True, int(time.time())
+    numpad_pause(True)
     log("engaged:", ", ".join(st["owns"]) or "HUD only")
 
 
@@ -311,6 +318,7 @@ def disengage(st):
     if "notify" in s:
         notify_restore(s["notify"])
     st.update(active=False, since=0, saved={}, owns=[], profile="")
+    numpad_pause(False)
     log("disengaged: restored", ", ".join(s) or "nothing")
 
 

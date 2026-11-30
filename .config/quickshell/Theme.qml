@@ -107,6 +107,7 @@ Singleton {
             property bool gameTelemetryBeside: true     //   …which stays up with windows open, tiling them beside it
             property bool gameOrrin: true              // pause Orrin (frees the mic)
             property bool gameNotify: true              // do-not-disturb on the notification daemon
+            property bool numpadWorkspaces: true        // numpad 1–9 / 0 switch workspaces, Shift sends the window (Numpad.qml, binds.lua)
             property var launcherApps: []               // radial launcher (LauncherApps.qml); seeded on first run
             property string vpnProvider: "proton"       // VPN the tile / Settings act on (VPN.qml, alchemos-vpn providers.json)
             // Skins (Skin.qml): the look only, never behaviour
