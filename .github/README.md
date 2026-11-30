@@ -324,6 +324,42 @@ resume. Settings → DISPLAY: **APPLY + KEEP**, **SAVE CURRENT AS THIS PROFILE**
 only the HUD decides when to reload, through its 20 s reload-loop guard. From a shell:
 `qs ipc call profiles status | recheck`.
 
+### iPad as an extra screen
+
+`alchemos-ipad on | off | toggle | status` adds a
+headless Hyprland output **IPAD** right of the rightmost screen and streams it with Sunshine to the
+Moonlight app on an iPad. It's capture-only on that output (`capture = wlr`, no portal) with VAAPI
+encoding, and Sunshine's web UI answers on this machine only. IPAD gets workspace 10 (`Super + 0`),
+a screen role keyed `name:IPAD` (AUTO = nothing; `qs ipc call roles set ipad clock`), and it isn't
+part of any display profile or layout mode: it never counts as "docked". Turning it off removes the
+output (its windows go to another screen through the settle gate), stops Sunshine, the hotspot and
+tailscaled. Suspend turns it off.
+
+| Path | When | Moonlight connects to |
+| --- | --- | --- |
+| **LAN** | the default gateway is a home router (the Govee gate's `home_gateways`) | the laptop's LAN address |
+| **LINK** | elsewhere, Wi-Fi on a channel that can host an access point | hotspot `ALCHEMOS-LINK`, `10.42.77.1` |
+| **LINK · 2.4G** | elsewhere, Wi-Fi on a DFS channel (5 GHz 52–144) | the same, after moving the connection to 2.4 GHz |
+| **TAILNET** | the hotspot can't start | the laptop's Tailscale address (usually relayed on eduroam) |
+
+- The Wi-Fi card (AX211) runs a station and an AP on **one** channel. The hotspot only uses a
+  channel the phy lets it start on its own: 2.4 GHz or 5 GHz 149–165 with no "No IR", radar or
+  disabled flag in `iw phy`. 6 GHz, DFS and "No IR" channels (5 GHz 36–48 here) go to the 2.4 GHz
+  move, then Tailscale. The 2.4 GHz move is an in-memory NetworkManager
+  change recorded in `~/.local/state/alchemos-ipad/band.json` and undone on off, suspend, logout and
+  after a crash (the HUD runs `alchemos-ipad cleanup --stale` at login).
+- On LINK Sunshine's bitrate is capped (`link_max_bitrate_kbps`, 20 Mbps), since the radio is shared.
+- Firewall: Sunshine's ports are open only on `ap0` and `tailscale0` (ufw rules) and, while the
+  screen is on over LAN, on the home subnet (runtime rules in their own iptables chain
+  `ALCHEMOS-IPAD`, jumped to first from INPUT; gone on reboot, put back within 30 s if a
+  `ufw reload` drops them; a NetworkManager dispatcher closes them if the network changes). Never on any other Wi-Fi.
+- Battery saver switches IPAD to the `saver` mode in `~/.config/alchemos-ipad/config.json`
+  (2049x1536 at scale 1.5, 30 fps: the same 1366x1024 logical size, so windows don't move).
+- Root work goes through `/usr/local/bin/alchemos-ipad-net`, whose fixed subcommands sudoers allows
+  without a password. Install the system half with `fish ~/.config/hypr/ipad-install.fish`
+  (`… uninstall` removes it). Pair once: Moonlight → **+** → the address above → it shows a PIN →
+  `alchemos-ipad pin <PIN>`. Tailscale login, once: `alchemos-ipad tailnet-login`.
+
 ### Hyprland config (Lua)
 
 Hyprland 0.56 reads `~/.config/hypr/hyprland.lua`, which only loads the modules in

@@ -1,0 +1,11 @@
+# /etc/sudoers.d/alchemos-ipad (root:root 0440): the AlchemOS iPad screen's root helper, these
+# exact subcommands and no others (no arguments, no wildcards). Check with: visudo -c
+Cmnd_Alias ALCHEMOS_IPAD = /usr/local/bin/alchemos-ipad-net link-up, \
+                           /usr/local/bin/alchemos-ipad-net link-down, \
+                           /usr/local/bin/alchemos-ipad-net lan-open, \
+                           /usr/local/bin/alchemos-ipad-net lan-close, \
+                           /usr/local/bin/alchemos-ipad-net lan-check, \
+                           /usr/local/bin/alchemos-ipad-net tailnet-up, \
+                           /usr/local/bin/alchemos-ipad-net tailnet-down, \
+                           /usr/local/bin/alchemos-ipad-net status
+trevors ALL=(root) NOPASSWD: ALCHEMOS_IPAD

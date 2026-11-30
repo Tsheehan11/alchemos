@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# NetworkManager dispatcher (installed at /etc/NetworkManager/dispatcher.d/90-alchemos-ipad-lan,
+# root:root 0755). Belt and braces for the AlchemOS iPad screen: if Sunshine's ports are open on
+# the home LAN and the network changes to anything that isn't the home router, close them at once
+# (alchemos-ipad notices too, within a few seconds). Does nothing unless the iPad screen is on with
+# the LAN path, i.e. /run/alchemos-ipad-net/lan.up exists.
+marker=/run/alchemos-ipad-net/lan.up
+[[ -f $marker ]] || exit 0
+case ${2:-} in
+    up|down|dhcp4-change|connectivity-change|pre-down) ;;
+    *) exit 0 ;;
+esac
+read -r dev _ < "$marker"
+gw=$(ip -4 route show default dev "$dev" 2>/dev/null | awk '{for (i=1;i<NF;i++) if ($i=="via") {print $(i+1); exit}}')
+mac=""
+[[ -n $gw ]] && mac=$(ip neigh show "$gw" dev "$dev" | awk '{for (i=1;i<NF;i++) if ($i=="lladdr") print tolower($(i+1))}' | head -1)
+if [[ ${2:-} == down || ${2:-} == pre-down || -z $mac ]] \
+   || ! grep -qix -- "$mac" <(grep -oiE '([0-9a-f]{2}:){5}[0-9a-f]{2}' /etc/alchemos/ipad-home.conf 2>/dev/null); then
+    /usr/local/bin/alchemos-ipad-net lan-close
+    logger -t alchemos-ipad "left the home network ($1 $2): Sunshine's LAN ports closed"
+fi
+exit 0

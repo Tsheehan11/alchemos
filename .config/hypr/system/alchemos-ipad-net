@@ -1,0 +1,188 @@
+#!/usr/bin/env bash
+# alchemos-ipad-net: the root half of the AlchemOS iPad screen (alchemos-ipad).
+# Installed as a root-owned copy at /usr/local/bin/alchemos-ipad-net (root:root 0755); sudoers
+# (/etc/sudoers.d/alchemos-ipad) allows exactly these subcommands, without arguments:
+#
+#   link-up       hotspot ALCHEMOS-LINK on ap0, next to the station on wlan0 and on its channel
+#                 (the card has one channel for both), DHCP for it, no internet sharing
+#   link-down
+#   lan-open      Sunshine's ports on the home LAN's subnet, only if the default gateway is a
+#                 home router listed in /etc/alchemos/ipad-home.conf. Runtime rules in their own
+#                 chain ALCHEMOS-IPAD, jumped to from INPUT: gone on reboot, never saved by ufw
+#   lan-close
+#   lan-check     still home? close if not; put the rules back if something (ufw reload) dropped them
+#   tailnet-up    start tailscaled (only while the iPad screen is on)
+#   tailnet-down
+#   status
+#
+# It reads nothing a user can write: the hotspot passphrase is /etc/alchemos/ipad-link.psk and
+# the home routers /etc/alchemos/ipad-home.conf (both root-owned). Markers: /run/alchemos-ipad-net/*.up
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
+umask 077
+
+STA=wlan0
+AP=ap0
+SSID=ALCHEMOS-LINK
+ADDR=10.42.77.1
+RUN=/run/alchemos-ipad-net
+PSK_FILE=/etc/alchemos/ipad-link.psk
+HOME_FILE=/etc/alchemos/ipad-home.conf
+TCP_PORTS=47984,47989,48010
+UDP_PORTS=47998:48000,48002,48010
+CHAIN=ALCHEMOS-IPAD
+
+die() { echo "alchemos-ipad-net: $*" >&2; exit "${2:-1}"; }
+[[ $EUID -eq 0 ]] || die "run through sudo"
+[[ $# -eq 1 ]] || die "usage: alchemos-ipad-net link-up|link-down|lan-open|lan-close|lan-check|tailnet-up|tailnet-down|status"
+mkdir -p "$RUN"; chmod 755 "$RUN"
+
+kill_pid() { [[ -f $1 ]] && { kill "$(cat "$1")" 2>/dev/null || true; rm -f "$1"; }; return 0; }
+
+link_down() {
+    kill_pid "$RUN/dnsmasq.pid"
+    kill_pid "$RUN/hostapd.pid"
+    iw dev "$AP" del 2>/dev/null || true
+    rm -f "$RUN/hostapd.conf" "$RUN/leases" "$RUN/link.up"
+}
+
+link_up() {
+    [[ -r $PSK_FILE ]] || die "no $PSK_FILE"
+    local psk; psk=$(head -c 200 "$PSK_FILE" | tr -d '\n')
+    [[ $psk =~ ^[A-Za-z0-9._~+-]{12,63}$ ]] || die "bad passphrase in $PSK_FILE"
+    local freq; freq=$(iw dev "$STA" link | awk '/freq:/ {printf "%d", $2; exit}')
+    [[ $freq =~ ^[0-9]+$ ]] || die "$STA isn't connected" 3
+    # Only where the phy lets this radio start an AP on its own: no "No IR", radar or disabled
+    # flag, and never 6 GHz (No IR here, IR-concurrent only) or DFS. alchemos-ipad applies the
+    # same rule and moves the station to 2.4 GHz first when the channel fails it.
+    local phy; phy=$(iw dev "$STA" info | awk '/wiphy/ {print "phy" $2; exit}')
+    local flags; flags=$(iw phy "${phy:-phy0}" channels | awk -v f="* $freq MHz" '
+        index($0, f) == 2 || index($0, f) == 3 { on = 1; if ($0 ~ /disabled/) print "disabled"; next }
+        on && /^[[:space:]]*\*/ { exit }
+        on && /No IR/ { print "no-ir" } on && /Radar detection/ { print "radar" }')
+    [[ -z $flags ]] || die "channel at $freq MHz can't host an access point ($(echo $flags | tr '\n' ' '))" 3
+    local mode chan extra=""
+    if (( freq >= 2412 && freq <= 2472 )); then
+        mode=g; chan=$(( (freq - 2407) / 5 ))
+        extra=$'ieee80211n=1\nieee80211ax=1'
+    elif (( freq >= 5735 && freq <= 5835 )); then
+        mode=a; chan=$(( (freq - 5000) / 5 ))
+        extra=$'ieee80211n=1\nieee80211ac=1\nieee80211ax=1'
+    else
+        die "channel at $freq MHz can't host an access point (6 GHz, DFS or No IR)" 3
+    fi
+    link_down
+    # second interface on the same radio; its own locally administered MAC
+    local mac; mac=$(cat "/sys/class/net/$STA/address")
+    mac=$(printf '%02x%s' $(( 0x${mac:0:2} | 0x02 )) "${mac:2}")
+    iw dev "$STA" interface add "$AP" type __ap
+    ip link set "$AP" address "$mac"
+    local auth=$'wpa=2\nwpa_key_mgmt=WPA-PSK SAE\nrsn_pairwise=CCMP\nieee80211w=1'     # WPA2/WPA3 transition
+    cat > "$RUN/hostapd.conf" <<EOF
+interface=$AP
+driver=nl80211
+ssid=$SSID
+country_code=CA
+hw_mode=$mode
+channel=$chan
+wmm_enabled=1
+$extra
+$auth
+wpa_passphrase=$psk
+sae_password=$psk
+EOF
+    if ! hostapd -B -P "$RUN/hostapd.pid" "$RUN/hostapd.conf" > "$RUN/hostapd.log" 2>&1; then
+        tail -n 5 "$RUN/hostapd.log" >&2; link_down; die "hostapd didn't start on channel $chan" 4
+    fi
+    local ok=""
+    for _ in $(seq 40); do
+        iw dev "$AP" info 2>/dev/null | grep -q 'type AP' && iw dev "$AP" info | grep -q channel && { ok=1; break; }
+        sleep 0.2
+    done
+    [[ -n $ok ]] || { tail -n 5 "$RUN/hostapd.log" >&2; link_down; die "the kernel refused an access point on channel $chan" 4; }
+    ip addr replace "$ADDR/24" dev "$AP"
+    ip link set "$AP" up
+    # DHCP only: no DNS (port=0), no router option, so the iPad never routes anything through here
+    dnsmasq --conf-file=/dev/null --interface="$AP" --bind-interfaces --except-interface=lo --port=0 \
+        --dhcp-range=10.42.77.10,10.42.77.60,255.255.255.0,4h --dhcp-option=3 --dhcp-option=6 \
+        --dhcp-leasefile="$RUN/leases" --pid-file="$RUN/dnsmasq.pid" \
+        || { link_down; die "dnsmasq didn't start"; }
+    echo "$chan $freq" > "$RUN/link.up"
+    echo "hotspot $SSID on channel $chan ($freq MHz), $ADDR"
+}
+
+lan_rules() {   # (re)fill the chain for $1 = dev, $2 = subnet, and make sure INPUT jumps to it first
+    local dev=$1 net=$2
+    iptables -N "$CHAIN" 2>/dev/null || iptables -F "$CHAIN"
+    iptables -A "$CHAIN" -i "$dev" -s "$net" -p tcp -m multiport --dports "$TCP_PORTS" -j ACCEPT
+    iptables -A "$CHAIN" -i "$dev" -s "$net" -p udp -m multiport --dports "$UDP_PORTS" -j ACCEPT
+    iptables -C INPUT -j "$CHAIN" 2>/dev/null || iptables -I INPUT 1 -j "$CHAIN"
+}
+
+lan_rules_ok() {   # the jump and both rules are there
+    iptables -C INPUT -j "$CHAIN" 2>/dev/null && (( $(iptables -S "$CHAIN" 2>/dev/null | grep -c -- '-j ACCEPT') == 2 ))
+}
+
+lan_close() {
+    while iptables -C INPUT -j "$CHAIN" 2>/dev/null; do iptables -D INPUT -j "$CHAIN"; done
+    iptables -F "$CHAIN" 2>/dev/null || true
+    iptables -X "$CHAIN" 2>/dev/null || true
+    rm -f "$RUN/lan.up"
+}
+
+home_gateway_dev() {   # prints "dev" if the default gateway is a home router, else fails
+    [[ -r $HOME_FILE ]] || return 1
+    local gw dev
+    read -r gw dev < <(ip -4 route show default | awk '{for (i=1;i<NF;i++) {if ($i=="via") g=$(i+1); if ($i=="dev") d=$(i+1)} print g, d; exit}')
+    [[ -n ${gw:-} && -n ${dev:-} ]] || return 1
+    ping -c1 -W1 "$gw" >/dev/null 2>&1 || true
+    local mac; mac=$(ip neigh show "$gw" dev "$dev" | awk '{for (i=1;i<NF;i++) if ($i=="lladdr") print tolower($(i+1))}' | head -1)
+    [[ -n $mac ]] && grep -qix -- "$mac" <(grep -oiE '([0-9a-f]{2}:){5}[0-9a-f]{2}' "$HOME_FILE") || return 1
+    echo "$dev"
+}
+
+lan_check() {
+    if [[ ! -f $RUN/lan.up ]]; then
+        iptables -n -L "$CHAIN" >/dev/null 2>&1 && { lan_close; echo "closed leftover rules"; }
+        return 0
+    fi
+    local dev net
+    read -r dev net < "$RUN/lan.up"
+    if [[ $(home_gateway_dev || true) != "$dev" ]]; then lan_close; echo "not home any more: closed"; return 0; fi
+    lan_rules_ok || { lan_rules "$dev" "$net"; echo "rules re-applied"; }
+}
+
+lan_open() {
+    [[ -r $HOME_FILE ]] || die "no $HOME_FILE"
+    local dev; dev=$(home_gateway_dev) || die "the default gateway isn't a home router: not opening anything" 3
+    local net; net=$(ip -4 route show dev "$dev" scope link proto kernel | awk '{print $1; exit}')
+    [[ $net =~ ^[0-9.]+/[0-9]+$ ]] || die "no subnet on $dev"
+    lan_rules "$dev" "$net"
+    echo "$dev $net" > "$RUN/lan.up"
+    echo "Sunshine ports open on $dev from $net (chain $CHAIN)"
+}
+
+status() {
+    local f
+    for f in "$RUN"/*.up; do [[ -e $f ]] && echo "$(basename "$f" .up): $(cat "$f")"; done
+    echo "backend: $(iptables --version)"
+    if iptables -n -L "$CHAIN" >/dev/null 2>&1; then
+        echo "INPUT jump: $(iptables -S INPUT | grep -n -- "-j $CHAIN" || echo missing)"
+        iptables -S "$CHAIN" | sed 's/^/  /'
+    else
+        echo "chain $CHAIN: none"
+    fi
+    echo "INPUT head:"; iptables -S INPUT | head -6 | sed 's/^/  /'
+}
+
+case $1 in
+    link-up)      link_up ;;
+    link-down)    link_down ;;
+    lan-open)     lan_open ;;
+    lan-close)    lan_close ;;
+    lan-check)    lan_check ;;
+    tailnet-up)   systemctl start tailscaled && touch "$RUN/tailnet.up" ;;
+    tailnet-down) systemctl stop tailscaled; rm -f "$RUN/tailnet.up" ;;
+    status)       status ;;
+    *)            die "unknown subcommand $1" ;;
+esac
