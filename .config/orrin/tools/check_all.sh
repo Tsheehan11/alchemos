@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every Orrin test suite + the alchemos-ipad suite + the router eval + the HUD skin check. Exits non-zero if anything is red, so nothing red gets
+# Every Orrin test suite + the alchemos-ipad and alchemos-sort suites + the router eval + the HUD skin check. Exits non-zero if anything is red, so nothing red gets
 # committed: the dotfiles pre-commit hook (~/.config/alchemos-hooks/pre-commit, core.hooksPath) runs this whenever
 # .config/orrin files are staged.
 #   tools/check_all.sh            all suites, then the router eval (0 wrong actions at 0.70 required)
@@ -54,6 +54,19 @@ if [ -f "$ipad" ]; then
     fi
 fi
 
+# The Downloads sorter (alchemos-sort): plain python3, stdlib only; temp folders under ~/.cache, fake pacman /
+# qs / notify-send, so it never touches the real Downloads, the HUD or the package database.
+sorter=$HOME/.config/alchemos-sort/tests/test_alchemos_sort.py
+if [ -f "$sorter" ]; then
+    out=$(timeout 180 python3 -I "$sorter" 2>&1); rc=$?
+    if [ $rc -ne 0 ]; then
+        fail+=("$sorter"); echo "FAIL alchemos-sort tests (exit $rc)"
+        echo "$out" | grep -E "^FAIL|Error|Traceback" | head -15 | sed 's/^/    /'
+    elif [ "$QUIET" != "-q" ]; then
+        echo "ok   alchemos-sort/tests/test_alchemos_sort.py"
+    fi
+fi
+
 # HUD skins: every installed skin's components and the shared primitives render offscreen without a QML
 # error, and a skin with a baseline (the legacy one) still matches it pixel for pixel. Needs Wayland.
 skins=$HOME/.config/quickshell/tools/skincheck/check_skins.sh
@@ -72,4 +85,4 @@ if [ ${#fail[@]} -ne 0 ]; then
     echo "RED: ${#fail[@]} failing: ${fail[*]}"
     exit 1
 fi
-echo "GREEN: all suites (Orrin + alchemos-ipad), the router eval and the skin check pass"
+echo "GREEN: all suites (Orrin + alchemos-ipad + alchemos-sort), the router eval and the skin check pass"

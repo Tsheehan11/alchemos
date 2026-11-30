@@ -1,0 +1,22 @@
+# AlchemOS: ~/Downloads sorts itself (~/.config/alchemos-sort/alchemos-sort watch). inotify on the top level
+# only, so it sleeps at ~0 % CPU until something lands; battery saver stretches its checks, it never stops.
+# Works without the HUD (a desktop notification if a daemon answers, else silent). Rules and options:
+# ~/.config/alchemos/sort.json over the shipped defaults.json; pause / resume / undo: alchemos-sort or
+# `qs ipc call sort …`. Logs: journalctl --user -u alchemos-sort, actions in ~/.local/state/alchemos/sort.log.
+# Enable with: systemctl --user enable --now alchemos-sort
+[Unit]
+Description=AlchemOS Downloads sorter
+Documentation=file://%h/.github/README.md
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -I %h/.config/alchemos-sort/alchemos-sort watch
+Restart=on-failure
+RestartSec=10
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=graphical-session.target

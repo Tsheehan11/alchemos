@@ -200,6 +200,18 @@ GROUPS = [
       ["I'm still putting the last set together, sir.", "The last set isn't finished yet."],
       ["I'm still putting the last set together.", "The last set is still forming."]),
 
+    # ── the Downloads sorter: ALCHEMOS distils ──
+    G("downloads_sorted", "ack", ["Sorted {n} files, sir."],
+      ["Sorted {n} files, sir.", "{n} files sorted.", "{n} files put away, sir."],
+      ["{n} files sorted.", "Sorted {n}.", "{n} put away."],
+      {"alchemos": {"orrin": ["Distilled {n} files, sir.", "{n} files distilled.", "{n} distilled and put away, sir."],
+                    "selene": ["{n} distilled.", "Distilled {n}.", "{n} files, distilled."]}}),
+    G("downloads_tidy", "info", ["Your downloads are already tidy, sir."],
+      ["Your downloads are already tidy, sir.", "Nothing to sort in your downloads."],
+      ["Nothing to sort.", "Your downloads are tidy already."],
+      {"alchemos": {"orrin": ["Nothing left to distil, sir.", "Your downloads are already distilled."],
+                    "selene": ["Nothing to distil.", "Already distilled."]}}),
+
     # ── combat (gaming) mode: ALCHEMOS calls it the athanor, the furnace that keeps a steady fire ──
     G("combat_on", "ack", ["Combat mode on, sir."],
       ["Combat mode on, sir.", "Combat mode engaged.", "Combat mode, sir."],
@@ -260,6 +272,7 @@ SKINNED = {
     "alchemos": {
         "COMBAT → ON": "ATHANOR → KINDLE", "COMBAT → OFF": "ATHANOR → BANK", "COMBAT → STATUS": "ATHANOR → STATUS",
         "PAUSED · COMBAT MODE": "PAUSED · THE ATHANOR IS LIT",
+        "DOWNLOADS → TIDY": "DOWNLOADS → DISTIL", "DOWNLOADS → FIND": "DOWNLOADS → SEEK",
         "Waiting: combat mode is on. It starts when combat mode ends.":
             "Waiting: the athanor is lit. It starts once the athanor is banked.",
     },

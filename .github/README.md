@@ -16,7 +16,7 @@ one assistant (the same brain, tools and memory) with two names, voices and mann
 Alchemical-circle clock · six metal themes (☉ Aurum ☽ Argent ♂ Iron ♀ Verdigris ☿ Mercury ♄ Lead) ·
 workspace ring · radial app launcher · sealed-vault lock and shutdown animations · diagnostics wall ·
 audio deck with visualizer · desktop widgets · Govee ambient lights · VPN switch · combat (gaming) mode ·
-voice control · skins.
+a self-sorting Downloads folder · voice control · skins.
 
 > **Skins.** How the HUD looks is a skin (`quickshell/skins/<id>/`, see
 > [docs/SKINS.md](../.config/quickshell/docs/SKINS.md)). ALCHEMOS is the default. A hidden LEGACY skin, the
@@ -206,6 +206,7 @@ qs ipc call settings open appearance     # open a Settings tab
 | Battery saver | SYSTEM | `autoSaver`, `batteryFps`, `saverNoBlur`, `saverLowRefresh`, `saverStopOrrin` |
 | Combat mode | Control center | `game*` keys · `alchemos-game/games.conf` (extra game window classes) |
 | VPN providers | NETWORK → VPN | `alchemos-vpn/providers.json` |
+| Downloads sorter | SYSTEM → DOWNLOADS · control center | `~/.config/alchemos/sort.json` over `alchemos-sort/defaults.json` |
 | Seasons (once unlocked) | APPEARANCE → SEASONS | `season*` keys · `qs ipc call season …` · `quickshell/seasons/<pack>/` |
 
 ### Themes and custom presets
@@ -503,6 +504,40 @@ Add your own by copying a block in `effects.json` (keys: `highpass_hz`, `lowpass
 `presence_db`, `air_db`, `drive_db`, `compress`, `chorus_*`, `reverb_*`, `gain_db`, `speed`,
 `pitch`); `_help` in the file explains each.
 
+### Downloads sorter
+
+`alchemos-sort` keeps `~/Downloads` in order. The user service `alchemos-sort.service` watches the top level
+of the folder with inotify (about 0 % CPU while nothing lands) and moves each finished download into a
+folder made only when it's needed: `School/<COURSE NNN>/` first (a course code anywhere in the name, any
+case, `CS137_a1.pdf`, `MATH 135`, `Lab_CHE102`), then Installers, Disk images, Torrents, Fonts,
+`Archives/AlchemOS bundles` (zips of HUD / Orrin files), Documents, Images, Video, Audio, Archives, Code
+and Other. Folders it made are removed again once empty; folders you made, dotfiles and symlinks are never
+touched, and nothing outside the folder is.
+
+- **Only finished files.** `.part`, `.crdownload`, `.tmp`, `.download` and empty files wait; a file must be
+  unchanged for 5 s, open in no process, and at least 2 minutes old (so the browser's "open" still works
+  right after a download). Browsers rename a file when it completes; the new name is picked up.
+- **Never overwrites, never deletes.** A clash becomes `name (2).ext`. Clean-up goes to the normal Trash
+  (`gio trash`), and only on proof: a `.pkg.tar.zst` whose package is installed at the same or a newer
+  version, fonts whose every face `fc-list` knows, a zip whose unpacked folder sits beside it, an unpacked
+  installer folder whose `install.sh` put a program on `$PATH`. AppImages are offered a move to
+  `~/Applications` with a launcher entry. Windows installers, packages that aren't installed and AlchemOS
+  bundles are only offered, after 14 days untouched, as **CLEAR LEFTOVERS** in Settings.
+- **Undo.** Every action is in `~/.local/state/alchemos/sort.log` (JSONL); `alchemos-sort undo [N]` moves the
+  last N batches back and restores what went to the Trash.
+- **Commands:** `alchemos-sort run | dry-run | watch | undo [N] | status | pause | resume | clean-installers
+  [--leftovers] | find WORDS | config get|set|init`. `qs ipc call sort status | run | pause | resume | undo`.
+- **HUD:** Settings → SYSTEM → DOWNLOADS (on / off, pause, installer clean-up, leftovers age, edit rules,
+  **SORT EXISTING FILES NOW** shows the dry run first, undo); the **DOWNLOADS** tile in the control center
+  pauses it; a toast at most every 10 s ("SORTED · 3 / INTO School/MATH 135", ALCHEMOS "DISTILLED · 3";
+  skin.json `text.sort`). Without the HUD it sends a desktop notification if a notification daemon answers.
+- **Battery saver** stretches its checks (every 20 s instead of 5 s, rescans every 30 min); it never stops.
+- **Orrin / Selene:** "tidy my downloads" (asks first, with the count), "where did that PDF go?",
+  "undo the downloads sort", "pause the downloads sorter" (tool `downloads`).
+- **Rules** are matched in order, first match wins: `ext` (longest suffix), `name_regex`, `regex` (its groups
+  fill `dest`), `content` (`fontzip`, `bundle`), `cleanup`, `leftovers`. Your `~/.config/alchemos/sort.json`
+  overrides any key (EDIT RULES creates it with a copy of the rules).
+
 ### Desktop widgets
 
 Projected holograms on any screen, in one of nine slots: no solid cards, just corner brackets,
@@ -597,6 +632,7 @@ all use the same entry points (`quickshell/shell.qml`):
 | --- | --- | --- |
 | `launcher` / `search` / `control` / `overview` | `toggle` | Hyprland binds |
 | `settings` | `toggle`, `display`, `open <tab>` | binds, scripts |
+| `sort` | `status`, `run`, `pause`, `resume`, `undo`, `sorted <json>` (from the service: the toast) | Settings, control center, `alchemos-sort` |
 | `theme` | `get <key>`, `set <key> <value>`, `presets`, `preset <name>`, `edit <name>` (`""` = the look in use), `editor`, `exportTheme <name>`, `importTheme <file>`, `preview` / `keep` / `revert` / `pending` | Orrin `set_theme`, scripts |
 | `widgets` | `add`, `remove`, `move`, `pin`, `resize`, `clear`, `list`, `types` | Orrin widget tools, scripts |
 | `vpn` | `toggle`, `connect`, `disconnect`, `killswitch`, `status` | Orrin `vpn`, control center |

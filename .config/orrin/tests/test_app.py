@@ -343,6 +343,25 @@ check("combat off when already off: nothing runs", (r["ok"], r["changed"], ran, 
 check("combat rejects other actions", A.combat("explode")["ok"], False)
 check("combat is a registered tool", "combat" in A.TOOLS, True)
 A.combat_mode, A._run = _cm, _run0
+
+# ── downloads tool (alchemos-sort faked) ──
+_run0, calls = A._run, []
+def _fake_sort(cmd, timeout=6):
+    calls.append(cmd)
+    sub = cmd[1]
+    if sub == "dry-run": return (0, json.dumps({"ok": True, "moves": 4, "trash": [], "folders": {}}), "")
+    if sub == "run": return (0, json.dumps({"ok": True, "actions": [{"op": "move"}] * 4}), "")
+    if sub == "find": return (0, json.dumps({"ok": True, "hits": [{"name": "cs137_A1.pdf", "op": "move", "now": "School/CS 137/cs137_A1.pdf"}]}), "")
+    return (0, json.dumps({"ok": True}), "")
+A._run = _fake_sort
+check("downloads tidy asks first, with the count", A.confirmation_prompt("downloads", {"action": "tidy"}), "Sort 4 files out of your downloads, sir?")
+check("downloads find never asks", A.confirmation_prompt("downloads", {"action": "find", "query": "pdf"}), None)
+check("downloads tidy says how many", A.downloads("tidy")["say"], "Sorted 4 files, sir.")
+r = A.downloads("find", "that cs137 file")
+check("downloads find: filler words dropped", calls[-1], ["alchemos-sort", "find", "cs137", "--json"])
+check("downloads find says where", r["say"], "cs137_A1.pdf is in School/CS 137/cs137_A1.pdf, sir.")
+check("downloads is a registered tool", "downloads" in A.TOOLS, True)
+A._run = _run0
 wait_for(lambda: db.get_task(res["task"])["status"] == "done")
 
 # ── a typed request through Orrin.handle (dry run, fast path) ──

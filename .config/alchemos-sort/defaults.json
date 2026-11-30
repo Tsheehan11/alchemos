@@ -1,0 +1,29 @@
+{
+  "//": "alchemos-sort defaults. Override any key in ~/.config/alchemos/sort.json (\"rules\" there replaces this list). Rules match in order, first wins: ext (longest suffix), name_regex, regex (groups fill dest's {1} {2}; {0} = the whole match), content (fontzip | bundle: looks inside a zip). cleanup: installers | fonts (trash on proof it's installed). leftovers: offered by the HUD after leftover_days untouched.",
+  "folder": "~/Downloads",
+  "enabled": true,
+  "cleanup": true,
+  "leftover_days": 14,
+  "settle_s": 5,
+  "min_age_s": 120,
+  "rescan_s": 600,
+  "rules": [
+    { "name": "School", "regex": "(?<![A-Za-z])(CS|MATH|CHE|SE|ECE|PHYS)[\\s_-]?(\\d{3})(?!\\d)", "flags": "i", "dest": "School/{1} {2}" },
+    { "name": "Installers", "dest": "Installers", "cleanup": "installers", "leftovers": true,
+      "ext": [".pkg.tar.zst", ".pkg.tar.xz", ".appimage", ".deb", ".rpm", ".flatpak", ".flatpakref", ".flatpakrepo", ".exe", ".msi", ".run"] },
+    { "name": "Installers", "dest": "Installers", "ext": [".sh"], "name_regex": "install|setup", "leftovers": true },
+    { "name": "Disk images", "ext": [".iso", ".img"] },
+    { "name": "Torrents", "ext": [".torrent"] },
+    { "name": "Fonts", "cleanup": "fonts", "ext": [".ttf", ".otf", ".woff", ".woff2", ".ttc"] },
+    { "name": "Fonts", "cleanup": "fonts", "ext": [".zip"], "content": "fontzip" },
+    { "name": "AlchemOS bundles", "dest": "Archives/AlchemOS bundles", "ext": [".zip"], "content": "bundle",
+      "bundle_ext": [".qml", ".lua"], "bundle_share": 0.3, "leftovers": true },
+    { "name": "Documents", "ext": [".pdf", ".docx", ".doc", ".odt", ".txt", ".md", ".pptx", ".ppt", ".xlsx", ".xls", ".csv", ".odp", ".ods", ".rtf", ".epub", ".tex"] },
+    { "name": "Images", "ext": [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".heic", ".bmp", ".tiff", ".avif", ".ico"] },
+    { "name": "Video", "ext": [".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v"] },
+    { "name": "Audio", "ext": [".mp3", ".flac", ".wav", ".ogg", ".m4a", ".opus", ".aac"] },
+    { "name": "Archives", "ext": [".zip", ".tar", ".tar.gz", ".tgz", ".tar.xz", ".tar.bz2", ".tar.zst", ".7z", ".rar", ".gz", ".xz", ".bz2", ".zst"] },
+    { "name": "Code", "ext": [".py", ".c", ".h", ".cpp", ".hpp", ".cc", ".js", ".ts", ".qml", ".json", ".sh", ".java", ".rs", ".go", ".rkt", ".lua", ".html", ".css", ".yaml", ".yml", ".toml", ".ipynb", ".sql", ".s", ".asm", ".ml", ".hs", ".ino", ".conf", ".patch", ".diff"] },
+    { "name": "Other" }
+  ]
+}

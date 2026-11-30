@@ -2,7 +2,7 @@
 # AlchemOS dotfiles pre-commit hook (tracked; the repo's core.hooksPath points at ~/.config/alchemos-hooks).
 # A commit that stages Orrin files must pass every Orrin suite, the router eval and the skin check
 # (~/.config/orrin/tools/check_all.sh); one that stages only HUD files (quickshell) must pass the skin
-# check (quickshell/tools/skincheck/check_skins.sh). Runs on the working tree. Bypass only on purpose: --no-verify.
+# check (quickshell/tools/skincheck/check_skins.sh); one that stages alchemos-sort runs its tests. Runs on the working tree. Bypass only on purpose: --no-verify.
 set -euo pipefail
 GIT=(git --git-dir="${GIT_DIR:-$HOME/.alchemos}" --work-tree="$HOME")
 if "${GIT[@]}" diff --cached --name-only | grep -q '^\.config/orrin/'; then
@@ -14,6 +14,15 @@ if "${GIT[@]}" diff --cached --name-only | grep -q '^\.config/orrin/'; then
     echo "pre-commit: Orrin files staged, running ~/.config/orrin/tools/check_all.sh -q (a few minutes)…"
     if ! "$HOME/.config/orrin/tools/check_all.sh" -q; then
         echo "pre-commit: refusing the commit, a suite is red." >&2
+        exit 1
+    fi
+fi
+# the Downloads sorter alone (with Orrin files staged, check_all.sh above already ran it)
+if "${GIT[@]}" diff --cached --name-only | grep -q '^\.config/alchemos-sort/' \
+   && ! "${GIT[@]}" diff --cached --name-only | grep -q '^\.config/orrin/'; then
+    echo "pre-commit: alchemos-sort staged, running its tests…"
+    if ! python3 -I "$HOME/.config/alchemos-sort/tests/test_alchemos_sort.py" >/dev/null 2>&1; then
+        echo "pre-commit: refusing the commit, the alchemos-sort tests are red." >&2
         exit 1
     fi
 fi

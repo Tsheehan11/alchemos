@@ -904,6 +904,8 @@ PanelWindow {
                         Text { anchors.verticalCenter: parent.verticalCenter; text: "~/.config/alchemos-game/games.conf"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11 }
                     }
 
+                    DownloadsSettings { width: parent.width }     // the Downloads sorter (Sort.qml)
+
                     Text { text: "CONFIG"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
                     Row {
                         spacing: 10

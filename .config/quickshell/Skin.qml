@@ -14,6 +14,7 @@ pragma Singleton
 //   namer, voices       preset auto-namer (Settings → SAVE AS PRESET) and voice defaults
 //   editor              the theme editor's wording (title, buttons, sections, labels)
 //   text.combat         combat (gaming) mode's wording (toast, bar marker, telemetry wall, control tile)
+//   text.sort           the Downloads sorter's toast and control center tile (Sort.qml)
 //   hidden              listed in Settings only once skins have been unlocked (the legacy skin)
 //
 //   alchemos   skins/alchemos (this repo; the default)
@@ -85,6 +86,11 @@ Singleton {
                 ram: "MEMORY", ramShared: "SHARED WITH iGPU",
                 fans: "COOLING", noFans: "NO FAN SENSOR",
                 power: "POWER", disk: "GAME DISK // {disk}"
+            },
+            // the Downloads sorter (Sort.qml, alchemos-sort): its toast, the control center tile; {n} {dest}
+            sort: {
+                toast: "SORTED · {n}", into: "INTO {dest}", intoMany: "{n} INTO {dest} · +{more}", trashed: "{n} TO THE TRASH", trashedTitle: "CLEARED · {n}",
+                tile: "DOWNLOADS", tileOn: "sorting", tilePaused: "paused", today: "{n} today"
             }
         },
         style: {},
@@ -199,6 +205,7 @@ Singleton {
         out.editor = Object.assign({}, a.editor, b.editor || {});
         out.editor.labels = Object.assign({}, a.editor.labels, (b.editor || {}).labels || {});
         out.text.combat = Object.assign({}, a.text.combat, (b.text || {}).combat || {});      // merged key by key, like editor
+        out.text.sort = Object.assign({}, a.text.sort, (b.text || {}).sort || {});
         return out;
     }
 
@@ -209,6 +216,12 @@ Singleton {
     readonly property var style: data.style
     readonly property var editor: data.editor
     readonly property var combat: data.text.combat
+    // a sorter line (text.sort) with its {fields} filled in
+    function sortText(key, fields) {
+        let t = String(data.text.sort[key] !== undefined ? data.text.sort[key] : base.text.sort[key] || "");
+        for (const k in fields || {}) t = t.split("{" + k + "}").join(String(fields[k]));
+        return t;
+    }
     // a combat line with its {fields} filled in
     function combatText(key, fields) {
         let t = String(combat[key] !== undefined ? combat[key] : base.text.combat[key] || "");
@@ -242,6 +255,7 @@ Singleton {
         const d = id === root.current ? root.own : (installed[id] || {});
         const t = Object.assign({}, base.text, d.text || {});
         t.combat = Object.assign({}, base.text.combat, (d.text || {}).combat || {});
+        t.sort = Object.assign({}, base.text.sort, (d.text || {}).sort || {});
         return t;
     }
     function persona(who) { return data.personas[who === "selene" ? "selene" : "orrin"]; }

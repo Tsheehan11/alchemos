@@ -1,0 +1,957 @@
+#!/usr/bin/env python3
+"""alchemos-sort: ~/Downloads sorts itself, and clears installer leftovers once the thing is installed.
+
+  alchemos-sort run                 sort what's at the top level now
+  alchemos-sort dry-run [--json]    print every action a run would take, change nothing
+  alchemos-sort watch               the service (alchemos-sort.service): inotify on the top level only
+  alchemos-sort undo [N]            reverse the last N batches (default 1): moves back, trashed items restored
+  alchemos-sort status [--json]     paused or not, last batch, leftovers on offer
+  alchemos-sort pause | resume
+  alchemos-sort clean-installers [--leftovers] [--dry-run]
+                                    trash installers that are really installed; --leftovers also trashes what
+                                    the HUD offers (14 days untouched: Windows installers, AlchemOS bundles, …)
+  alchemos-sort find WORDS [--json] where did it go (searches the log, newest first)
+  alchemos-sort config get [KEY] | set KEY VALUE | init   the user's ~/.config/alchemos/sort.json
+  alchemos-sort appimages [--install]   AppImages in Installers/ (--install: to ~/Applications + a launcher entry)
+
+Rules: defaults.json next to this file, the user's ~/.config/alchemos/sort.json over it (key by key; its
+"rules", if given, replace the list). Matched in order, first match wins. Folders are made only when a file
+needs one, and removed again when empty, but only folders this tool made (state: created_dirs). It never
+looks below the top level except into the folders it made, never touches dotfiles or symlinks, never follows a
+symlink out of the folder, never overwrites (name (2).ext), and never deletes: everything goes to the normal
+Trash (gio trash) and `undo` brings it back. Log: ~/.local/state/alchemos/sort.log (JSONL).
+
+A file is touched only once it is finished: not .part / .crdownload / .tmp / .download, not empty, unchanged
+for `settle_s`, not open in any process, and not modified in the last `min_age_s` (120 s).
+
+Installers are cleared only on evidence: a package whose name is installed at the same or a newer version
+(pacman), fonts whose every face fc-list already knows (outside this folder), an archive whose extracted
+folder sits beside it with the same contents. AppImages are never trashed (offered a move to ~/Applications).
+"""
+import ctypes
+import ctypes.util
+import hashlib
+import json
+import os
+import re
+import select
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+HOME = Path.home()
+DEFAULTS = HERE / "defaults.json"
+USER_CFG = Path(os.environ.get("ALCHEMOS_SORT_CONFIG") or HOME / ".config/alchemos/sort.json")
+STATE_DIR = Path(os.environ.get("ALCHEMOS_SORT_STATE") or
+                 Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "alchemos")
+LOG = STATE_DIR / "sort.log"
+STATE = STATE_DIR / "sort-state.json"
+PARTIAL = (".part", ".crdownload", ".tmp", ".download")
+TOAST_EVERY_S = 10
+
+
+# ── config, state, log ──────────────────────────
+def load_json(path, default):
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return default
+
+
+def save_json(path, data):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    os.replace(tmp, path)
+
+
+def config():
+    cfg = load_json(DEFAULTS, {})
+    user = load_json(USER_CFG, {})
+    if isinstance(user, dict):
+        cfg.update({k: v for k, v in user.items() if not k.startswith("//")})
+    cfg["folder"] = os.path.expanduser(os.environ.get("ALCHEMOS_SORT_DIR") or cfg.get("folder") or "~/Downloads")
+    return cfg
+
+
+def state():
+    s = load_json(STATE, {})
+    s.setdefault("paused", False)
+    s.setdefault("created_dirs", [])
+    s.setdefault("batch", 0)
+    return s
+
+
+def log(entry):
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    entry = {"ts": round(time.time(), 3), **entry}
+    with open(LOG, "a") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    return entry
+
+
+def read_log():
+    out = []
+    try:
+        for line in LOG.read_text().splitlines():
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                pass
+    except OSError:
+        pass
+    return out
+
+
+# ── safety ──────────────────────────────────────
+class Unsafe(Exception):
+    pass
+
+
+def inside(root, p):
+    """p (not resolved through a final symlink) lies in root, with no symlinked folder on the way."""
+    root = os.path.realpath(root)
+    parent = os.path.realpath(os.path.dirname(os.path.abspath(p)))
+    return parent == root or parent.startswith(root + os.sep)
+
+
+def guard(root, *paths):
+    for p in paths:
+        if not inside(root, p):
+            raise Unsafe(f"outside {root}: {p}")
+
+
+# ── rules ───────────────────────────────────────
+def suffix_of(name, exts):
+    """The longest listed extension name ends with (case-insensitive), or ''."""
+    n = name.lower()
+    best = ""
+    for e in exts:
+        if n.endswith(e.lower()) and len(e) > len(best):
+            best = e.lower()
+    return best
+
+
+FONT_EXT = (".ttf", ".otf", ".woff", ".woff2", ".ttc")
+BUNDLE_HINT = re.compile(r"(^|/)(quickshell|orrin|hypr|alchemos[^/]*|skins|widgets|seasons)(/|$)", re.I)
+
+
+def zip_members(path):
+    try:
+        with zipfile.ZipFile(path) as z:
+            return [m for m in z.namelist() if not m.endswith("/")]
+    except (OSError, zipfile.BadZipFile, ValueError):
+        return None
+
+
+def is_font_zip(path):
+    names = zip_members(path)
+    if not names:
+        return False
+    fonts = [m for m in names if m.lower().endswith(FONT_EXT)]
+    rest = [m for m in names if not m.lower().endswith(FONT_EXT + (".txt", ".md", ".pdf", ".html", ".htm"))
+            and not m.lower().startswith("__macosx/")]
+    return bool(fonts) and not rest
+
+
+def is_bundle(path, rule):
+    """An AlchemOS bundle: a zip of HUD / Orrin / Hyprland files (QML, Lua, or their folders)."""
+    names = zip_members(path)
+    if not names:
+        return False
+    exts = tuple(rule.get("bundle_ext", [".qml", ".lua"]))
+    hits = sum(1 for m in names if m.lower().endswith(exts) or BUNDLE_HINT.search(m))
+    return hits / len(names) >= float(rule.get("bundle_share", 0.3))
+
+
+def match_rule(name, path, rules):
+    """(rule, dest folder relative to the sorted folder) for a file, first match wins."""
+    for r in rules:
+        exts = r.get("ext")
+        if exts and not suffix_of(name, exts):
+            continue
+        if r.get("name_regex") and not re.search(r["name_regex"], name, re.I):
+            continue
+        dest = r.get("dest", r.get("name", "Other"))
+        if r.get("regex"):
+            m = re.search(r["regex"], name, re.I if "i" in r.get("flags", "i") else 0)
+            if not m:
+                continue
+            groups = [g.upper() if r.get("upper", True) else g for g in m.groups()]
+            dest = dest.format(*([m.group(0)] + groups))
+        content = r.get("content")
+        if content == "fontzip" and not is_font_zip(path):
+            continue
+        if content == "bundle" and not is_bundle(path, r):
+            continue
+        return r, dest
+    return None, None
+
+
+# ── is it finished? ─────────────────────────────
+def open_paths():
+    """Every file some process (that we can see) has open."""
+    out = set()
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        d = f"/proc/{pid}/fd"
+        try:
+            for fd in os.listdir(d):
+                try:
+                    out.add(os.readlink(f"{d}/{fd}"))
+                except OSError:
+                    pass
+        except OSError:
+            pass
+    return out
+
+
+def candidates(cfg, now=None, opened=None):
+    """Top-level files that are finished; (path, why-not) pairs for the rest are skipped silently."""
+    root = cfg["folder"]
+    now = now or time.time()
+    min_age = float(cfg.get("min_age_s", 120))
+    out = []
+    try:
+        entries = sorted(os.scandir(root), key=lambda e: e.name)
+    except OSError:
+        return []
+    for e in entries:
+        if e.name.startswith(".") or e.is_symlink() or not e.is_file(follow_symlinks=False):
+            continue
+        if e.name.lower().endswith(PARTIAL):
+            continue
+        st = e.stat(follow_symlinks=False)
+        if st.st_size == 0 or now - st.st_mtime < min_age:
+            continue
+        out.append(e.path)
+    if out:
+        opened = open_paths() if opened is None else opened
+        out = [p for p in out if os.path.realpath(p) not in opened]
+    return out
+
+
+def unique(dest_dir, name, ext=""):
+    """dest_dir/name, or name (2).ext, name (3).ext … if taken. ext = the matched (possibly double) suffix."""
+    target = os.path.join(dest_dir, name)
+    if not os.path.lexists(target):
+        return target
+    if ext and name.lower().endswith(ext):
+        stem, suf = name[:-len(ext)], name[-len(ext):]
+    else:
+        stem, suf = os.path.splitext(name)
+    n = 2
+    while True:
+        target = os.path.join(dest_dir, f"{stem} ({n}){suf}")
+        if not os.path.lexists(target):
+            return target
+        n += 1
+
+
+# ── trash (gio trash; restore by its .trashinfo) ─
+def trash_dir():
+    return Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share") / "Trash"
+
+
+def trash(path):
+    """gio trash path; returns the trashed file's path in the Trash (for undo), or raises."""
+    path = os.path.abspath(path)
+    before = time.time() - 2
+    r = subprocess.run(["gio", "trash", "--", path], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise OSError(r.stderr.strip() or "gio trash failed")
+    quoted = urllib.parse.quote(path)
+    best = None
+    info = trash_dir() / "info"
+    for ti in info.glob("*.trashinfo"):
+        try:
+            if ti.stat().st_mtime < before:
+                continue
+            txt = ti.read_text()
+        except OSError:
+            continue
+        m = re.search(r"^Path=(.*)$", txt, re.M)
+        if m and (m.group(1) == quoted or urllib.parse.unquote(m.group(1)) == path):
+            if best is None or ti.stat().st_mtime > best.stat().st_mtime:
+                best = ti
+    if best is None:
+        return None
+    return str(trash_dir() / "files" / best.name[:-len(".trashinfo")])
+
+
+def untrash(trashed, original):
+    """Put a trashed item back where it was (never over something now there: then name (2).ext)."""
+    src = Path(trashed)
+    info = trash_dir() / "info" / (src.name + ".trashinfo")
+    if not src.exists() and not src.is_symlink():
+        return None
+    os.makedirs(os.path.dirname(original), exist_ok=True)
+    dst = unique(os.path.dirname(original), os.path.basename(original))
+    shutil.move(str(src), dst)
+    try:
+        info.unlink()
+    except OSError:
+        pass
+    return dst
+
+
+# ── folders ─────────────────────────────────────
+def ensure_dir(root, rel, st):
+    """root/rel, made (and remembered) only now that a file needs it."""
+    d = os.path.join(root, rel)
+    guard(root, os.path.join(d, "x"))
+    parts = Path(rel).parts
+    cur = root
+    for p in parts:
+        cur = os.path.join(cur, p)
+        if os.path.islink(cur):
+            raise Unsafe(f"symlinked folder: {cur}")
+        if not os.path.isdir(cur):
+            os.mkdir(cur)
+            if cur not in st["created_dirs"]:
+                st["created_dirs"].append(cur)
+    return d
+
+
+def prune_dirs(root, st):
+    """Remove empty folders this tool made, deepest first. Never one it didn't make."""
+    keep = []
+    for d in sorted(st["created_dirs"], key=lambda x: -x.count(os.sep)):
+        try:
+            if os.path.isdir(d) and not os.path.islink(d) and inside(root, os.path.join(d, "x")) and not os.listdir(d):
+                os.rmdir(d)
+                continue
+        except OSError:
+            pass
+        if os.path.isdir(d):
+            keep.append(d)
+    st["created_dirs"] = keep
+
+
+# ── installers: is it really installed? ─────────
+def run(cmd, timeout=20):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, r.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return 1, ""
+
+
+def pkg_installed(path):
+    """(True/False, why) for a .pkg.tar.*: installed at the same or a newer version."""
+    rc, out = run(["pacman", "-Qip", path])
+    name = re.search(r"^Name\s*:\s*(\S+)", out, re.M)
+    ver = re.search(r"^Version\s*:\s*(\S+)", out, re.M)
+    if rc != 0 or not name or not ver:
+        return False, "unreadable package"
+    rc, q = run(["pacman", "-Q", name.group(1)])
+    if rc != 0 or len(q.split()) < 2:
+        return False, f"{name.group(1)} not installed"
+    have = q.split()[1]
+    rc, c = run(["vercmp", have, ver.group(1)])
+    try:
+        cmp = int(c.strip())
+    except ValueError:
+        return False, "vercmp failed"
+    if cmp >= 0:
+        return True, f"{name.group(1)} {have} installed (file {ver.group(1)})"
+    return False, f"{name.group(1)} {have} installed is older than {ver.group(1)}"
+
+
+def font_faces(path):
+    rc, out = run(["fc-scan", "--format", "%{family[0]}|%{style[0]}\n", path])
+    return {l.strip().lower() for l in out.splitlines() if l.strip()} if rc == 0 else set()
+
+
+def installed_faces(root):
+    rc, out = run(["fc-list", "--format", "%{file}|%{family[0]}|%{style[0]}\n"])
+    faces = set()
+    real = os.path.realpath(root)
+    for l in out.splitlines():
+        f, _, rest = l.partition("|")
+        if f and not os.path.realpath(f).startswith(real + os.sep):
+            faces.add(rest.strip().lower())
+    return faces
+
+
+def fonts_installed(path, root, faces=None):
+    faces = installed_faces(root) if faces is None else faces
+    if path.lower().endswith(".zip"):
+        names = zip_members(path) or []
+        fonts = [m for m in names if m.lower().endswith(FONT_EXT)]
+        if not fonts:
+            return False, "no fonts inside"
+        with tempfile.TemporaryDirectory() as t, zipfile.ZipFile(path) as z:
+            mine = set()
+            for i, m in enumerate(fonts):
+                p = os.path.join(t, f"{i}{os.path.splitext(m)[1]}")
+                with open(p, "wb") as f:
+                    f.write(z.read(m))
+                mine |= font_faces(p)
+    else:
+        mine = font_faces(path)
+    if mine and mine <= faces:
+        return True, f"all {len(mine)} faces installed"
+    return False, f"{len(mine - faces)} of {len(mine)} faces not installed"
+
+
+ARCHIVE_EXT = (".zip", ".tar.gz", ".tgz", ".tar.xz", ".tar.bz2", ".tar.zst", ".tar", ".7z")
+
+
+def extracted_twin(path):
+    """foo/ beside foo.zip (or foo.tar.*) holding the same files: the archive is a leftover."""
+    ext = suffix_of(path, ARCHIVE_EXT)
+    if ext != ".zip":
+        return False, ""
+    folder = path[:-len(ext)]
+    if not os.path.isdir(folder) or os.path.islink(folder):
+        return False, ""
+    try:
+        with zipfile.ZipFile(path) as z:
+            infos = [i for i in z.infolist() if not i.is_dir()]
+            if not infos:
+                return False, ""
+            prefix = os.path.basename(folder) + "/"
+            for i in infos:
+                rel = i.filename[len(prefix):] if all(x.filename.startswith(prefix) for x in infos) else i.filename
+                p = os.path.join(folder, rel)
+                if not os.path.isfile(p) or os.path.getsize(p) != i.file_size:
+                    return False, ""
+                with z.open(i) as f:
+                    if hashlib.sha1(f.read()).hexdigest() != hashlib.sha1(open(p, "rb").read()).hexdigest():
+                        return False, ""
+    except (OSError, zipfile.BadZipFile, ValueError):
+        return False, ""
+    return True, "extracted beside it"
+
+
+# ── one batch of actions ────────────────────────
+class Batch:
+    def __init__(self, cfg, st, dry=False, out=print):
+        self.cfg, self.st, self.dry, self.out = cfg, st, dry, out
+        self.root = cfg["folder"]
+        self.id = st["batch"] + 1
+        self.actions = []
+
+    def move(self, src, rel_dir, rule, ext=""):
+        guard(self.root, src)
+        if self.dry:
+            dst = unique(os.path.join(self.root, rel_dir), os.path.basename(src), ext)
+        else:
+            d = ensure_dir(self.root, rel_dir, self.st)
+            dst = unique(d, os.path.basename(src), ext)
+            guard(self.root, dst)
+            os.rename(src, dst)          # same folder tree: a rename, never a copy
+            log({"op": "move", "batch": self.id, "src": src, "dst": dst, "rule": rule})
+        self.actions.append({"op": "move", "src": src, "dst": dst, "rule": rule})
+        self.out(f"move   {os.path.relpath(src, self.root)}  →  {os.path.relpath(dst, self.root)}   [{rule}]")
+
+    def discard(self, path, why):
+        guard(self.root, path)
+        t = None
+        if not self.dry:
+            t = trash(path)
+            log({"op": "trash", "batch": self.id, "src": path, "trashed": t, "why": why})
+        self.actions.append({"op": "trash", "src": path, "why": why})
+        self.out(f"trash  {os.path.relpath(path, self.root)}   ({why})")
+
+    def finish(self):
+        if not self.dry and self.actions:
+            self.st["batch"] = self.id
+            prune_dirs(self.root, self.st)
+        if not self.dry:
+            save_json(STATE, self.st)
+        return self.actions
+
+
+def plan_sort(batch, files):
+    cfg = batch.cfg
+    rules = cfg.get("rules", [])
+    for p in files:
+        name = os.path.basename(p)
+        # an archive whose extracted folder sits beside it (same contents): trash the archive, keep the folder
+        if cfg.get("cleanup", True):
+            twin, why = extracted_twin(p)
+            if twin:
+                batch.discard(p, why)
+                continue
+        r, dest = match_rule(name, p, rules)
+        if not r:
+            continue
+        try:
+            batch.move(p, dest, r.get("name", dest), suffix_of(name, r.get("ext") or []))
+        except Unsafe as e:
+            batch.out(f"skip   {name}: {e}")
+
+
+def leftovers(cfg, now=None):
+    """What the HUD offers to clear: files in leftover folders untouched for leftover_days."""
+    now = now or time.time()
+    root = cfg["folder"]
+    days = float(cfg.get("leftover_days", 14))
+    moved = {}
+    for e in read_log():
+        if e.get("op") == "move":
+            moved[e.get("dst")] = e.get("ts", 0)
+    out, seen = [], set()
+    for r in cfg.get("rules", []):
+        if not r.get("leftovers"):
+            continue
+        d = os.path.join(root, r.get("dest", r.get("name", "")))
+        if d in seen or not os.path.isdir(d) or os.path.islink(d):
+            continue
+        seen.add(d)
+        for e in os.scandir(d):
+            if e.name.startswith(".") or e.is_symlink() or not e.is_file(follow_symlinks=False):
+                continue
+            if e.name.lower().endswith(".appimage"):
+                continue                     # never: offered a move to ~/Applications instead
+            st = e.stat(follow_symlinks=False)
+            last = max(st.st_mtime, moved.get(e.path, 0))
+            if now - last >= days * 86400:
+                out.append({"path": e.path, "rule": r.get("name"), "bytes": st.st_size, "days": int((now - last) // 86400)})
+    return out
+
+
+def plan_installers(batch, with_leftovers=False):
+    """Trash installers with real evidence they're installed (and, asked, the HUD's leftovers)."""
+    cfg, root = batch.cfg, batch.root
+    if not cfg.get("cleanup", True) and not with_leftovers:
+        return
+    faces, seen = None, set()
+    for r in cfg.get("rules", []):
+        kind = r.get("cleanup")
+        if not kind:
+            continue
+        d = os.path.join(root, r.get("dest", r.get("name", "")))
+        if (d, kind) in seen or not os.path.isdir(d) or os.path.islink(d):
+            continue
+        seen.add((d, kind))
+        for e in sorted(os.scandir(d), key=lambda x: x.name):
+            if e.name.startswith(".") or e.is_symlink() or not e.is_file(follow_symlinks=False):
+                continue
+            p, n = e.path, e.name.lower()
+            if time.time() - e.stat().st_mtime < float(cfg.get("min_age_s", 120)):
+                continue
+            if os.path.islink(d) or not inside(root, p):
+                continue
+            if kind == "installers" and re.search(r"\.pkg\.tar\.(zst|xz|gz)$", n):
+                ok, why = pkg_installed(p)
+                if ok:
+                    batch.discard(p, why)
+            elif kind == "fonts" and (n.endswith(FONT_EXT) or n.endswith(".zip")):
+                faces = installed_faces(root) if faces is None else faces
+                ok, why = fonts_installed(p, root, faces)
+                if ok:
+                    batch.discard(p, why)
+    if cfg.get("cleanup", True):
+        for d, why in installed_folders(cfg):
+            batch.discard(d, why)
+    if with_leftovers:
+        done = {a["src"] for a in batch.actions}
+        for lo in leftovers(cfg):
+            if lo["path"] not in done:
+                batch.discard(lo["path"], f"leftover, untouched {lo['days']} days")
+
+
+def installed_folders(cfg):
+    """foo/ at the top level beside its archive (foo.tar.* / foo.zip, at the top or in Installers/), holding an
+    install.sh that has run: one of its programs (top level or bin/) is on $PATH outside the folder. The folder
+    goes to the Trash, the archive stays. Only looks one level into such a folder."""
+    root = cfg["folder"]
+    out = []
+    places = [root, os.path.join(root, "Installers")]
+    try:
+        dirs = [e for e in os.scandir(root) if e.is_dir(follow_symlinks=False) and not e.name.startswith(".")]
+    except OSError:
+        return out
+    made = set(state()["created_dirs"])
+    for e in dirs:
+        if e.path in made or not os.path.isfile(os.path.join(e.path, "install.sh")):
+            continue
+        if not any(os.path.isfile(os.path.join(pl, e.name + x)) for pl in places for x in ARCHIVE_EXT):
+            continue
+        progs = []
+        for sub in (e.path, os.path.join(e.path, "bin")):
+            try:
+                progs += [x for x in os.scandir(sub) if x.is_file(follow_symlinks=False) and os.access(x.path, os.X_OK)
+                          and x.name != "install.sh" and not x.name.endswith(".sh")]
+            except OSError:
+                pass
+        for x in progs:
+            w = shutil.which(x.name)
+            if w and not os.path.realpath(w).startswith(os.path.realpath(e.path) + os.sep):
+                out.append((e.path, f"installed: {x.name} is on PATH"))
+                break
+    return out
+
+
+def install_appimages(cfg):
+    """AppImages in Installers/ → ~/Applications (executable) with a launcher entry. Asked for from the HUD;
+    logged, not undone by `undo` (they've left the folder)."""
+    apps = Path(os.environ.get("ALCHEMOS_SORT_APPS") or HOME / "Applications")
+    entries = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share") / "applications"
+    done = []
+    for p in appimages(cfg):
+        guard(cfg["folder"], p)
+        apps.mkdir(exist_ok=True)
+        entries.mkdir(parents=True, exist_ok=True)
+        dst = unique(str(apps), os.path.basename(p), ".appimage")
+        shutil.move(p, dst)
+        os.chmod(dst, 0o755)
+        stem = re.sub(r"[-_.]?(x86_64|amd64|linux)?\.appimage$", "", os.path.basename(dst), flags=re.I)
+        name = re.sub(r"[-_]v?\d[\w.]*$", "", stem) or stem
+        desk = entries / f"appimage-{re.sub(r'[^A-Za-z0-9]+', '-', stem).lower()}.desktop"
+        desk.write_text(f"[Desktop Entry]\nType=Application\nName={name}\nExec=\"{dst}\" %U\nTerminal=false\n"
+                        f"Categories=Utility;\nComment=AppImage (alchemos-sort)\n")
+        log({"op": "appimage", "src": p, "dst": dst, "desktop": str(desk)})
+        done.append(dst)
+    return done
+
+
+def appimages(cfg):
+    d = os.path.join(cfg["folder"], "Installers")
+    try:
+        return [e.path for e in os.scandir(d) if e.name.lower().endswith(".appimage") and e.is_file(follow_symlinks=False)]
+    except OSError:
+        return []
+
+
+# ── undo ────────────────────────────────────────
+def undo(n=1, out=print):
+    cfg, st = config(), state()
+    root = cfg["folder"]
+    entries = read_log()
+    undone = {e.get("of") for e in entries if e.get("op") == "undo"}
+    batches = sorted({e["batch"] for e in entries if e.get("op") in ("move", "trash") and e.get("batch") not in undone}, reverse=True)
+    picked = batches[:max(1, int(n))]
+    count = 0
+    for b in picked:
+        for e in reversed([e for e in entries if e.get("batch") == b and e.get("op") in ("move", "trash")]):
+            try:
+                if e["op"] == "move":
+                    if os.path.lexists(e["dst"]) and inside(root, e["dst"]):
+                        dst = unique(os.path.dirname(e["src"]), os.path.basename(e["src"]))
+                        guard(root, dst)
+                        os.rename(e["dst"], dst)
+                        out(f"back   {os.path.relpath(e['dst'], root)}  →  {os.path.relpath(dst, root)}")
+                        count += 1
+                elif e["op"] == "trash" and e.get("trashed"):
+                    guard(root, e["src"])
+                    dst = untrash(e["trashed"], e["src"])
+                    if dst:
+                        out(f"restore {os.path.relpath(dst, root)}  (from the Trash)")
+                        count += 1
+            except (OSError, Unsafe) as ex:
+                out(f"skip   {e.get('src')}: {ex}")
+        log({"op": "undo", "of": b})
+    prune_dirs(root, st)
+    save_json(STATE, st)
+    return count, picked
+
+
+# ── notify (HUD toast, else a desktop notification if a daemon is there) ─
+def notify(actions):
+    moves = [a for a in actions if a["op"] == "move"]
+    trashed = [a for a in actions if a["op"] == "trash"]
+    if not moves and not trashed:
+        return
+    dests = {}
+    root = config()["folder"]
+    for a in moves:
+        d = os.path.relpath(os.path.dirname(a["dst"]), root)
+        dests[d] = dests.get(d, 0) + 1
+    top = max(dests, key=dests.get) if dests else ""
+    payload = json.dumps({"moved": len(moves), "trashed": len(trashed), "top": top, "topCount": dests.get(top, 0),
+                          "folders": len(dests)})
+    try:
+        r = subprocess.run(["qs", "ipc", "call", "sort", "sorted", payload], capture_output=True, text=True, timeout=4)
+        if r.returncode == 0 and "No running" not in r.stdout + r.stderr and "not found" not in (r.stdout + r.stderr).lower():
+            return
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    # no HUD: a plain notification, only if a notification daemon answers (notify-send would hang)
+    try:
+        ok = subprocess.run(["busctl", "--user", "status", "org.freedesktop.Notifications"],
+                            capture_output=True, timeout=3).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        ok = False
+    if ok:
+        body = f"{len(moves)} sorted" + (f", most into {top}" if top else "") + (f"; {len(trashed)} to the Trash" if trashed else "")
+        subprocess.run(["notify-send", "-a", "Downloads", "-t", "4000", "Downloads sorted", body],
+                       capture_output=True, timeout=5)
+
+
+# ── run / watch ─────────────────────────────────
+def do_run(dry=False, out=print, quiet_notify=False):
+    cfg, st = config(), state()
+    if st["paused"] and not dry:
+        out("paused (alchemos-sort resume)")
+        return []
+    b = Batch(cfg, st, dry=dry, out=out)
+    plan_sort(b, candidates(cfg))
+    plan_installers(b)
+    acts = b.finish()
+    if not dry and not quiet_notify:
+        notify(acts)
+    return acts
+
+
+IN_CLOSE_WRITE, IN_MOVED_TO, IN_CREATE, IN_ATTRIB = 0x8, 0x80, 0x100, 0x4
+IN_ONLYDIR, IN_DONT_FOLLOW = 0x01000000, 0x02000000
+
+
+def inotify_fd(path):
+    libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+    fd = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+    if fd < 0:
+        raise OSError(ctypes.get_errno(), "inotify_init1")
+    wd = libc.inotify_add_watch(fd, os.fsencode(path), IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE | IN_ATTRIB | IN_ONLYDIR | IN_DONT_FOLLOW)
+    if wd < 0:
+        raise OSError(ctypes.get_errno(), "inotify_add_watch")
+    return fd
+
+
+def drain(fd):
+    names = set()
+    while True:
+        try:
+            buf = os.read(fd, 65536)
+        except BlockingIOError:
+            return names
+        i = 0
+        while i + 16 <= len(buf):
+            _wd, _mask, _cookie, ln = struct.unpack_from("iIII", buf, i)
+            name = buf[i + 16:i + 16 + ln].rstrip(b"\0").decode(errors="replace")
+            if name:
+                names.add(name)
+            i += 16 + ln
+
+
+def saver_on():
+    """Battery saver: on battery and the platform profile is a low-power one (works with the HUD off)."""
+    try:
+        ac = Path("/sys/class/power_supply/AC/online").read_text().strip()
+    except OSError:
+        ac = "1"
+    try:
+        prof = Path("/sys/firmware/acpi/platform_profile").read_text().strip()
+    except OSError:
+        prof = ""
+    return ac == "0" and prof in ("low-power", "quiet", "cool")
+
+
+def watch():
+    cfg = config()
+    root = cfg["folder"]
+    os.makedirs(root, exist_ok=True)
+    fd = inotify_fd(root)
+    pending = {}                         # name → (size, mtime, first seen stable at)
+    last_toast, held = 0.0, []
+    last_scan = 0.0
+    print(f"watching {root}", flush=True)
+    while True:
+        saver = saver_on()
+        step = float(cfg.get("settle_s", 5)) * (4 if saver else 1)
+        rescan = float(cfg.get("rescan_s", 600)) * (3 if saver else 1)
+        timeout = step if (pending or held) else max(1.0, rescan - (time.time() - last_scan))
+        r, _, _ = select.select([fd], [], [], timeout)
+        for n in (drain(fd) if r else set()):
+            if not n.startswith("."):
+                pending.setdefault(n, None)
+        now = time.time()
+        cfg = config()
+        if not cfg.get("enabled", True):
+            pending.clear()
+            continue
+        if now - last_scan >= rescan:                 # catch anything the events missed (and aging files)
+            last_scan = now
+            for e in os.scandir(root):
+                if e.is_file(follow_symlinks=False) and not e.name.startswith("."):
+                    pending.setdefault(e.name, None)
+            st = state()
+            if not st["paused"]:
+                b = Batch(cfg, st)
+                plan_installers(b)
+                held += b.finish()
+        ready = []
+        for n in list(pending):
+            p = os.path.join(root, n)
+            try:
+                s = os.lstat(p)
+            except OSError:
+                pending.pop(n, None)          # renamed (the browser finished: the new name has its own event)
+                continue
+            if not os.path.isfile(p) or os.path.islink(p) or n.lower().endswith(PARTIAL) or s.st_size == 0:
+                if n.lower().endswith(PARTIAL) or s.st_size == 0:
+                    continue
+                pending.pop(n, None)
+                continue
+            sig = (s.st_size, s.st_mtime)
+            prev = pending[n]
+            if prev is None or prev[:2] != sig:
+                pending[n] = (*sig, now)
+                continue
+            if now - prev[2] >= float(cfg.get("settle_s", 5)) and now - s.st_mtime >= float(cfg.get("min_age_s", 120)):
+                ready.append(n)
+        if ready:
+            st = state()
+            if not st["paused"]:
+                files = [p for p in candidates(cfg, now) if os.path.basename(p) in ready]
+                b = Batch(cfg, st)
+                plan_sort(b, files)
+                held += b.finish()
+                for n in ready:
+                    pending.pop(n, None)
+        if held and now - last_toast >= TOAST_EVERY_S:
+            notify(held)
+            held, last_toast = [], now
+
+
+# ── status / find / config ──────────────────────
+def status():
+    cfg, st = config(), state()
+    entries = read_log()
+    undone = {e.get("of") for e in entries if e.get("op") == "undo"}
+    acts = [e for e in entries if e.get("op") in ("move", "trash") and e.get("batch") not in undone]
+    today = time.time() - 86400
+    lo = leftovers(cfg)
+    return {"ok": True, "enabled": bool(cfg.get("enabled", True)), "paused": bool(st["paused"]), "folder": cfg["folder"],
+            "cleanup": bool(cfg.get("cleanup", True)), "leftoverDays": cfg.get("leftover_days", 14),
+            "sortedToday": sum(1 for e in acts if e["op"] == "move" and e["ts"] >= today),
+            "trashedToday": sum(1 for e in acts if e["op"] == "trash" and e["ts"] >= today),
+            "lastBatch": max((e["batch"] for e in acts), default=0),
+            "leftovers": len(lo), "leftoverBytes": sum(x["bytes"] for x in lo),
+            "appimages": len(appimages(cfg)), "saver": saver_on()}
+
+
+def find(words):
+    root = config()["folder"]
+    ws = [w.lower() for w in words if w.strip()]
+    out = []
+    for e in reversed(read_log()):
+        if e.get("op") not in ("move", "trash"):
+            continue
+        hay = os.path.basename(e.get("src", "")).lower()
+        if all(w.lstrip(".") in hay for w in ws):
+            now_at = e.get("dst") if e["op"] == "move" else "the Trash"
+            if e["op"] == "move" and not os.path.exists(e["dst"]):
+                continue
+            out.append({"name": os.path.basename(e["src"]), "op": e["op"], "ts": e["ts"],
+                        "now": os.path.relpath(now_at, root) if e["op"] == "move" else now_at})
+        if len(out) >= 5:
+            break
+    return out
+
+
+CONFIG_KEYS = {"enabled": bool, "cleanup": bool, "leftover_days": int, "settle_s": float, "min_age_s": float}
+
+
+def config_set(key, value):
+    if key not in CONFIG_KEYS:
+        raise SystemExit(f"unknown key {key} ({', '.join(CONFIG_KEYS)})")
+    t = CONFIG_KEYS[key]
+    v = (value.lower() in ("1", "true", "on", "yes")) if t is bool else t(value)
+    if key == "min_age_s":
+        v = max(120.0, v)              # never touches a file modified in the last 2 minutes
+    if key == "leftover_days":
+        v = max(1, min(365, v))
+    user = load_json(USER_CFG, {})
+    user = user if isinstance(user, dict) else {}
+    user[key] = v
+    save_json(USER_CFG, user)
+    return v
+
+
+def main(argv):
+    args = argv[1:]
+    cmd = args[0] if args else "status"
+    js = "--json" in args
+    rest = [a for a in args[1:] if a != "--json"]
+    if cmd == "run":
+        acts = do_run(out=(lambda s: None) if js else print)
+        print(json.dumps({"ok": True, "actions": acts}) if js else f"{len(acts)} actions")
+    elif cmd in ("dry-run", "dryrun"):
+        lines = []
+        acts = do_run(dry=True, out=lines.append)
+        if js:
+            dests = {}
+            for a in acts:
+                if a["op"] == "move":
+                    d = os.path.relpath(os.path.dirname(a["dst"]), config()["folder"])
+                    dests[d] = dests.get(d, 0) + 1
+            print(json.dumps({"ok": True, "moves": sum(1 for a in acts if a["op"] == "move"),
+                              "trash": [a for a in acts if a["op"] == "trash"], "folders": dests}))
+        else:
+            print("\n".join(lines) or "nothing to do")
+    elif cmd == "watch":
+        watch()
+    elif cmd == "undo":
+        n, picked = undo(int(rest[0]) if rest else 1, out=(lambda s: None) if js else print)
+        print(json.dumps({"ok": True, "restored": n, "batches": picked}) if js else f"{n} restored")
+    elif cmd == "status":
+        s = status()
+        print(json.dumps(s) if js else "\n".join(f"{k}: {v}" for k, v in s.items() if k != "ok"))
+    elif cmd in ("pause", "resume"):
+        st = state()
+        st["paused"] = cmd == "pause"
+        save_json(STATE, st)
+        print(json.dumps({"ok": True, "paused": st["paused"]}) if js else ("paused" if st["paused"] else "resumed"))
+    elif cmd == "clean-installers":
+        cfg, st = config(), state()
+        dry = "--dry-run" in rest
+        lines = []
+        b = Batch(cfg, st, dry=dry, out=lines.append)
+        plan_installers(b, with_leftovers="--leftovers" in rest)
+        acts = b.finish()
+        if not dry:
+            notify(acts)
+        print(json.dumps({"ok": True, "trashed": len(acts), "dry_run": dry}) if js else ("\n".join(lines) or "nothing to clear"))
+    elif cmd == "find":
+        hits = find(rest)
+        if js:
+            print(json.dumps({"ok": True, "hits": hits}))
+        else:
+            for h in hits:
+                print(f"{h['name']}  →  {h['now']}")
+    elif cmd == "appimages":
+        if "--install" in rest:
+            done = install_appimages(config())
+            print(json.dumps({"ok": True, "installed": len(done), "paths": done}) if js else "\n".join(done) or "none")
+        else:
+            a = appimages(config())
+            print(json.dumps({"ok": True, "appimages": a}) if js else "\n".join(a) or "none")
+    elif cmd == "config":
+        if rest[:1] == ["init"]:
+            if not USER_CFG.exists():
+                d = load_json(DEFAULTS, {})
+                save_json(USER_CFG, {"//": "Your Downloads sorter settings, over ~/.config/alchemos-sort/defaults.json. "
+                                           "Delete a key (or the rules list) to go back to the default.",
+                                     "rules": d.get("rules", [])})
+            print(json.dumps({"ok": True, "path": str(USER_CFG)}))
+        elif rest[:1] == ["set"] and len(rest) == 3:
+            print(json.dumps({"ok": True, rest[1]: config_set(rest[1], rest[2])}))
+        else:
+            c = config()
+            print(json.dumps(c.get(rest[1]) if len(rest) > 1 else c, indent=1))
+    else:
+        print(__doc__)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv))
+    except Unsafe as e:
+        print(f"refused: {e}", file=sys.stderr)
+        sys.exit(3)

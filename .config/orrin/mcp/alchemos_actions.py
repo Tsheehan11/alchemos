@@ -506,6 +506,54 @@ def combat(action):
     return {**r, "active": on, "changed": True, "say": "Combat mode on, sir." if on else "Combat mode off, sir."}
 
 
+DOWNLOADS_ACTIONS = ["tidy", "status", "find", "undo", "pause", "resume"]
+
+
+def _sort_cli(*args, timeout=60):
+    rc, out, err = _run(["alchemos-sort", *args, "--json"], timeout)
+    try:
+        return json.loads(out) if rc == 0 else {"ok": False, "error": (err or out or f"exit {rc}")[-300:]}
+    except ValueError:
+        return {"ok": False, "error": "alchemos-sort gave no answer"}
+
+
+def downloads_pending():
+    """How many files a tidy would move now (for the confirmation question)."""
+    d = _sort_cli("dry-run", timeout=30)
+    return int(d.get("moves", 0)) + len(d.get("trash", [])) if d.get("ok") else 0
+
+
+@safe
+def downloads(action, query=""):
+    """The Downloads sorter (alchemos-sort; it also runs by itself as a service): tidy = sort what's there now
+    (files go into School/<course>, Documents, Installers… folders; nothing is deleted), find = where a
+    downloaded file went (words from its name, e.g. "pdf" or "cs137 lab"), status, undo (the last batch),
+    pause / resume the automatic sorting."""
+    action = _choice(action, DOWNLOADS_ACTIONS, "action")
+    if DRY_RUN and action in ("tidy", "undo", "pause", "resume"):
+        return {"ok": True, "dry_run": True, "would": f"downloads {action}"}
+    if action == "tidy":
+        d = _sort_cli("run")
+        if not d.get("ok"):
+            return d
+        n = sum(1 for a in d.get("actions", []) if a.get("op") == "move")
+        return {"ok": True, "moved": n, "say": f"Sorted {n} files, sir." if n else "Your downloads are already tidy, sir."}
+    if action == "find":
+        words = [w for w in re.split(r"\s+", str(query or "").lower()) if w and w not in ("the", "that", "my", "a", "file")][:6]
+        d = _sort_cli("find", *words)
+        hits = d.get("hits", []) if d.get("ok") else []
+        return {"ok": True, "hits": hits[:5], "say": (f"{hits[0]['name']} is in {hits[0]['now']}, sir." if hits and hits[0]["op"] == "move"
+                                                      else f"{hits[0]['name']} went to the Trash, sir." if hits
+                                                      else "I couldn't find that in the sorting log, sir.")}
+    if action == "undo":
+        d = _sort_cli("undo")
+        return {**d, "say": f"Put {d.get('restored', 0)} back, sir." if d.get("ok") else "I couldn't undo that, sir."}
+    if action in ("pause", "resume"):
+        d = _sort_cli(action)
+        return {**d, "say": "Paused the downloads sorter, sir." if action == "pause" else "The downloads sorter is back on, sir."}
+    return _sort_cli("status")
+
+
 @safe
 def system_status():
     """Battery, temperatures, CPU/RAM use, network, VPN, docked or not, combat mode."""
@@ -1333,9 +1381,9 @@ def skin_current():
     return out if rc == 0 and re.fullmatch(r"[a-z0-9][a-z0-9_-]*", out or "") else ""
 
 
-def _combat_label(action):
+def _combat_label(action, what="COMBAT"):
     from core import persona
-    return persona.skinned(f"COMBAT → {action}")          # ALCHEMOS: ATHANOR → KINDLE / BANK (core/lines.py)
+    return persona.skinned(f"{what} → {action}")          # ALCHEMOS: ATHANOR → KINDLE / BANK, DOWNLOADS → DISTIL (core/lines.py)
 
 
 def _persona_label(name):
@@ -1706,7 +1754,7 @@ def project_status(name=""):
 # ── registry, confirmation policy, HUD labels ──
 TOOLS = {f.__name__: f for f in [
     open_app, close_focused_window, switch_workspace, move_window_to_workspace, set_theme, lights,
-    media, what_is_playing, system_status, vpn, ipad_screen, combat, open_uwcs, lock_screen, power,
+    media, what_is_playing, system_status, vpn, ipad_screen, combat, downloads, open_uwcs, lock_screen, power,
     set_timer, set_reminder, list_reminders, cancel_reminder, remember, recall, forget, open_in_browser, weather,
     widget_add, widget_remove, widget_move, widget_reset, widget_list, set_screen_role, orrin_volume, orrin_persona, set_skin, start_task, screenshot,
     set_audio_output, set_audio_input, list_audio_devices,
@@ -1730,6 +1778,11 @@ def confirmation_prompt(tool, args):
     if tool == "forget":
         f = fact_text(a.get("fact_id"))
         return f"Forget that {f.rstrip('.!')}, sir?" if f else "Forget that, sir?"
+    if tool == "downloads" and str(a.get("action", "")).lower() in ("tidy", "undo"):
+        if str(a.get("action")).lower() == "undo":
+            return "Undo the last downloads sort, sir?"
+        n = downloads_pending()
+        return f"Sort {n} file{'s' if n != 1 else ''} out of your downloads, sir?" if n else None
     if tool == "cancel_reminder":
         return "Cancel that reminder, sir?"
     if tool == "widget_remove":
@@ -1759,6 +1812,7 @@ def tool_label(tool, args):
         "vpn": lambda: {"CONNECT PROTON": "VPN → PROTON", "OPEN SCHOOL LOGIN": "VPN → SCHOOL"}.get(v("action"), f"VPN → {v('action')}"),
         "ipad_screen": lambda: f"IPAD → {v('action')}",
         "combat": lambda: _combat_label(v("action")),
+        "downloads": lambda: _combat_label(v("action"), "DOWNLOADS"),
         "open_uwcs": lambda: f"UW CS → {v('host') or 'UWCS'}",
         "lock_screen": lambda: "SYSTEM → LOCK",
         "screenshot": lambda: f"SCREENSHOT → {v('mode') or 'REGION'}",

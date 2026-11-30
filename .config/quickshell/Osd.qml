@@ -73,6 +73,9 @@ PanelWindow {
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(implicitWidth, osd.width - 36)       // a long line (a folder path) shrinks to fit
+                horizontalAlignment: Text.AlignHCenter
+                fontSizeMode: Text.HorizontalFit; minimumPixelSize: 12
                 text: "◆ " + OsdState.text
                 color: osd.accent; font.family: Style.fonts.label; font.pixelSize: 24; font.bold: true; font.letterSpacing: 4
             }

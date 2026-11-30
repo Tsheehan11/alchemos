@@ -52,9 +52,13 @@
             "ram": "MEMORY", "ramShared": "SHARED WITH iGPU",
             "fans": "COOLING", "noFans": "NO FAN SENSOR",
             "power": "POWER", "disk": "GAME DISK // {disk}"
+        },
+        "sort": {
+            "toast": "SORTED · {n}", "into": "INTO {dest}", "intoMany": "{n} INTO {dest} · +{more}", "trashed": "{n} TO THE TRASH", "trashedTitle": "CLEARED · {n}",
+            "tile": "DOWNLOADS", "tileOn": "sorting", "tilePaused": "paused", "today": "{n} today"
         }
     },
-    "//text": "the HUD's wording: bar name, panel titles, lock / unlock messages, the hyprlock title, denied text, password placeholder and fingerprint lines, the unlock / power-down words and the power menu's title ({name} = the greeting name), seasonTitle / seasonOn / seasonOff the OSD when a season turns on or off ({pack} = its name), glyphs on the lock buttons and the bar's corner (mark \"\" = the preset's glyph), the skin transition's title, host = the diagnostics wall's user@host name. combat: combat (gaming) mode's wording (the toast, its sub-lines, the bar's marker, the control center tile, the telemetry wall's header and panel titles; {screen} {n} {disk} are filled in), merged key by key over the base (these values); its icons are style.icons combatOn / combatOff (none = the Nerd-font crosshairs / gamepad)",
+    "//text": "the HUD's wording: bar name, panel titles, lock / unlock messages, the hyprlock title, denied text, password placeholder and fingerprint lines, the unlock / power-down words and the power menu's title ({name} = the greeting name), seasonTitle / seasonOn / seasonOff the OSD when a season turns on or off ({pack} = its name), glyphs on the lock buttons and the bar's corner (mark \"\" = the preset's glyph), the skin transition's title, host = the diagnostics wall's user@host name. combat: combat (gaming) mode's wording (the toast, its sub-lines, the bar's marker, the control center tile, the telemetry wall's header and panel titles; {screen} {n} {disk} are filled in), merged key by key over the base (these values); its icons are style.icons combatOn / combatOff (none = the Nerd-font crosshairs / gamepad). sort: the Downloads sorter's toast (toast, into, intoMany, trashed, trashedTitle; {n} {dest} {more} = other folders) and control center tile (tile, tileOn, tilePaused, today)",
 
     "style": {
         "mono": "JetBrainsMono Nerd Font",

@@ -701,6 +701,27 @@
         "bank the fire in the athanor"
       ]
     },
+    "downloads.tidy": {
+      "tool": "downloads",
+      "args": {
+        "action": "tidy"
+      },
+      "must": "^(?=.*\\bdownloads?\\b)(?=.*\\b(?:tidy|sort|clean|organi[sz]e|declutter|distil+)\\b)",
+      "must_not": "\\b(?:where|find|which|undo|pause|stop|resume|status)\\b|\\?",
+      "say": "@say",
+      "examples": [
+        "tidy my downloads",
+        "sort my downloads",
+        "clean up my downloads folder",
+        "organize the downloads folder",
+        "sort out the downloads",
+        "tidy up downloads",
+        "declutter my downloads",
+        "distil my downloads",
+        "can you sort my downloads folder",
+        "clean the downloads up"
+      ]
+    },
     "open_uwcs": {
       "tool": "open_uwcs",
       "slots": {
