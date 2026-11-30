@@ -47,7 +47,8 @@ out=$cache/$key
 fill=$(awk -v a="$alpha" 'BEGIN { printf "%.2f", a / 100 }')
 
 make_xcursor() {
-    if command -v xcursorgen >/dev/null; then command xcursorgen "$@"
+    # the conf names its PNGs relative to itself; xcursorgen reads them relative to --prefix (or the cwd)
+    if command -v xcursorgen >/dev/null; then command xcursorgen --prefix "$(dirname "$1")" "$@"
     else python3 -I "$here/xcursorgen.py" "$@"; fi
 }
 

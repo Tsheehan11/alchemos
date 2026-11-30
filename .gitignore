@@ -6,3 +6,5 @@ __pycache__/
 .config/heroic/
 # Written from xdph.conf.in by the install step (holds this machine's home path)
 .config/hypr/xdph.conf
+# This machine's screens, written by alchemos-install (replaces the desk block in monitors.lua)
+.config/hypr/alchemos/monitors.local.lua

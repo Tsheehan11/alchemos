@@ -2,6 +2,31 @@
 -- Matched by model + serial number, so it doesn't matter which USB-C port
 -- names the dock hands out (DP-5, DP-7, …).
 -- If left and middle are ever backwards: swap the two serials below.
+--
+-- Another machine's screens go in monitors.local.lua next to this file (untracked; alchemos-install
+-- writes it, `alchemos-install --only monitors` redoes it). It returns
+--   { monitors = { { output = "desc:…", mode = "2560x1440@144", position = "0x0", scale = 1,
+--                    workspaces = { 1, 2, 3 } }, … } }
+-- and replaces the desk block below. Loaded with loadfile, so Hyprland doesn't watch it (like
+-- display-profile.lua); missing, broken or empty = the desk block, exactly as before.
+local localChunk = loadfile(os.getenv("HOME") .. "/.config/hypr/alchemos/monitors.local.lua")
+local okLocal, localCfg = pcall(localChunk or function() return nil end)
+local localMons = okLocal and type(localCfg) == "table" and type(localCfg.monitors) == "table"
+    and #localCfg.monitors > 0 and localCfg.monitors or nil
+
+if localMons then
+    for _, m in ipairs(localMons) do
+        if type(m) == "table" and type(m.output) == "string" and m.output ~= "" then
+            pcall(hl.monitor, { output = m.output, mode = m.mode or "preferred",
+                                position = m.position or "auto", scale = m.scale or 1 })
+            for i, ws in ipairs(type(m.workspaces) == "table" and m.workspaces or {}) do
+                pcall(hl.workspace_rule, { workspace = tostring(ws), monitor = m.output, default = (i == 1) or nil })
+            end
+        end
+    end
+    -- Any other screen (projector, TV): auto-place to the right
+    hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
+else
 local leftMon = "desc:Acer Technologies MGB270U P2 16220214A4B00"
 local midMon  = "desc:Acer Technologies MGB270U P2 1622022294B00"
 
@@ -19,6 +44,7 @@ for mon, list in pairs(homes) do
         hl.workspace_rule({ workspace = tostring(ws), monitor = mon, default = (i == 1) or nil })
     end
 end
+end   -- the desk block
 
 -- ── Display profile (Settings → Display) ─────
 -- The HUD (Profiles.qml) writes the active profile's arrangement to display-profile.lua
