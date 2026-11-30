@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every Orrin test suite + the router eval. Exits non-zero if anything is red, so nothing red gets
+# Every Orrin test suite + the alchemos-ipad suite + the router eval + the HUD skin check. Exits non-zero if anything is red, so nothing red gets
 # committed: the dotfiles pre-commit hook (~/.config/alchemos-hooks/pre-commit, core.hooksPath) runs this whenever
 # .config/orrin files are staged.
 #   tools/check_all.sh            all suites, then the router eval (0 wrong actions at 0.70 required)
@@ -41,6 +41,19 @@ elif [ "$QUIET" != "-q" ]; then
     echo "ok   router eval: 0 wrong actions at 0.70"
 fi
 
+# The iPad screen's backend (alchemos-ipad): plain python3, stdlib only; it fakes Hyprland, NetworkManager
+# and the root helper and keeps its state in a temp dir.
+ipad=$HOME/.config/alchemos-ipad/tests/test_alchemos_ipad.py
+if [ -f "$ipad" ]; then
+    out=$(timeout 120 python3 -I "$ipad" 2>&1); rc=$?
+    if [ $rc -ne 0 ]; then
+        fail+=("$ipad"); echo "FAIL alchemos-ipad tests (exit $rc)"
+        echo "$out" | grep -E "^FAIL|^ERROR|Error|Traceback" | head -15 | sed 's/^/    /'
+    elif [ "$QUIET" != "-q" ]; then
+        echo "ok   alchemos-ipad/tests/test_alchemos_ipad.py"
+    fi
+fi
+
 # HUD skins: every installed skin's components and the shared primitives render offscreen without a QML
 # error, and a skin with a baseline (the legacy one) still matches it pixel for pixel. Needs Wayland.
 skins=$HOME/.config/quickshell/tools/skincheck/check_skins.sh
@@ -59,4 +72,4 @@ if [ ${#fail[@]} -ne 0 ]; then
     echo "RED: ${#fail[@]} failing: ${fail[*]}"
     exit 1
 fi
-echo "GREEN: all suites, the router eval and the skin check pass"
+echo "GREEN: all suites (Orrin + alchemos-ipad), the router eval and the skin check pass"

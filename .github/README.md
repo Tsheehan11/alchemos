@@ -87,8 +87,8 @@ alc checkout            # move any conflicting files out of the way first
 ```
 
 Turn on the tracked git hooks (`~/.config/alchemos-hooks/`). The pre-commit hook refuses any commit that
-stages `.config/orrin/` files unless every Orrin test suite and the router eval pass
-(`~/.config/orrin/tools/check_all.sh`, a few minutes; it needs the Orrin venv from step 4):
+stages `.config/orrin/` files unless every Orrin test suite, the alchemos-ipad suite, the router eval
+and the skin check pass (`~/.config/orrin/tools/check_all.sh`, a few minutes; it needs the Orrin venv from step 4):
 
 ```sh
 alc config core.hooksPath "$HOME/.config/alchemos-hooks"
@@ -329,7 +329,7 @@ only the HUD decides when to reload, through its 20 s reload-loop guard. From a 
 The **IPAD** tile in the control center (`Super + C`), `qs ipc call ipad on | off | toggle | status`
 or `alchemos-ipad on | off | toggle | status` add a
 headless Hyprland output **IPAD** and streams it with Sunshine to the Moonlight app on an iPad (set up
-for an iPad Air 11-inch: 2360x1640 at scale 2 = 1180x820 logical; set Moonlight's resolution to
+for an iPad Air 11-inch: 2360x1640 at scale 1.6 = 1475x1025 logical; set Moonlight's resolution to
 2360x1640, or 1640x2360 in portrait). It's capture-only on that output (`capture = wlr`, no portal) with VAAPI
 encoding, and Sunshine's web UI answers on this machine only. IPAD gets workspace 10 (`Super + 0`),
 a screen role keyed `name:IPAD` (AUTO = nothing; `qs ipc call roles set ipad clock`), and it isn't
@@ -362,13 +362,19 @@ tailscaled. Suspend turns it off.
 - **Settings → DISPLAY** shows IPAD while it's on, marked in the skin's second colour: drag it to any
   side of a screen (it snaps, never overlapping), and pick its resolution (2360x1640, 1770x1230,
   1180x820), orientation (landscape / portrait, a portrait mode rather than a rotation) and scale
-  (only those giving whole pixels). APPLY sets it at once, without the monitors' keep / revert, and
+  (only those giving whole pixels at Hyprland's 1/120 steps: 1, 1.25, 1.6, 2 at 2360x1640). APPLY sets it at once, without the monitors' keep / revert, and
   it never touches the display profile. It's saved per setup (docked / laptop only) in
   `~/.local/state/alchemos-ipad/layout.json` as an anchor screen, a side and an offset, so it follows
   that screen; same from a shell: `alchemos-ipad layout get | set '{"side": "left", …}'`.
 - Battery saver keeps IPAD's logical size (windows don't move) at a lower resolution and 30 Hz:
-  2360x1640 at 2 → 1770x1230 at 1.5 (`saver_scale` / `saver_refresh` in
-  `~/.config/alchemos-ipad/config.json`; `saver_scale: 1` for the lightest, 1180x820 at 1).
+  2360x1640 at 1.6 → 1770x1230 at 1.2 (portrait 1230x1770), at 2 → 1770x1230 at 1.5.
+  `saver_scale` in `~/.config/alchemos-ipad/config.json` is a scale or a list tried in order (default
+  `[1.5, 1.2]`: the first below the screen's scale that keeps whole pixels); `saver_refresh` the Hz;
+  `saver_scale: 1` for the lightest (1475x1025 at 1).
+- On a screen narrower than 1500 logical px (the iPad) the bar is compact: the clock without seconds,
+  the status items by priority (Orrin, battery, Wi-Fi, VPN, mic first) while they fit beside the
+  clock, the rest behind one `+N` mark (click: the control center). Skin tokens `barCompactBelow`,
+  `barCompactClock`, `barPriority` (`quickshell/docs/SKINS.md`). Wider bars are unchanged.
 - Root work goes through `/usr/local/bin/alchemos-ipad-net`, whose fixed subcommands sudoers allows
   without a password. Install the system half with `fish ~/.config/hypr/ipad-install.fish`
   (`… uninstall` removes it). Pair once: Moonlight → **+** → the address above → it shows a PIN →
