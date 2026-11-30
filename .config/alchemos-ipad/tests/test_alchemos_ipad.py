@@ -133,17 +133,21 @@ class Paths(unittest.TestCase):
 
 
 class Placement(unittest.TestCase):
+    # the desk: left Acer, middle Acer, laptop (y 120, centred on the 1440 px monitors)
     docked = [
-        {"name": "DP-8", "x": 0, "y": 0, "width": 2560, "height": 1440, "scale": 1, "transform": 0, "disabled": False, "mirrorOf": "none"},
-        {"name": "DP-7", "x": 2560, "y": 0, "width": 2560, "height": 1440, "scale": 1, "transform": 0, "disabled": False, "mirrorOf": "none"},
-        {"name": "eDP-1", "x": 5120, "y": 120, "width": 1920, "height": 1200, "scale": 1, "transform": 0, "disabled": False, "mirrorOf": "none"},
+        {"name": "DP-8", "description": "Acer L", "x": 0, "y": 0, "width": 2560, "height": 1440, "scale": 1, "transform": 0, "disabled": False, "mirrorOf": "none"},
+        {"name": "DP-7", "description": "Acer M", "x": 2560, "y": 0, "width": 2560, "height": 1440, "scale": 1, "transform": 0, "disabled": False, "mirrorOf": "none"},
+        {"name": "eDP-1", "description": "BOE", "x": 5120, "y": 120, "width": 1920, "height": 1200, "scale": 1, "transform": 0, "disabled": False, "mirrorOf": "none"},
     ]
+    laptop = [{"name": "eDP-1", "description": "BOE", "x": 0, "y": 0, "width": 1920, "height": 1200, "scale": 1, "transform": 0, "disabled": False, "mirrorOf": "none"}]
+    lay = staticmethod(lambda **kw: dict({"resolution": "2360x1640", "orientation": "landscape", "scale": 2,
+                                          "anchor": "", "side": "right", "offset": 0}, **kw))
 
     def test_right_of_rightmost(self):
         self.assertEqual(A.right_of(self.docked, "IPAD"), "7040x120")
 
     def test_ignores_itself_mirrors_and_disabled(self):
-        mons = self.docked + [{"name": "IPAD", "x": 9000, "y": 0, "width": 2732, "height": 2048, "scale": 2, "transform": 0,
+        mons = self.docked + [{"name": "IPAD", "x": 9000, "y": 0, "width": 2360, "height": 1640, "scale": 2, "transform": 0,
                                "disabled": False, "mirrorOf": "none"},
                               {"name": "HDMI-A-1", "x": 12000, "y": 0, "width": 3840, "height": 2160, "scale": 1, "transform": 0,
                                "disabled": False, "mirrorOf": "DP-8"}]
@@ -154,16 +158,96 @@ class Placement(unittest.TestCase):
                 {"name": "DP-1", "x": 1440, "y": 0, "width": 2560, "height": 1440, "scale": 1, "transform": 1, "disabled": False}]
         self.assertEqual(A.right_of(mons, "IPAD"), "2880x0")
 
-    def test_modes(self):
+    def test_ipad_air_11_full_and_saver(self):
         cfg = A.config()
-        full = A.monitor_spec(cfg, "full", "7040x0")
-        saver = A.monitor_spec(cfg, "saver", "7040x0")
-        self.assertEqual((full["mode"], full["scale"]), ("2732x2048@60", 2))
-        # the saver mode keeps the same logical size (windows don't move) at 30 fps
-        w, h = (int(x) for x in saver["mode"].split("@")[0].split("x"))
-        self.assertEqual((w / saver["scale"], h / saver["scale"]), (1366, 1024))
-        self.assertTrue(saver["mode"].endswith("@30"))
-        self.assertEqual(A.spec_lua(full), '{ output = "IPAD", mode = "2732x2048@60", position = "7040x0", scale = 2 }')
+        self.assertEqual(A.geometry(cfg, self.lay(), False), (2360, 1640, 60, 2))
+        # battery saver: the same 1180x820 logical size, so windows don't move, at 30 Hz
+        self.assertEqual(A.geometry(cfg, self.lay(), True), (1770, 1230, 30, 1.5))
+
+    def test_portrait_is_a_portrait_mode(self):
+        cfg = A.config()
+        self.assertEqual(A.geometry(cfg, self.lay(orientation="portrait"), False), (1640, 2360, 60, 2))
+        self.assertEqual(A.geometry(cfg, self.lay(orientation="portrait"), True), (1230, 1770, 30, 1.5))
+
+    def test_saver_never_raises_the_resolution(self):
+        cfg = A.config()
+        self.assertEqual(A.geometry(cfg, self.lay(scale=1), True), (2360, 1640, 30, 1))       # 1.5 > 1: keep, 30 Hz
+        self.assertEqual(A.geometry(cfg, self.lay(resolution="1770x1230", scale=1.5), True), (1770, 1230, 30, 1.5))
+        self.assertEqual(A.geometry(dict(cfg, saver_scale=1), self.lay(), True), (1180, 820, 30, 1))   # the lightest
+
+    def test_saver_keeps_logical_size_for_every_valid_layout(self):
+        cfg = A.config()
+        for res in cfg["resolutions"]:
+            for s in A.valid_scales(res):
+                for o in ("landscape", "portrait"):
+                    l = self.lay(resolution=res, scale=s, orientation=o)
+                    fw, fh, _, fs = A.geometry(cfg, l, False)
+                    sw, sh, sr, ss = A.geometry(cfg, l, True)
+                    self.assertEqual((round(fw / fs), round(fh / fs)), (round(sw / ss), round(sh / ss)), l)
+                    self.assertTrue(A.whole(sw / ss) and A.whole(sh / ss), l)
+                    self.assertEqual(sr, 30)
+
+    def test_valid_scales(self):
+        self.assertEqual(A.valid_scales("2360x1640"), [1, 1.25, 2])     # 2360/1.5 isn't whole
+        self.assertEqual(A.valid_scales("1770x1230"), [1, 1.25, 1.5, 2])
+        self.assertEqual(A.valid_scales("1180x820"), [1, 1.25, 2])      # 1180/1.5 isn't whole
+
+    def test_every_side(self):
+        size = (1180, 820)
+        mid = "desc:Acer M"
+        self.assertEqual(A.place(self.docked, "IPAD", self.lay(anchor="eDP-1", side="right"), size), (7040, 120))
+        self.assertEqual(A.place(self.docked, "IPAD", self.lay(anchor="desc:Acer L", side="left", offset=300), size), (-1180, 300))
+        self.assertEqual(A.place(self.docked, "IPAD", self.lay(anchor=mid, side="top", offset=700), size), (3260, -820))
+        self.assertEqual(A.place(self.docked, "IPAD", self.lay(anchor=mid, side="bottom"), size), (2560, 1440))
+
+    def test_offset_is_clamped_so_they_touch(self):
+        self.assertEqual(A.place(self.laptop, "IPAD", self.lay(anchor="eDP-1", side="right", offset=5000), (1180, 820)), (1920, 1199))
+        self.assertEqual(A.place(self.laptop, "IPAD", self.lay(anchor="eDP-1", side="bottom", offset=-5000), (1180, 820)), (-1179, 1200))
+
+    def test_missing_anchor_or_overlap_falls_back_right(self):
+        self.assertEqual(A.place(self.laptop, "IPAD", self.lay(anchor="desc:Acer M", side="left"), (1180, 820)), (1920, 0))
+        # below the left Acer, slid right under the middle one: fine; slid into the laptop: overlaps → fallback
+        self.assertEqual(A.place(self.docked, "IPAD", self.lay(anchor="desc:Acer M", side="right"), (1180, 820)), (7040, 120))
+
+    def test_setup_key(self):
+        self.assertEqual(A.setup_key(self.docked), "docked")
+        self.assertEqual(A.setup_key(self.laptop), "laptop")
+        self.assertEqual(A.setup_key(self.laptop + [{"name": "IPAD"}]), "laptop")    # IPAD itself never makes it "docked"
+
+    def test_check_layout(self):
+        cfg = A.config()
+        self.assertEqual(A.check_layout(cfg, self.lay()), "")
+        self.assertIn("whole pixels", A.check_layout(cfg, self.lay(scale=1.5)))
+        self.assertIn("resolution", A.check_layout(cfg, self.lay(resolution="2732x2048")))
+        self.assertIn("orientation", A.check_layout(cfg, self.lay(orientation="upside")))
+        self.assertIn("side", A.check_layout(cfg, self.lay(side="behind")))
+        self.assertIn("offset", A.check_layout(cfg, self.lay(offset="3")))
+        self.assertIn("scale", A.check_layout(cfg, self.lay(scale="2")))
+
+    def test_layout_saved_per_setup(self):
+        cfg = A.config()
+        A.LAYOUT.unlink(missing_ok=True)
+        A.save_layout("docked", self.lay(anchor="desc:Acer L", side="left", offset=40))
+        self.assertEqual(A.load_layout(cfg, "docked")["side"], "left")
+        self.assertEqual(A.load_layout(cfg, "laptop"), A.layout_defaults(cfg))
+        self.assertEqual(A.LAYOUT.stat().st_mode & 0o777, 0o600)
+        A.write_json(A.LAYOUT, {"docked": {"scale": 1.5}})       # broken by hand: defaults, not a bad mode
+        self.assertEqual(A.load_layout(cfg, "docked"), A.layout_defaults(cfg))
+        A.LAYOUT.unlink(missing_ok=True)
+
+    def test_spec_and_matching(self):
+        spec, info = A.target_spec(A.config(), self.docked, False)
+        self.assertEqual(spec, {"output": "IPAD", "mode": "2360x1640@60", "position": "7040x120", "scale": 2})
+        self.assertEqual((info["logical"], info["stream"]), ("1180x820", "2360x1640"))
+        self.assertEqual(A.spec_lua(spec), '{ output = "IPAD", mode = "2360x1640@60", position = "7040x120", scale = 2 }')
+        live = {"name": "IPAD", "width": 2360, "height": 1640, "x": 7040, "y": 120, "scale": 2.0, "refreshRate": 60.0}
+        self.assertTrue(A.monitor_matches(live, spec))
+        self.assertFalse(A.monitor_matches(dict(live, x=0), spec))
+        self.assertFalse(A.monitor_matches(dict(live, refreshRate=30.0), spec))
+
+    def test_layout_patch_numbers(self):
+        self.assertEqual(A.normalize_layout_patch({"scale": 2.0, "offset": 40.0}), {"scale": 2, "offset": 40})
+        self.assertEqual(A.normalize_layout_patch({"scale": 1.25}), {"scale": 1.25})
 
 
 class Sunshine(unittest.TestCase):

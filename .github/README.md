@@ -327,8 +327,9 @@ only the HUD decides when to reload, through its 20 s reload-loop guard. From a 
 ### iPad as an extra screen
 
 `alchemos-ipad on | off | toggle | status` adds a
-headless Hyprland output **IPAD** right of the rightmost screen and streams it with Sunshine to the
-Moonlight app on an iPad. It's capture-only on that output (`capture = wlr`, no portal) with VAAPI
+headless Hyprland output **IPAD** and streams it with Sunshine to the Moonlight app on an iPad (set up
+for an iPad Air 11-inch: 2360x1640 at scale 2 = 1180x820 logical; set Moonlight's resolution to
+2360x1640, or 1640x2360 in portrait). It's capture-only on that output (`capture = wlr`, no portal) with VAAPI
 encoding, and Sunshine's web UI answers on this machine only. IPAD gets workspace 10 (`Super + 0`),
 a screen role keyed `name:IPAD` (AUTO = nothing; `qs ipc call roles set ipad clock`), and it isn't
 part of any display profile or layout mode: it never counts as "docked". Turning it off removes the
@@ -339,7 +340,7 @@ tailscaled. Suspend turns it off.
 | --- | --- | --- |
 | **LAN** | the default gateway is a home router (the Govee gate's `home_gateways`) | the laptop's LAN address |
 | **LINK** | elsewhere, Wi-Fi on a channel that can host an access point | hotspot `ALCHEMOS-LINK`, `10.42.77.1` |
-| **LINK · 2.4G** | elsewhere, Wi-Fi on a DFS channel (5 GHz 52–144) | the same, after moving the connection to 2.4 GHz |
+| **LINK · 2.4G** | elsewhere, Wi-Fi on a channel that can't host one (DFS, "No IR", 6 GHz) | the same, after moving the connection to 2.4 GHz |
 | **TAILNET** | the hotspot can't start | the laptop's Tailscale address (usually relayed on eduroam) |
 
 - The Wi-Fi card (AX211) runs a station and an AP on **one** channel. The hotspot only uses a
@@ -353,8 +354,16 @@ tailscaled. Suspend turns it off.
   screen is on over LAN, on the home subnet (runtime rules in their own iptables chain
   `ALCHEMOS-IPAD`, jumped to first from INPUT; gone on reboot, put back within 30 s if a
   `ufw reload` drops them; a NetworkManager dispatcher closes them if the network changes). Never on any other Wi-Fi.
-- Battery saver switches IPAD to the `saver` mode in `~/.config/alchemos-ipad/config.json`
-  (2049x1536 at scale 1.5, 30 fps: the same 1366x1024 logical size, so windows don't move).
+- **Settings → DISPLAY** shows IPAD while it's on, marked in the skin's second colour: drag it to any
+  side of a screen (it snaps, never overlapping), and pick its resolution (2360x1640, 1770x1230,
+  1180x820), orientation (landscape / portrait, a portrait mode rather than a rotation) and scale
+  (only those giving whole pixels). APPLY sets it at once, without the monitors' keep / revert, and
+  it never touches the display profile. It's saved per setup (docked / laptop only) in
+  `~/.local/state/alchemos-ipad/layout.json` as an anchor screen, a side and an offset, so it follows
+  that screen; same from a shell: `alchemos-ipad layout get | set '{"side": "left", …}'`.
+- Battery saver keeps IPAD's logical size (windows don't move) at a lower resolution and 30 Hz:
+  2360x1640 at 2 → 1770x1230 at 1.5 (`saver_scale` / `saver_refresh` in
+  `~/.config/alchemos-ipad/config.json`; `saver_scale: 1` for the lightest, 1180x820 at 1).
 - Root work goes through `/usr/local/bin/alchemos-ipad-net`, whose fixed subcommands sudoers allows
   without a password. Install the system half with `fish ~/.config/hypr/ipad-install.fish`
   (`… uninstall` removes it). Pair once: Moonlight → **+** → the address above → it shows a PIN →

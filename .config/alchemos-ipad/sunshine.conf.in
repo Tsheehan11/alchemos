@@ -2,7 +2,7 @@
 # $XDG_RUNTIME_DIR/alchemos-ipad/sunshine.conf on every start ({…} fields filled in) and runs
 # alchemos-sunshine.service with it. Edit this template, not the rendered copy.
 sunshine_name = AlchemOS
-min_log_level = info
+min_log_level = {log_level}
 log_path = {runtime}/sunshine.log
 
 # Capture only the headless IPAD output through wlr-screencopy (no portal, no KMS)

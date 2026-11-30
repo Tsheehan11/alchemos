@@ -6,7 +6,9 @@ Usage:
   alchemos-ipad off
   alchemos-ipad toggle
   alchemos-ipad status                  state as JSON (the HUD reads the same file)
-  alchemos-ipad mode full|saver         resolution for battery saver (config.json "full" / "saver")
+  alchemos-ipad mode full|saver         battery saver: same logical size at a lower resolution and 30 Hz
+  alchemos-ipad layout get              resolution, orientation, scale and placement for this setup (JSON)
+  alchemos-ipad layout set '<json>'     change them (Settings → Display); saved per setup (docked / laptop)
   alchemos-ipad pin <PIN>               pair Moonlight: the PIN it shows after "add host"
   alchemos-ipad tailnet-login           one-time Tailscale login on this laptop
   alchemos-ipad cleanup [--stale]       undo everything (the service's ExecStopPost; --stale = only if nothing runs)
@@ -46,8 +48,15 @@ PORT = 47989                                    # Moonlight's default; nothing t
 WEBUI_PORT = 47990
 
 DEFAULTS = {"output": "IPAD", "workspace": 10,
-            "full": {"mode": "2732x2048@60", "scale": 2}, "saver": {"mode": "2049x1536@30", "scale": 1.5},
-            "link_max_bitrate_kbps": 20000, "tailnet": True}
+            "resolution": "2360x1640", "orientation": "landscape", "scale": 2, "refresh": 60,
+            "resolutions": ["2360x1640", "1770x1230", "1180x820"],
+            "saver_scale": 1.5, "saver_refresh": 30,
+            "link_max_bitrate_kbps": 20000, "tailnet": True, "sunshine_log_level": "info"}
+LAYOUT = PERSIST / "layout.json"                # Settings → Display choices, per setup (docked / laptop)
+LAPTOP = "eDP-1"
+SCALES = (1, 1.25, 1.5, 2)
+SIDES = ("right", "left", "top", "bottom")
+ORIENTATIONS = ("landscape", "portrait")
 
 
 # ── small helpers ──
@@ -328,23 +337,174 @@ def lua_str(s):
     return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+# ── geometry: mode, scale and where IPAD sits ──
+def mirrored(m):
+    return str(m.get("mirrorOf", "none")) not in ("none", "", "None")
+
+
+def is_real(m, name):
+    """A screen IPAD can sit next to: not itself, on, not a mirror."""
+    return m.get("name") != name and not m.get("disabled") and not mirrored(m)
+
+
+def logical_rect(m):
+    scale = m.get("scale") or 1
+    w, h = (m["height"], m["width"]) if m.get("transform", 0) % 2 else (m["width"], m["height"])
+    return m["x"], m["y"], round(w / scale), round(h / scale)
+
+
+def mon_key(m):
+    """The key the HUD uses for a screen (ProfileLogic.monKey): eDP-1, or desc:<description>."""
+    return m["name"] if m["name"] == LAPTOP or not m.get("description") else "desc:" + m["description"]
+
+
+def setup_key(mons, name="IPAD"):
+    """docked = any monitor besides the laptop's own (and IPAD) is connected."""
+    return "docked" if any(m.get("name") not in (LAPTOP, name) for m in mons or []) else "laptop"
+
+
+def whole(v):
+    return abs(v - round(v)) < 1e-6
+
+
+def parse_res(res):
+    w, h = (int(x) for x in str(res).lower().split("x"))
+    return w, h
+
+
+def valid_scales(res):
+    """Scales that give a whole-pixel logical size (Hyprland picks another scale otherwise)."""
+    w, h = parse_res(res)
+    return [s for s in SCALES if whole(w / s) and whole(h / s)]
+
+
+def layout_defaults(cfg):
+    return {"resolution": cfg["resolution"], "orientation": cfg["orientation"], "scale": cfg["scale"],
+            "anchor": "", "side": "right", "offset": 0}
+
+
+def check_layout(cfg, lay):
+    """'' if lay is a valid layout, else why not."""
+    if lay.get("resolution") not in cfg["resolutions"]:
+        return "resolution must be one of " + ", ".join(cfg["resolutions"])
+    if lay.get("orientation") not in ORIENTATIONS:
+        return "orientation must be landscape or portrait"
+    scale = lay.get("scale")
+    if isinstance(scale, bool) or not isinstance(scale, (int, float)):
+        return "scale must be a number"
+    if not any(abs(scale - s) < 1e-6 for s in valid_scales(lay["resolution"])):
+        return (f"scale {scale:g} doesn't give whole pixels at {lay['resolution']}: use "
+                + ", ".join(f"{s:g}" for s in valid_scales(lay["resolution"])))
+    if lay.get("side") not in SIDES:
+        return "side must be right, left, top or bottom"
+    if isinstance(lay.get("offset"), bool) or not isinstance(lay.get("offset"), int):
+        return "offset must be a whole number"
+    if not isinstance(lay.get("anchor"), str):
+        return "anchor must be a screen key"
+    return ""
+
+
+def load_layout(cfg, setup):
+    lay = layout_defaults(cfg)
+    saved = (read_json(LAYOUT, {}) or {}).get(setup) or {}
+    merged = dict(lay, **{k: v for k, v in saved.items() if k in lay})
+    return merged if not check_layout(cfg, merged) else lay
+
+
+def save_layout(setup, lay):
+    allv = read_json(LAYOUT, {}) or {}
+    allv[setup] = {k: lay[k] for k in ("resolution", "orientation", "scale", "anchor", "side", "offset")}
+    write_json(LAYOUT, allv, 0o600)
+
+
+def geometry(cfg, lay, saver):
+    """(width, height, refresh, scale) of the IPAD mode. Portrait is a portrait mode (no transform,
+    so the captured frame is already upright). Battery saver keeps the logical size, so windows
+    don't move, at a lower resolution (saver_scale, when that gives whole pixels) and saver_refresh."""
+    w, h = parse_res(lay["resolution"])
+    if lay.get("orientation") == "portrait":
+        w, h = h, w
+    s, r = float(lay["scale"]), int(cfg["refresh"])
+    if saver:
+        ss = float(cfg.get("saver_scale") or s)
+        lw, lh = w / s, h / s
+        if ss < s and whole(lw * ss) and whole(lh * ss):
+            w, h, s = round(lw * ss), round(lh * ss), ss
+        r = int(cfg.get("saver_refresh") or r)
+    return w, h, r, (int(s) if whole(s) else s)
+
+
+def overlaps(a, b):
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+
+
+def place(mons, name, lay, size):
+    """Logical (x, y) for IPAD of logical size (w, h): against its anchor screen's side, moved along
+    it by offset (clamped so they still touch). No anchor (yet, or not connected), or a spot that
+    would overlap a screen: right of the rightmost screen, top-aligned with it."""
+    real = [m for m in mons or [] if is_real(m, name)]
+    if not real:
+        return 0, 0
+    w, h = size
+    rightmost = max(real, key=lambda m: logical_rect(m)[0] + logical_rect(m)[2])
+    anchor = next((m for m in real if lay.get("anchor") and mon_key(m) == lay["anchor"]), None)
+    side, off = lay.get("side", "right"), int(lay.get("offset", 0))
+    if anchor is None:
+        anchor, side, off = rightmost, "right", 0
+    ax, ay, aw, ah = logical_rect(anchor)
+    if side in ("right", "left"):
+        off = max(-(h - 1), min(ah - 1, off))
+        x, y = (ax + aw if side == "right" else ax - w), ay + off
+    else:
+        off = max(-(w - 1), min(aw - 1, off))
+        x, y = ax + off, (ay - h if side == "top" else ay + ah)
+    if any(overlaps((x, y, w, h), logical_rect(m)) for m in real):
+        rx, ry, rw, _ = logical_rect(rightmost)
+        x, y = rx + rw, ry
+    return x, y
+
+
 def right_of(mons, name):
     """Logical position just right of the rightmost other screen, top-aligned with it."""
-    best = None
-    for m in mons or []:
-        if m.get("name") == name or m.get("disabled") or str(m.get("mirrorOf", "none")) not in ("none", "", "None"):
-            continue
-        scale = m.get("scale") or 1
-        w, h = (m["height"], m["width"]) if m.get("transform", 0) % 2 else (m["width"], m["height"])
-        edge = m["x"] + round(w / scale)
-        if best is None or edge > best[0]:
-            best = (edge, m["y"])
-    return f"{best[0]}x{best[1]}" if best else "0x0"
+    x, y = place(mons, name, {"anchor": "", "side": "right", "offset": 0}, (1, 1))
+    return f"{x}x{y}"
 
 
-def monitor_spec(cfg, mode_name, position):
-    m = cfg["saver"] if mode_name == "saver" else cfg["full"]
-    return {"output": cfg["output"], "mode": m["mode"], "position": position, "scale": m["scale"]}
+def target_spec(cfg, mons, saver):
+    """The hl.monitor spec IPAD should have now, and what it was made from."""
+    setup = setup_key(mons, cfg["output"])
+    lay = load_layout(cfg, setup)
+    w, h, r, s = geometry(cfg, lay, saver)
+    lw, lh = round(w / s), round(h / s)
+    x, y = place(mons, cfg["output"], lay, (lw, lh))
+    fw, fh, _, _ = geometry(cfg, lay, False)
+    spec = {"output": cfg["output"], "mode": f"{w}x{h}@{r}", "position": f"{x}x{y}", "scale": s}
+    info = {"setup": setup, "layout": lay, "logical": f"{lw}x{lh}", "stream": f"{fw}x{fh}"}
+    return spec, info
+
+
+def monitor_matches(m, spec):
+    """Is the live IPAD already what spec says (nothing to apply)?"""
+    w, h = (int(v) for v in spec["mode"].split("@")[0].split("x"))
+    x, y = (int(v) for v in spec["position"].split("x"))
+    return ((m.get("width"), m.get("height"), m.get("x"), m.get("y")) == (w, h, x, y)
+            and abs((m.get("scale") or 1) - spec["scale"]) < 1e-3
+            and abs((m.get("refreshRate") or 0) - float(spec["mode"].split("@")[1])) < 0.5)
+
+
+def apply_geometry(cfg, saver, mons=None, force=False):
+    """Make IPAD match its layout for this setup: (ok, spec, info). Cheap when nothing changed."""
+    mons = mons if mons is not None else hypr_monitors()
+    if mons is None:
+        return False, None, {}
+    spec, info = target_spec(cfg, mons, saver)
+    cur = next((m for m in mons if m.get("name") == cfg["output"]), None)
+    ok = True
+    if force or cur is None or not monitor_matches(cur, spec):
+        ok = apply_monitor(spec)
+        set_state(geometry=dict(info, mode=spec["mode"], scale=spec["scale"], position=spec["position"]),
+                  mode="saver" if saver else "full")
+    return ok, spec, info
 
 
 def spec_lua(spec):
@@ -400,7 +560,7 @@ def pin_devices(output):
     return new
 
 
-def output_up(cfg, mode_name):
+def output_up(cfg, saver):
     name = cfg["output"]
     mons = hypr_monitors()
     if mons is None:
@@ -410,13 +570,13 @@ def output_up(cfg, mode_name):
         if rc != 0 or "ok" not in out:
             return False, f"couldn't create the {name} output: {out or err}"
         time.sleep(0.6)
-    pos = right_of(hypr_monitors() or mons, name)
-    if not apply_monitor(monitor_spec(cfg, mode_name, pos)):
+    ok, spec, _ = apply_geometry(cfg, saver, force=True)
+    if not ok:
         return False, "Hyprland refused the monitor rule"
     ws = int(cfg["workspace"])
     # its own workspace: bring it home if it's still on another screen from last time
     run(["hyprctl", "dispatch", f"hl.dsp.workspace.move({{ workspace = {ws}, monitor = {lua_str(name)} }})"], 5)
-    return True, pos
+    return True, spec["position"]
 
 
 def output_down(cfg):
@@ -460,7 +620,8 @@ def render_conf(cfg, path, output):
     bitrate = f"# LINK hotspot: the radio is shared with the school Wi-Fi\nmax_bitrate = {kbps}" if path == "link" and kbps else ""
     return (tpl.replace("{runtime}", str(RUNTIME)).replace("{output_name}", str(output))
                .replace("{state_dir}", str(PERSIST)).replace("{cfg_dir}", str(CFG_DIR))
-               .replace("{bitrate_line}", bitrate))
+               .replace("{bitrate_line}", bitrate)
+               .replace("{log_level}", str(cfg.get("sunshine_log_level") or "info")))
 
 
 def sunshine_start(cfg, path):
@@ -584,9 +745,9 @@ class Supervisor:
 
     def start(self):
         RUNTIME.mkdir(parents=True, exist_ok=True)
-        mode = "saver" if self.req.get("saver") else "full"
-        set_state(_merge=False, state="starting", step="screen", mode=mode, since=time.time())
-        ok, info = output_up(self.cfg, mode)
+        saver = bool(self.req.get("saver"))
+        set_state(_merge=False, state="starting", step="screen", mode="saver" if saver else "full", since=time.time())
+        ok, info = output_up(self.cfg, saver)
         if not ok:
             return self.fail(info)
         ok, addr = self.bring_net()
@@ -663,6 +824,8 @@ class Supervisor:
                 log(f"the {name} output was removed: stopping")
                 return
             pin_devices(name)                       # Sunshine makes its devices when the iPad connects
+            if mons is not None:                    # its neighbour moved (Settings → Display, a reload): follow
+                apply_geometry(self.cfg, bool((read_json(REQUEST, {}) or {}).get("saver")), mons)
             if self.path == "lan":
                 if not at_home():
                     self.rechoose("left the home network")
@@ -786,13 +949,51 @@ def cmd_mode(mode):
     write_json(REQUEST, req)
     if state().get("state") != "on":
         return 0
+    ok, _, _ = apply_geometry(config(), mode == "saver", force=True)
+    return 0 if ok else 1
+
+
+def normalize_layout_patch(patch):
+    """JSON numbers → the types check_layout wants (2.0 → 2, offsets as int)."""
+    out = dict(patch)
+    if isinstance(out.get("scale"), (int, float)) and not isinstance(out.get("scale"), bool):
+        out["scale"] = int(round(out["scale"])) if whole(out["scale"]) else float(out["scale"])
+    if isinstance(out.get("offset"), float) and whole(out["offset"]):
+        out["offset"] = int(round(out["offset"]))
+    return out
+
+
+def cmd_layout(args):
+    """layout get | layout set '<json>' (any of resolution, orientation, scale, anchor, side, offset)."""
     cfg = config()
     mons = hypr_monitors() or []
-    cur = next((m for m in mons if m.get("name") == cfg["output"]), None)
-    pos = f"{cur['x']}x{cur['y']}" if cur else right_of(mons, cfg["output"])
-    ok = apply_monitor(monitor_spec(cfg, mode, pos))
-    set_state(mode=mode)
-    return 0 if ok else 1
+    setup = setup_key(mons, cfg["output"])
+    lay = load_layout(cfg, setup)
+    if args and args[0] == "set":
+        try:
+            patch = json.loads(args[1]) if len(args) > 1 else None
+        except ValueError:
+            patch = None
+        if not isinstance(patch, dict):
+            print(json.dumps({"ok": False, "error": "layout set takes a JSON object"}))
+            return 1
+        new = dict(lay, **{k: v for k, v in normalize_layout_patch(patch).items() if k in lay})
+        err = check_layout(cfg, new)
+        if err:
+            print(json.dumps({"ok": False, "error": err}))
+            return 1
+        save_layout(setup, new)
+        lay = new
+        if state().get("state") == "on":
+            apply_geometry(cfg, bool((read_json(REQUEST, {}) or {}).get("saver")), force=True)
+    saver = bool((read_json(REQUEST, {}) or {}).get("saver"))
+    w, h, r, s = geometry(cfg, lay, saver)
+    fw, fh, _, _ = geometry(cfg, lay, False)
+    print(json.dumps({"ok": True, "setup": setup, "layout": lay, "resolutions": cfg["resolutions"],
+                      "scales": {res: valid_scales(res) for res in cfg["resolutions"]}, "sides": list(SIDES),
+                      "mode": f"{w}x{h}@{r}", "scale": s, "logical": f"{round(w / s)}x{round(h / s)}",
+                      "stream": f"{fw}x{fh}", "on": state().get("state") == "on"}))
+    return 0
 
 
 def webui_call(method, path, body=None):
@@ -861,6 +1062,8 @@ def main(argv):
         return cmd_status()
     if cmd == "mode" and args:
         return cmd_mode(args[0])
+    if cmd == "layout":
+        return cmd_layout(args)
     if cmd == "pin" and args:
         return cmd_pin(args[0])
     if cmd == "tailnet-login":

@@ -20,6 +20,18 @@ Column {
     property string layout: "extend"
     property string selName: ""
     property string status: ""
+    property string loadedRules: ""   // rules() as loaded, so APPLY knows whether the monitors changed
+
+    // The iPad screen (alchemos-ipad): shown here only while it's on. It's not part of the
+    // profile's arrangement or layout mode: it sits against a side of one of these screens
+    // (drag it there), and alchemos-ipad saves its resolution, orientation, scale and place
+    // per setup (docked / laptop only).
+    readonly property string ipadName: "IPAD"
+    property var ipadMon: null       // its hyprctl entry while it's on
+    property var ipad: null          // `alchemos-ipad layout get`
+    property var ipadEdit: null      // { resolution, orientation, scale, anchor, side, offset }
+    readonly property bool ipadOn: ipadMon !== null && ipadEdit !== null
+    readonly property bool ipadSel: selName === ipadName
 
     readonly property var sel: mons.find(m => m.name === selName) || null
     readonly property var selEdit: edits[selName] || null
@@ -81,7 +93,10 @@ Column {
     }
 
     function load(list) {
-        list = Logic.real(list);    // the iPad screen is placed by alchemos-ipad, not here
+        dp.ipadMon = list.find(m => Logic.isVirtual(m)) || null;
+        if (dp.ipadMon) ipadPoll.running = true;
+        else { dp.ipad = null; dp.ipadEdit = null; }
+        list = Logic.real(list);    // the iPad screen keeps its own place (below), never in the profile
         dp.mons = list;
         const e = {};
         for (const m of list) {
@@ -97,7 +112,95 @@ Column {
         dp.edits = e;
         dp.order = list.slice().sort((a, b) => a.x - b.x).map(m => m.name);
         dp.layout = Displays.active;
-        if (!dp.sel) dp.selName = dp.order[0] || "";
+        if (!dp.sel && !(dp.ipadSel && dp.ipadMon)) dp.selName = dp.order[0] || "";
+        dp.loadedRules = JSON.stringify(dp.rules());
+    }
+
+    Process {
+        id: ipadPoll
+        command: ["alchemos-ipad", "layout", "get"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const v = JSON.parse(text);
+                    if (v.ok) { dp.ipad = v; dp.ipadEdit = Object.assign({}, v.layout); }
+                } catch (e) {}
+            }
+        }
+    }
+    Process {
+        id: ipadSet
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let v = {};
+                try { v = JSON.parse(text); } catch (e) {}
+                if (!v.ok) dp.status = "iPad screen: " + (v.error || "not applied");
+                dp.later.restart();
+            }
+        }
+    }
+
+    // ── The iPad screen: size, place, snapping ──
+    // Logical size (battery saver keeps it: alchemos-ipad lowers the resolution, not the size)
+    function ipadRes() {
+        const e = dp.ipadEdit;
+        if (!e) return [0, 0];
+        const [w, h] = e.resolution.split("x").map(Number);
+        return e.orientation === "portrait" ? [h, w] : [w, h];
+    }
+    function ipadSize() { const [w, h] = dp.ipadRes(); return dp.ipadEdit ? [Math.round(w / dp.ipadEdit.scale), Math.round(h / dp.ipadEdit.scale)] : [0, 0]; }
+    function rectOf(name, pos) { const s = dp.sizeOf(name); return [pos[name][0], pos[name][1], s[0], s[1]]; }
+    function overlaps(a, b) { return a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]; }
+    function keyOfName(n) { const m = dp.mons.find(x => x.name === n); return m ? dp.keyOf(m) : ""; }
+    // Where it sits: the same rule as alchemos-ipad's place(): against its anchor screen's side,
+    // moved along it by offset (still touching); no anchor or an overlap = right of the rightmost
+    function ipadRect() {
+        const e = dp.ipadEdit, pos = dp.positions(), on = Object.keys(pos);
+        if (!e || !on.length) return null;
+        const [w, h] = dp.ipadSize();
+        const rects = on.map(n => dp.rectOf(n, pos));
+        const right = rects.reduce((a, r) => r[0] + r[2] > a[0] + a[2] ? r : a);
+        const an = on.find(n => e.anchor !== "" && dp.keyOfName(n) === e.anchor);
+        const a = an ? dp.rectOf(an, pos) : right, side = an ? e.side : "right";
+        let off = an ? e.offset : 0, x, y;
+        if (side === "right" || side === "left") {
+            off = Math.max(-(h - 1), Math.min(a[3] - 1, off));
+            x = side === "right" ? a[0] + a[2] : a[0] - w; y = a[1] + off;
+        } else {
+            off = Math.max(-(w - 1), Math.min(a[2] - 1, off));
+            x = a[0] + off; y = side === "top" ? a[1] - h : a[1] + a[3];
+        }
+        if (rects.some(r => dp.overlaps([x, y, w, h], r))) { x = right[0] + right[2]; y = right[1]; }
+        return [x, y, w, h];
+    }
+    // Dropped with its corner at (x, y): the nearest spot touching a side of a screen, overlapping none
+    function ipadSnap(x, y) {
+        const pos = dp.positions(), on = Object.keys(pos);
+        const [w, h] = dp.ipadSize();
+        const rects = on.map(n => dp.rectOf(n, pos));
+        let best = null;
+        for (const n of on) {
+            const a = dp.rectOf(n, pos);
+            for (const side of ["right", "left", "top", "bottom"]) {
+                const across = side === "right" || side === "left";
+                let off = Math.round(across ? y - a[1] : x - a[0]);
+                off = across ? Math.max(-(h - 1), Math.min(a[3] - 1, off)) : Math.max(-(w - 1), Math.min(a[2] - 1, off));
+                const cx = across ? (side === "right" ? a[0] + a[2] : a[0] - w) : a[0] + off;
+                const cy = across ? a[1] + off : (side === "top" ? a[1] - h : a[1] + a[3]);
+                if (rects.some(r => dp.overlaps([cx, cy, w, h], r))) continue;
+                const d = Math.hypot(cx - x, cy - y);
+                if (!best || d < best.d) best = { d: d, anchor: dp.keyOfName(n), side: side, offset: off };
+            }
+        }
+        if (best) dp.setIpad({ anchor: best.anchor, side: best.side, offset: best.offset });
+    }
+    function setIpad(patch) { dp.ipadEdit = Object.assign({}, dp.ipadEdit, patch); }
+    function ipadScales(res) { return dp.ipad && dp.ipad.scales ? (dp.ipad.scales[res] || []) : []; }
+    function ipadIsDirty() { return dp.ipadOn && dp.ipad !== null && JSON.stringify(dp.ipadEdit) !== JSON.stringify(dp.ipad.layout); }
+    function ipadSetRes(res) {
+        const sc = dp.ipadScales(res);
+        const s = sc.indexOf(dp.ipadEdit.scale) >= 0 ? dp.ipadEdit.scale : (sc.indexOf(2) >= 0 ? 2 : sc[sc.length - 1]);
+        dp.setIpad({ resolution: res, scale: s });
     }
 
     function setEdit(name, patch) {
@@ -149,7 +252,10 @@ Column {
     }
 
     // What a screen shows (Roles.qml), by its description so it works for screens that are off too
-    function descFor(name) { const m = dp.mons.find(x => x.name === name); return m ? m.description : ""; }
+    function descFor(name) {
+        if (Logic.isVirtual(name)) return "name:" + name;     // the iPad screen has no description (Roles.descOf)
+        const m = dp.mons.find(x => x.name === name); return m ? m.description : "";
+    }
     // The laptop has a second pick for when it's on its own (Roles.keyOf): "<desc>@solo"
     function keyFor(name) { const d = dp.descFor(name); return d && name === dp.laptop && !Roles.docked ? d + "@solo" : d; }
     function pickFor(name) { return Roles.pickOf(dp.keyFor(name)); }
@@ -166,6 +272,10 @@ Column {
     function roleLabel(name) { return (dp.pickFor(name) === "auto" ? "◇ " : "◆ ") + dp.showsFor(name).toUpperCase(); }
 
     function apply() {
+        const ipadDirty = dp.ipadIsDirty();
+        if (ipadDirty) { ipadSet.command = ["alchemos-ipad", "layout", "set", JSON.stringify(dp.ipadEdit)]; ipadSet.running = true; }
+        // Only the iPad screen changed: it's applied at once, no keep / revert for the monitors
+        if (ipadDirty && JSON.stringify(dp.rules()) === dp.loadedRules && dp.layout === Displays.active) { dp.status = ""; return; }
         if (!dp.order.some(n => dp.isOn(n))) { dp.status = "At least one screen has to stay on"; return; }
         dp.status = "";
         Displays.apply(dp.rules(), dp.layout);
@@ -241,9 +351,15 @@ Column {
         readonly property var pos: dp.positions()
         readonly property var on: dp.order.filter(n => dp.isOn(n))
         readonly property bool mirror: dp.layout === "mirror"
-        readonly property real totalW: Math.max(1, ...on.map(n => (mirror ? 0 : (pos[n] ? pos[n][0] : 0)) + dp.sizeOf(n)[0]))
-        readonly property real totalH: Math.max(1, ...on.map(n => (mirror ? 0 : (pos[n] ? pos[n][1] : 0)) + dp.sizeOf(n)[1]))
+        // the iPad screen, where it sits (not in mirror mode: it isn't mirrored)
+        readonly property var ipadR: dp.ipadOn && !mirror ? dp.ipadRect() : null
+        readonly property real minX: ipadR ? Math.min(0, ipadR[0]) : 0
+        readonly property real minY: ipadR ? Math.min(0, ipadR[1]) : 0
+        readonly property real totalW: Math.max(1, ...on.map(n => (mirror ? 0 : (pos[n] ? pos[n][0] : 0)) + dp.sizeOf(n)[0]), ipadR ? ipadR[0] + ipadR[2] : 0) - minX
+        readonly property real totalH: Math.max(1, ...on.map(n => (mirror ? 0 : (pos[n] ? pos[n][1] : 0)) + dp.sizeOf(n)[1]), ipadR ? ipadR[1] + ipadR[3] : 0) - minY
         readonly property real k: Math.min((width - 40) / totalW, (height - 40) / totalH)
+        readonly property real ox: 20 + (width - 40 - totalW * k) / 2     // where x = minX is drawn
+        readonly property real oy: 20 + (height - 40 - totalH * k) / 2
 
         Rectangle { anchors.fill: parent; color: Theme.d(0.5); border.color: Theme.p(0.15) }
 
@@ -257,8 +373,8 @@ Column {
                 readonly property var pp: preview.pos[modelData] || [0, 0]
                 readonly property int stack: preview.on.indexOf(modelData)
                 visible: on
-                x: 20 + (preview.width - 40 - preview.totalW * preview.k) / 2 + (preview.mirror ? stack * 10 : pp[0] * preview.k)
-                y: 20 + (preview.height - 40 - preview.totalH * preview.k) / 2 + (preview.mirror ? stack * 10 : pp[1] * preview.k)
+                x: preview.ox + (preview.mirror ? stack * 10 : (pp[0] - preview.minX) * preview.k)
+                y: preview.oy + (preview.mirror ? stack * 10 : (pp[1] - preview.minY) * preview.k)
                 width: Math.max(10, sz[0] * preview.k - 4); height: Math.max(10, sz[1] * preview.k - 4)
                 color: dp.selName === modelData ? Theme.p(0.22) : Theme.d(0.92)
                 border.color: dp.selName === modelData ? Theme.primary : Theme.p(0.45)
@@ -275,9 +391,49 @@ Column {
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: dp.selName = box.modelData }
             }
         }
+        // The iPad screen: marked in the skin's second colour (and its icon); drag it to any side
+        Rectangle {
+            id: ipadBox
+            visible: preview.ipadR !== null
+            readonly property var r: preview.ipadR || [0, 0, 0, 0]
+            x: preview.ox + (r[0] - preview.minX) * preview.k
+            y: preview.oy + (r[1] - preview.minY) * preview.k
+            width: Math.max(10, r[2] * preview.k - 4); height: Math.max(10, r[3] * preview.k - 4)
+            color: dp.ipadSel ? Theme.s(0.2) : Theme.d(0.92)
+            border.color: Theme.secondary
+            border.width: dp.ipadSel ? 2 : 1
+            opacity: ipadDrag.drag.active ? 0.35 : 1
+            Behavior on x { enabled: !ipadDrag.drag.active; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+            Behavior on y { enabled: !ipadDrag.drag.active; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+            Column {
+                anchors.centerIn: parent
+                spacing: 2
+                SkinIcon { anchors.horizontalCenter: parent.horizontalCenter; visible: present && ipadBox.height > 60; name: "ipad"; size: 14; color: Theme.secondary }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "IPAD"; color: Theme.secondary; font.family: Style.fonts.body; font.pixelSize: 12; font.letterSpacing: 2 }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; visible: ipadBox.height > 44; text: dp.ipadEdit ? dp.ipadRes().join("x") : ""; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 10 }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; visible: ipadBox.height > 58; text: dp.roleLabel(dp.ipadName); color: Theme.secondary; font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 2 }
+            }
+            MouseArea {
+                id: ipadDrag
+                anchors.fill: parent
+                cursorShape: drag.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                drag.target: ipadGhost
+                onPressed: { ipadGhost.x = ipadBox.x; ipadGhost.y = ipadBox.y; dp.selName = dp.ipadName; }
+                onReleased: {
+                    if (Math.abs(ipadGhost.x - ipadBox.x) < 2 && Math.abs(ipadGhost.y - ipadBox.y) < 2) return;   // a click
+                    dp.ipadSnap((ipadGhost.x - preview.ox) / preview.k + preview.minX, (ipadGhost.y - preview.oy) / preview.k + preview.minY);
+                }
+            }
+        }
+        Rectangle {
+            id: ipadGhost
+            visible: ipadDrag.drag.active
+            width: ipadBox.width; height: ipadBox.height
+            color: Theme.s(0.15); border.color: Theme.secondary; border.width: 1
+        }
         Text {
             anchors.bottom: parent.bottom; anchors.right: parent.right; anchors.margins: 8
-            text: "CLICK A SCREEN TO EDIT IT"; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 2
+            text: dp.ipadOn && !preview.mirror ? "CLICK A SCREEN TO EDIT IT  ·  DRAG THE IPAD TO ANY SIDE" : "CLICK A SCREEN TO EDIT IT"; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 2
         }
     }
 
@@ -365,6 +521,64 @@ Column {
             visible: dp.layout === "extend" || dp.layout === "external"
             SmallButton { text: "◀ MOVE LEFT"; onClicked: dp.move(dp.selName, -1) }
             SmallButton { text: "MOVE RIGHT ▶"; onClicked: dp.move(dp.selName, 1) }
+        }
+    }
+
+    // ── The iPad screen, when it's picked ──
+    Column {
+        width: parent.width
+        spacing: 10
+        visible: dp.ipadSel && dp.ipadOn
+
+        Text {
+            width: parent.width; elide: Text.ElideRight
+            text: "IPAD SCREEN  ·  " + dp.ipadName + "  ·  SAVED FOR " + (dp.ipad && dp.ipad.setup === "docked" ? "DOCKED" : "LAPTOP ONLY")
+            color: Theme.secondary; font.family: Style.fonts.body; font.pixelSize: 13; font.letterSpacing: 2
+        }
+        Text { text: "HUD ON THIS SCREEN  ·  APPLIES NOW"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
+        Row {
+            spacing: 8
+            Repeater {
+                model: Roles.picks
+                delegate: SmallButton {
+                    required property var modelData
+                    text: modelData.toUpperCase()
+                    active: Roles.pickOf("name:" + dp.ipadName) === modelData
+                    onClicked: Roles.setDesc("name:" + dp.ipadName, modelData)
+                }
+            }
+        }
+        Stepper {
+            width: parent.width
+            label: "Resolution"
+            hint: "The iPad's own panel is the first; lower = lighter to stream, softer"
+            valueText: dp.ipadEdit ? dp.ipadEdit.resolution.replace("x", " × ") : ""
+            onDec: { const l = dp.ipad.resolutions; dp.ipadSetRes(l[Math.min(l.length - 1, l.indexOf(dp.ipadEdit.resolution) + 1)]); }
+            onInc: { const l = dp.ipad.resolutions; dp.ipadSetRes(l[Math.max(0, l.indexOf(dp.ipadEdit.resolution) - 1)]); }
+        }
+        Stepper {
+            width: parent.width
+            label: "Orientation"
+            hint: "How you hold the iPad"
+            valueText: dp.ipadEdit ? dp.ipadEdit.orientation.toUpperCase() : ""
+            onDec: dp.setIpad({ orientation: dp.ipadEdit.orientation === "portrait" ? "landscape" : "portrait" })
+            onInc: dp.setIpad({ orientation: dp.ipadEdit.orientation === "portrait" ? "landscape" : "portrait" })
+        }
+        Stepper {
+            width: parent.width
+            label: "Scale"
+            hint: "Only scales that give whole pixels at this resolution"
+            valueText: dp.ipadEdit ? Math.round(dp.ipadEdit.scale * 100) + "%" : ""
+            onDec: { const l = dp.ipadScales(dp.ipadEdit.resolution); dp.setIpad({ scale: l[Math.max(0, l.indexOf(dp.ipadEdit.scale) - 1)] }); }
+            onInc: { const l = dp.ipadScales(dp.ipadEdit.resolution); dp.setIpad({ scale: l[Math.min(l.length - 1, l.indexOf(dp.ipadEdit.scale) + 1)] }); }
+        }
+        Text {
+            width: parent.width; wrapMode: Text.WordWrap
+            color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 11
+            text: (preview.mirror ? "Mirror mode leaves the iPad screen out; it keeps its own place. " : "Drag it to any side of a screen. ")
+                + "Set Moonlight's resolution to " + dp.ipadRes().join(" × ") + " (custom) to fill the iPad. "
+                + "On battery saver it keeps this size at a lower resolution and 30 Hz. "
+                + "APPLY changes it at once (no keep / revert); it never changes the display profile."
         }
     }
 
