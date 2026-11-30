@@ -30,6 +30,12 @@ ShellRoot {
             { arm: () => { Theme.presetIndex = Math.min(5, Skin.presets.length - 1); LauncherState.open = true; }, settle: 1500 }],
         ["carousel", 1600, 1000, "Overview.qml", { modelData: root.screenOf(1600, 1000) }, { arm: () => LauncherState.overviewOpen = true, settle: 1200 }],
         ["bar-custom", 1600, 34, "Bar.qml", { modelData: root.screenOf(1600, 34) }, { pre: () => Theme.presetIndex = -1, settle: 1000 }],
+        // narrow bars (the iPad screen at scale 1.6 and 2): compact, every status item on, nothing may reach the clock
+        ["bar-narrow-1475", 1475, 34, "Bar.qml", { modelData: root.screenOf(1475, 34) }, { pre: () => root.busyBar(), check: true }],
+        ["bar-narrow-1180", 1180, 34, "Bar.qml", { modelData: root.screenOf(1180, 34) }, { pre: () => root.busyBar(), check: true }],
+        ["bar-narrow-calm", 1180, 34, "Bar.qml", { modelData: root.screenOf(1180, 34) }, { check: true }],
+        ["bar-narrow-many", 1180, 34, "Bar.qml", { modelData: root.screenOf(1180, 34) },
+            { pre: () => { root.busyBar(); Roles.many = true; }, check: true }],
         ["clock-custom", 480, 560, root.comp("clock"), { t: 0, animated: false }, { pre: () => Theme.presetIndex = -1, settle: 1000 }],
         ["osd", 420, 96, "Osd.qml", { modelData: root.screenOf(420, 96) }, {}],
         ["notifications", 440, 560, notifs, { calm: false }],
@@ -49,9 +55,18 @@ ShellRoot {
         ["season-lock", 1280, 800, "SkinScene.qml", { doorP: 1, isMain: true }, { settle: 1500 }]
     ]
     function screenOf(w, h) { return { name: "DP-1", x: 0, y: 0, width: w, height: h }; }
+    // every status item the bar can show, at once (a narrow bar's worst case)
+    function busyBar() {
+        PowerMode.saver = true; Peek.active = true; GameMode.active = true;
+        HyprFix.pending = true; HyprFix.label = "HYPRLAND 0.57 READY";
+        IPad.on = true; IPad.title = "IPAD · LINK · 2.4G"; IPad.label = "LINK · 2.4G";
+        VPN.blocked = true;
+    }
     // put back what an entry's arm() changed
     function disarm() {
         Perf.liveAll = false; Perf.time = 0; Theme.presetIndex = 0;
+        PowerMode.saver = false; Peek.active = false; GameMode.active = false; HyprFix.pending = false; HyprFix.label = "";
+        IPad.on = false; IPad.title = "IPAD"; IPad.label = ""; VPN.blocked = false; Roles.many = false;
         if (typeof Season !== "undefined" && "forced" in Season) Season.forced = root.loading.indexOf("season-") === 0;
         LauncherState.open = false; LauncherState.overviewOpen = false; LauncherState.controlOpen = false;
     }
@@ -127,6 +142,9 @@ ShellRoot {
         id: settle; interval: 700
         onTriggered: {
             if (ld.status === Loader.Error || !ld.item) { console.log("SKINCHECK FAIL " + root.loading + ": did not load"); root.next(); return; }
+            const g = root.gallery[root.i];
+            if (g[5] && g[5].check && ld.item.crowded !== false)
+                console.log("SKINCHECK FAIL " + root.loading + ": the bar reaches into the clock's room (crowded " + ld.item.crowded + ")");
             stage.grabToImage(r => { r.saveToFile(root.out + "/" + root.loading + ".png"); console.log("SKINCHECK ok " + root.loading); root.next(); });
         }
     }

@@ -73,6 +73,18 @@ Singleton {
     // extra status icons in the bar's right end, in order (wifi bluetooth volume mic bell); [] = none
     readonly property var barIndicators: pick("barIndicators", [])
 
+    // ── Bar ──
+    // A bar narrower than barCompactBelow logical px (the iPad screen) is compact: the clock in barCompactClock's
+    // format (h12 / h24) and the status items at its right end kept in barPriority order (first = kept longest)
+    // while they fit beside the clock; the rest fold into one "+N" mark (a click opens the control center, as
+    // always). Items not listed come last. The left end gives way too: the preset's name, then the screen's.
+    // Item keys: orrin battery wifi vpn mic combat ipad saver volume hyprfix cpu ram gpu bell bluetooth peek.
+    // Bars at least barCompactBelow wide are exactly as they always were.
+    readonly property int barCompactBelow: pick("barCompactBelow", 1500)
+    readonly property var barCompactClock: Object.assign({ h12: "h:mm AP", h24: "hh:mm" }, pick("barCompactClock", {}))
+    readonly property var barPriority: pick("barPriority", ["orrin", "battery", "wifi", "vpn", "mic", "combat", "ipad", "saver",
+                                                            "volume", "hyprfix", "cpu", "ram", "gpu", "bell", "bluetooth", "peek"])
+
     // ── Lock screen ──
     // The default lock scene's great circle (VaultScene) on a screen h px tall; its outermost ring is
     // sealRim px further out. hyprlock's text keeps clear of it through lockLayout.

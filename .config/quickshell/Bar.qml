@@ -26,8 +26,52 @@ PanelWindow {
     implicitHeight: 34
     color: "transparent"
 
-    // Minute ticks in combat mode instead of a redraw every second
-    SystemClock { id: clock; precision: GameMode.quiet ? SystemClock.Minutes : SystemClock.Seconds }
+    // ── Narrow screens (the iPad's 1180–1475 px): Style.barCompactBelow ──
+    // Compact: the short clock; the right end's items by Style.barPriority while they fit beside the clock, the
+    // rest behind "+N"; the left end drops the preset's name, then the screen's, before it reaches the clock.
+    // Everything is measured from implicit widths (never from what's shown), so nothing loops. On a wider
+    // bar `kept` is null and every item shows exactly as it always did.
+    readonly property bool compact: width > 0 && width < Style.barCompactBelow
+    readonly property int gap: 16                      // the least room kept on either side of the clock
+    readonly property real sideRoom: width / 2 - clockText.implicitWidth / 2 - gap
+    readonly property var kept: {
+        if (!compact) return null;
+        const items = [["orrin", orrinTxt], ["cpu", cpuStat], ["gpu", gpuStat], ["ram", ramStat], ["battery", batStat],
+                       ["vpn", vpnTxt], ["vpn", vpnRow], ["ipad", ipadTxt], ["ipad", ipadRow], ["hyprfix", fixTxt],
+                       ["saver", saverTxt], ["peek", peekTxt], ["combat", combatTxt]];
+        const c = items.filter(e => e[1].want).map(e => ({ key: e[0], w: e[1].implicitWidth }));
+        for (let i = 0; i < indicatorRep.count; i++) {
+            const it = indicatorRep.itemAt(i);
+            if (it && it.want) c.push({ key: it.modelData, w: it.implicitWidth });
+        }
+        const rank = k => { const i = Style.barPriority.indexOf(k); return i < 0 ? 1000 : i; };
+        c.sort((a, b) => rank(a.key) - rank(b.key));
+        // the stats button: its row + 24 px padding + 8 px from the edge
+        const room = sideRoom - 32, sp = stats.spacing;
+        const total = c.reduce((s, e, i) => s + e.w + (i ? sp : 0), 0);
+        const show = {};
+        let used = 0, n = 0;
+        if (total <= room) n = c.length;
+        else {
+            const mark = sp + moreProbe.implicitWidth;
+            while (n < c.length && used + (n ? sp : 0) + c[n].w + mark <= room) { used += (n ? sp : 0) + c[n].w; n++; }
+        }
+        for (let i = 0; i < n; i++) show[c[i].key] = true;
+        return { show: show, folded: c.length - n };
+    }
+    function fits(key) { return !kept || kept.show[key] === true; }
+    // the left end: its full width, without the preset's name (holo: the sign alone), without the screen's name
+    readonly property real leftFull: 18 + (Style.engraved ? 29 : 0) + presetProbe.implicitWidth + 8
+                                     + 18 + screenName.implicitWidth + 18 + wsRow.implicitWidth
+    readonly property real leftNoPreset: leftFull - presetProbe.implicitWidth + (Style.engraved ? -7 : signProbe.implicitWidth)
+    readonly property bool shortPreset: compact && leftFull > sideRoom
+    readonly property bool hideScreenName: compact && leftNoPreset > sideRoom
+    // something reaching into the clock's room (the skin check renders narrow bars and fails on it)
+    readonly property bool crowded: leftEnd.x + leftEnd.width + gap > clockText.x
+                                    || clockText.x + clockText.width + gap > statsBtn.x
+
+    // Minute ticks in combat mode, and on a compact bar (no seconds shown), instead of a redraw every second
+    SystemClock { id: clock; precision: GameMode.quiet || bar.compact ? SystemClock.Minutes : SystemClock.Seconds }
 
     Rectangle {
         visible: !Style.engraved
@@ -62,6 +106,7 @@ PanelWindow {
 
     // Left: name + workspace dots
     Row {
+        id: leftEnd
         anchors.left: parent.left
         anchors.leftMargin: 18
         anchors.verticalCenter: parent.verticalCenter
@@ -88,17 +133,24 @@ PanelWindow {
                 }
             }
             Text {
+                id: presetName
                 anchors.verticalCenter: parent.verticalCenter
-                text: (Style.engraved ? "" : parent.sign + " ") + Theme.activeName
+                visible: !(bar.shortPreset && Style.engraved)      // compact: the medallion alone…
+                text: bar.shortPreset ? parent.sign : presetProbe.text  // …or the sign alone
                 color: bar.cyan
                 font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2
                 font.weight: Style.engraved ? Font.DemiBold : Font.Normal
             }
+            // what the preset's name and sign measure in full (the left end's widths)
+            Text { id: presetProbe; visible: false; text: (Style.engraved ? "" : parent.sign + " ") + Theme.activeName; font: presetName.font }
+            Text { id: signProbe; visible: false; text: parent.sign; font: presetName.font }
             Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 1; height: 16; color: Theme.p(0.3) }
         }
 
         Text {
+            id: screenName
             anchors.verticalCenter: parent.verticalCenter
+            visible: !bar.hideScreenName
             text: bar.isMain ? Skin.text.os : bar.modelData.name
             color: bar.isMain ? bar.cyan : bar.dim
             font.family: bar.isMain ? Style.fonts.display : Style.fonts.label
@@ -108,6 +160,7 @@ PanelWindow {
         }
 
         Row {
+            id: wsRow
             anchors.verticalCenter: parent.verticalCenter
             spacing: 8
             Repeater {
@@ -150,8 +203,10 @@ PanelWindow {
 
     // Center: clock
     NumText {
+        id: clockText
         anchors.centerIn: parent
-        text: Qt.formatDateTime(clock.date, GameMode.quiet ? (Theme.cfg.clock24 ? "hh:mm" : "h:mm AP")
+        text: Qt.formatDateTime(clock.date, bar.compact ? (Theme.cfg.clock24 ? Style.barCompactClock.h24 : Style.barCompactClock.h12)
+                                          : GameMode.quiet ? (Theme.cfg.clock24 ? "hh:mm" : "h:mm AP")
                                                           : (Theme.cfg.clock24 ? "hh:mm:ss" : "h:mm:ss AP"))
         color: Theme.textSoft
         font.family: Style.fonts.numeric
@@ -176,7 +231,9 @@ PanelWindow {
             anchors.centerIn: parent
             spacing: 16
             Text {
-                visible: bar.isMain
+                id: orrinTxt
+                readonly property bool want: bar.isMain
+                visible: want && bar.fits("orrin")
                 // listening / starting / off glyphs and the name of the persona answering now (the skin's: ☉ ORRIN,
                 // ☽ SELENE; legacy ◉ ◌ ○ JARVIS, ◈ ◇ FRIDAY), in its accent; then ON / OFF / ON (LAPTOP, …)
                 text: (OrrinState.online ? OrrinState.glyph : OrrinState.toggleOn ? OrrinState.glyphStarting : OrrinState.glyphIdle) + " " + OrrinState.name + " " + OrrinState.stateLabel.toUpperCase()
@@ -184,22 +241,27 @@ PanelWindow {
                 font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 1
             }
             // readings: the skin's icon + label + value, or "CPU 34%" as always (BarStat.qml)
-            BarStat { icon: "cpu"; label: "CPU"; value: Math.round(SysStats.cpu * 100) + "%"; color: bar.dim }
-            BarStat { icon: "gpu"; label: "GPU"; value: SysStats.gpuAvailable ? Math.round(SysStats.gpu * 100) + "%" : "--"; color: bar.dim }
-            BarStat { icon: "ram"; label: "RAM"; value: Math.round(SysStats.ram * 100) + "%"; color: bar.dim }
+            BarStat { id: cpuStat; readonly property bool want: true; visible: bar.fits("cpu"); icon: "cpu"; label: "CPU"; value: Math.round(SysStats.cpu * 100) + "%"; color: bar.dim }
+            BarStat { id: gpuStat; readonly property bool want: true; visible: bar.fits("gpu"); icon: "gpu"; label: "GPU"; value: SysStats.gpuAvailable ? Math.round(SysStats.gpu * 100) + "%" : "--"; color: bar.dim }
+            BarStat { id: ramStat; readonly property bool want: true; visible: bar.fits("ram"); icon: "ram"; label: "RAM"; value: Math.round(SysStats.ram * 100) + "%"; color: bar.dim }
             BarStat {
+                id: batStat; readonly property bool want: true; visible: bar.fits("battery")
                 icon: "battery"; label: "BAT"; showLabel: false
                 value: Math.round(SysStats.battery * 100) + "%"; level: SysStats.battery; charging: SysStats.charging
                 color: SysStats.charging ? "#7cf5c1" : bar.dim
             }
             Text {
-                visible: (VPN.connected || VPN.busy || VPN.blocked) && !Style.hasIcon("vpn")
+                id: vpnTxt
+                readonly property bool want: (VPN.connected || VPN.busy || VPN.blocked) && !Style.hasIcon("vpn")
+                visible: want && bar.fits("vpn")
                 text: String.fromCodePoint(0xF0582) + " " + (VPN.blocked ? "VPN DOWN · BLOCKED" : VPN.busy ? "VPN…" : (VPN.current.countryCode || "VPN"))
                 color: VPN.blocked ? "#ff5f5f" : VPN.busy ? Theme.secondary : bar.cyan
                 font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2
             }
             Row {        // the skin's ward icon instead of the nerd glyph
-                visible: (VPN.connected || VPN.busy || VPN.blocked) && Style.hasIcon("vpn")
+                id: vpnRow
+                readonly property bool want: (VPN.connected || VPN.busy || VPN.blocked) && Style.hasIcon("vpn")
+                visible: want && bar.fits("vpn")
                 spacing: 5
                 readonly property color tone: VPN.blocked ? "#ff5f5f" : VPN.busy ? Theme.secondary : bar.cyan
                 SkinIcon { anchors.verticalCenter: parent.verticalCenter; name: "vpn"; color: parent.tone; size: 15 }
@@ -211,13 +273,17 @@ PanelWindow {
             }
             // The iPad screen (IPad.qml): "IPAD · LAN / LINK / LINK · 2.4G / TAILNET" while it's on
             Text {
-                visible: (IPad.on || IPad.busy) && !Style.hasIcon("ipad")
+                id: ipadTxt
+                readonly property bool want: (IPad.on || IPad.busy) && !Style.hasIcon("ipad")
+                visible: want && bar.fits("ipad")
                 text: IPad.busy ? "IPAD…" : IPad.title
                 color: IPad.busy ? Theme.secondary : bar.cyan
                 font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2
             }
             Row {
-                visible: (IPad.on || IPad.busy) && Style.hasIcon("ipad")
+                id: ipadRow
+                readonly property bool want: (IPad.on || IPad.busy) && Style.hasIcon("ipad")
+                visible: want && bar.fits("ipad")
                 spacing: 5
                 readonly property color tone: IPad.busy ? Theme.secondary : bar.cyan
                 SkinIcon { anchors.verticalCenter: parent.verticalCenter; name: "ipad"; color: parent.tone; size: 15 }
@@ -228,17 +294,20 @@ PanelWindow {
                 }
             }
             // Hyprland 0.57 (the unplug-crash fix) out or installed: HyprFix.qml
-            Text { visible: bar.isMain && HyprFix.pending; text: HyprFix.label; color: Theme.secondary; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 }
-            Text { visible: PowerMode.saver; text: "SAVER"; color: Theme.secondary; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 }
-            Text { visible: Peek.active; text: "PEEK"; color: Theme.secondary; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 }
+            Text { id: fixTxt; readonly property bool want: bar.isMain && HyprFix.pending; visible: want && bar.fits("hyprfix"); text: HyprFix.label; color: Theme.secondary; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 }
+            Text { id: saverTxt; readonly property bool want: PowerMode.saver; visible: want && bar.fits("saver"); text: "SAVER"; color: Theme.secondary; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 }
+            Text { id: peekTxt; readonly property bool want: Peek.active; visible: want && bar.fits("peek"); text: "PEEK"; color: Theme.secondary; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 }
             Text {
-                visible: GameMode.active
+                id: combatTxt
+                readonly property bool want: GameMode.active
+                visible: want && bar.fits("combat")
                 text: String.fromCodePoint(0xF0170) + (GameMode.batteryWarn ? " COMBAT · BATTERY" : " COMBAT")
                 color: GameMode.batteryWarn ? "#ff5f5f" : Theme.secondary
                 font.family: Style.fonts.body; font.pixelSize: 12; font.bold: true; font.letterSpacing: 2
             }
             // the skin's status icons (Style.barIndicators; none in the base look)
             Repeater {
+                id: indicatorRep
                 model: Style.barIndicators
                 delegate: SkinIcon {
                     required property string modelData
@@ -251,14 +320,24 @@ PanelWindow {
                         bell: { name: "bell", level: 1, dim: Indicators.dnd }
                     }[modelData] || { name: modelData, level: 1, dim: false })
                     name: st.name; level: st.level
-                    visible: !st.hide
+                    readonly property bool want: !st.hide
+                    visible: want && bar.fits(modelData)
                     color: st.dim ? Theme.faint : Theme.textSoft
                     size: 16
                     Component.onCompleted: Indicators.show(modelData, 1)
                     Component.onDestruction: Indicators.show(modelData, -1)
                 }
             }
+            // compact: what didn't fit, folded into one mark (the control center has them all)
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !!bar.kept && bar.kept.folded > 0
+                text: "+" + (bar.kept ? bar.kept.folded : 0)
+                color: bar.dim
+                font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 1
+            }
         }
+        Text { id: moreProbe; visible: false; text: "+99"; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 1 }
 
         MouseArea {
             id: statsMa

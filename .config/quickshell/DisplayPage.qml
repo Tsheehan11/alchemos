@@ -197,9 +197,13 @@ Column {
     function setIpad(patch) { dp.ipadEdit = Object.assign({}, dp.ipadEdit, patch); }
     function ipadScales(res) { return dp.ipad && dp.ipad.scales ? (dp.ipad.scales[res] || []) : []; }
     function ipadIsDirty() { return dp.ipadOn && dp.ipad !== null && JSON.stringify(dp.ipadEdit) !== JSON.stringify(dp.ipad.layout); }
+    // A new resolution keeps the scale when it gives whole pixels there, else the one whose logical size is
+    // closest to today's (2360x1640 at 1.6 → 1770x1230 at 1.2: the same 1475x1025, so nothing moves)
     function ipadSetRes(res) {
         const sc = dp.ipadScales(res);
-        const s = sc.indexOf(dp.ipadEdit.scale) >= 0 ? dp.ipadEdit.scale : (sc.indexOf(2) >= 0 ? 2 : sc[sc.length - 1]);
+        const lw = Math.max(...dp.ipadSize()), w = Math.max(...String(res).split("x").map(Number));     // long sides (portrait too)
+        const s = sc.indexOf(dp.ipadEdit.scale) >= 0 ? dp.ipadEdit.scale
+                : sc.reduce((best, v) => Math.abs(w / v - lw) < Math.abs(w / best - lw) ? v : best, sc[sc.length - 1]);
         dp.setIpad({ resolution: res, scale: s });
     }
 

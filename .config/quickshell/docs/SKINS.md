@@ -66,6 +66,9 @@ Installed now:
 | `numerals` | `arabic` | `arabic` · `roman`: workspace seals, launcher keys, carousel numbers (`Style.numeral(n)`); readouts stay Arabic |
 | `icons` | `{}` | name → SVG in the skin folder (`SkinIcon.qml`: `currentColor` takes the colour; `{{l1}}`–`{{l3}}` level arcs, `{{fy}}` a fill's top, `{{on}}`, `{{chg}}`). Names: cpu gpu ram temp battery wifi wifi-off bluetooth volume volume-mute mic mic-off vpn bell power. Without one, the base's text / glyph stays |
 | `barIndicators` | `[]` | extra status icons at the bar's right end, in order: wifi bluetooth volume mic bell (live state: `Indicators.qml`) |
+| `barCompactBelow` | `1500` | a bar narrower than this (logical px; the iPad screen) is compact: short clock, status items by priority, the rest behind one "+N" mark. Wider bars are unchanged |
+| `barCompactClock` | `{ "h12": "h:mm AP", "h24": "hh:mm" }` | the compact bar's clock formats (Qt date format) |
+| `barPriority` | `["orrin", "battery", "wifi", "vpn", "mic", "combat", "ipad", "saver", "volume", "hyprfix", "cpu", "ram", "gpu", "bell", "bluetooth", "peek"]` | which status items a compact bar keeps longest, first to last (unlisted ones last); the left end then drops the preset's name, then the screen's |
 | `tabular` | false | the numeric face has proportional figures: `NumText` reserves the widest width so numbers don't shift |
 | `frame` | `holo` | `holo` corner brackets · `engraved` double line with notched corners |
 | `texture` | `holo` | `holo` scanlines / grid · `grain` · `none` |
