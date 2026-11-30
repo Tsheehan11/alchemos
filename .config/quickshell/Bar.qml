@@ -209,6 +209,24 @@ PanelWindow {
                     color: parent.tone; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2
                 }
             }
+            // The iPad screen (IPad.qml): "IPAD · LAN / LINK / LINK · 2.4G / TAILNET" while it's on
+            Text {
+                visible: (IPad.on || IPad.busy) && !Style.hasIcon("ipad")
+                text: IPad.busy ? "IPAD…" : IPad.title
+                color: IPad.busy ? Theme.secondary : bar.cyan
+                font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2
+            }
+            Row {
+                visible: (IPad.on || IPad.busy) && Style.hasIcon("ipad")
+                spacing: 5
+                readonly property color tone: IPad.busy ? Theme.secondary : bar.cyan
+                SkinIcon { anchors.verticalCenter: parent.verticalCenter; name: "ipad"; color: parent.tone; size: 15 }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: IPad.busy ? "…" : (IPad.label || "IPAD")
+                    color: parent.tone; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2
+                }
+            }
             // Hyprland 0.57 (the unplug-crash fix) out or installed: HyprFix.qml
             Text { visible: bar.isMain && HyprFix.pending; text: HyprFix.label; color: Theme.secondary; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 }
             Text { visible: PowerMode.saver; text: "SAVER"; color: Theme.secondary; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 }

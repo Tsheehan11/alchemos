@@ -136,7 +136,10 @@ PanelWindow {
                           sub: GameMode.batteryWarn ? "engaged · on battery"
                              : GameMode.active ? (GameMode.manual ? "engaged · manual" : "engaged · " + (GameMode.games[0] || "gamemode"))
                              : Theme.cfg.gameAuto ? "auto-detect" : "off",
-                          act: () => GameMode.toggle() }
+                          act: () => GameMode.toggle() },
+                        // the iPad as an extra screen (IPad.qml): "LAN · 192.168.…" / "LINK · 2.4G · 10.42.77.1" when on
+                        { label: "IPAD", icon: "ipad", on: IPad.on, sub: IPad.sub,
+                          act: () => IPad.toggle() }
                     ].concat(!Skin.switchable ? [] : [
                         // the other skin, once it's on offer (Skin.switchable; Super+Shift+K does the same)
                         { label: "SKIN", on: false, sub: Skin.labelOf(Skin.current) + " → " + Skin.labelOf(Skin.other),

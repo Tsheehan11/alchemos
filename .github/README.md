@@ -326,7 +326,8 @@ only the HUD decides when to reload, through its 20 s reload-loop guard. From a 
 
 ### iPad as an extra screen
 
-`alchemos-ipad on | off | toggle | status` adds a
+The **IPAD** tile in the control center (`Super + C`), `qs ipc call ipad on | off | toggle | status`
+or `alchemos-ipad on | off | toggle | status` add a
 headless Hyprland output **IPAD** and streams it with Sunshine to the Moonlight app on an iPad (set up
 for an iPad Air 11-inch: 2360x1640 at scale 2 = 1180x820 logical; set Moonlight's resolution to
 2360x1640, or 1640x2360 in portrait). It's capture-only on that output (`capture = wlr`, no portal) with VAAPI
@@ -354,6 +355,8 @@ tailscaled. Suspend turns it off.
   screen is on over LAN, on the home subnet (runtime rules in their own iptables chain
   `ALCHEMOS-IPAD`, jumped to first from INPUT; gone on reboot, put back within 30 s if a
   `ufw reload` drops them; a NetworkManager dispatcher closes them if the network changes). Never on any other Wi-Fi.
+- The tile and the bar show how it's connected (`IPAD · LAN`, `LINK`, `LINK · 2.4G`, `TAILNET`) and
+  the address to give Moonlight; a failed start shows the reason on the tile.
 - **Settings → DISPLAY** shows IPAD while it's on, marked in the skin's second colour: drag it to any
   side of a screen (it snaps, never overlapping), and pick its resolution (2360x1640, 1770x1230,
   1180x820), orientation (landscape / portrait, a portrait mode rather than a rotation) and scale

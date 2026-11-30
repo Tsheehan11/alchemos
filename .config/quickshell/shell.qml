@@ -8,6 +8,8 @@ ShellRoot {
     readonly property bool fprintWatching: FprintWatch.watching
     // started here so the project tracker cache refreshes with or without a widget up (ProjectsFeed.qml)
     readonly property bool projectsAuto: ProjectsFeed.auto
+    // started here so a crash's leftovers (hotspot, open port, Wi-Fi band) are undone at login (IPad.qml)
+    readonly property string ipadState: IPad.state
 
     // Animated hologram background, on every screen
     Variants {
@@ -318,6 +320,15 @@ ShellRoot {
             return JSON.stringify({ active: VPN.active, selected: VPN.selected, state: VPN.state,
                                     providers: VPN.providers.map(p => ({ id: p.id, state: p.state, server: p.server || "", country: p.country || "" })) })
         }
+    }
+
+    //   qs ipc call ipad on | off | toggle | status   (IPad.qml: the iPad as an extra screen)
+    IpcHandler {
+        target: "ipad"
+        function on(): string { IPad.turnOn(""); return JSON.stringify({ ok: true, result: "turning the iPad screen on" }) }
+        function off(): string { IPad.turnOff(); return JSON.stringify({ ok: true, result: "turning the iPad screen off" }) }
+        function toggle(): string { const was = IPad.on || IPad.busy; IPad.toggle(); return JSON.stringify({ ok: true, result: was ? "turning off" : "turning on" }) }
+        function status(): string { return JSON.stringify(IPad.status()) }
     }
 
     //   qs ipc call profiles status | recheck   (display profiles, see Profiles.qml)
