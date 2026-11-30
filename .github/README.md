@@ -22,16 +22,17 @@ a self-sorting Downloads folder · voice control · skins.
 > [docs/SKINS.md](../.config/quickshell/docs/SKINS.md)). ALCHEMOS is the default. A hidden LEGACY skin, the
 > desktop's first look, is kept in a separate private repo and isn't part of this one.
 
-<!-- Screenshots: drop PNGs into .github/screenshots/ and uncomment.
-| | |
-| --- | --- |
-| ![Desk, three screens](screenshots/desk.png) | ![Radial launcher](screenshots/launcher.png) |
-| ![Workspace overview](screenshots/overview.png) | ![Settings → APPEARANCE](screenshots/settings.png) |
-| ![The sealed vault](screenshots/vault.png) | ![ORRIN toast](screenshots/orrin.png) |
-| ![Alchemical-circle clock](screenshots/clock.png) | ![Metal presets](screenshots/presets.png) |
--->
-> 📸 *Screenshots coming soon: desk, alchemical-circle clock, launcher, overview, metal presets, the
-> sealed vault, ORRIN.*
+<table>
+  <tr><td colspan="2"><img src="screenshots/desk.png" alt="The desk across three screens in the ALCHEMOS skin with the AURUM preset: the alchemical-circle clock on the left, the diagnostics wall in the middle, the audio deck on the laptop"></td></tr>
+  <tr>
+    <td><img src="screenshots/clock.png" alt="The alchemical-circle clock: CPU, RAM, GPU and battery rings around the time, planetary signs on the outer ring"></td>
+    <td><img src="screenshots/launcher.png" alt="The radial launcher (Super+Space): app nodes on rings around a central SUMMON CONTROL node"></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/vault.png" alt="The sealed vault (COAGULA): the lock screen's closed doors and the great seal"></td>
+    <td><img src="screenshots/orrin.png" alt="ORRIN answering &quot;What's the weather?&quot;, the spoken words lit as they are said"></td>
+  </tr>
+</table>
 
 ---
 
@@ -960,7 +961,7 @@ loop doesn't change.
 - [ ] **Hardware:** ESP32 sensors and a physical sigil status light
 - [ ] Proactive briefings: morning summary on login, reminders spoken at the desk
 
-Also on the list: screenshot gallery, a one-shot bootstrap script, per-profile theme presets.
+Also on the list: a one-shot bootstrap script, per-profile theme presets.
 
 ---
 
