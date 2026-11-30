@@ -465,7 +465,7 @@ DESCRIBE = {
     "media.mute": "{action} the sound", "voice.volume_down": "speak more quietly", "voice.volume_up": "speak up",
     "voice.set_volume": "set my voice to {percent} percent", "what_is_playing": "tell you what's playing",
     "status.overview": "give you a system status", "status.battery": "check the battery",
-    "status.temperature": "check the CPU temperature", "vpn.status": "check the VPN", "open_uwcs": "open the UW CS servers",
+    "status.temperature": "check the CPU temperature", "vpn.status": "check the VPN", "open_uwcs": "open the UW CS servers", "combat.on": "turn combat mode on", "combat.off": "turn combat mode off",
     "screenshot.region": "screenshot a region", "screenshot.screen": "screenshot this screen",
     "screenshot.window": "screenshot this window", "screenshot.annotate": "take a screenshot to annotate",
     "set_timer": "set a {minutes} minute timer", "list_reminders": "check your timers", "weather.now": "check the weather",

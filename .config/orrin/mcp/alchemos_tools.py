@@ -100,6 +100,13 @@ def ipad_screen(action: Literal["on", "off", "status"]) -> str:
 
 
 @mcp.tool(structured_output=False)
+def combat(action: Literal["on", "off", "status"]) -> str:
+    """Combat (gaming) mode by hand: performance profile, effects off, the HUD and the wake word quiet. On AlchemOS
+    it is called the athanor ("light / bank the athanor"). It also turns on by itself while a game runs."""
+    return out(A.combat(action))
+
+
+@mcp.tool(structured_output=False)
 def open_uwcs(host: str = "", folder: str = "") -> str:
     """VS Code on the UW CS servers. host: "" (load-balanced) or 002/004/006/008/010/012. folder: e.g. ~/cs136."""
     return out(A.open_uwcs(host, folder))

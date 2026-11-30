@@ -294,7 +294,8 @@ check("…and it's said", (TK.Announcer(spoken.append, toasts).deliver(), spoken
 TK.Brain = FakeBrain
 paused["on"] = True
 q1 = tm.start("Later", "summarize my week")
-check("queued in combat mode is told why", wait_for(lambda: any("combat mode" in x["text"] for x in db.task_log(q1))), True)
+_why = __import__("core.persona", fromlist=["skinned"]).skinned("Waiting: combat mode is on. It starts when combat mode ends.")
+check("queued in combat mode is told why (in the skin's words)", wait_for(lambda: any(x["text"] == _why for x in db.task_log(q1))), True)
 paused["on"] = False
 check("…and runs after", wait_for(lambda: db.get_task(q1)["status"] == "done"), True)
 check("…and announces", wait_for(lambda: TK.Announcer(spoken.append, toasts).deliver() == 1 or
@@ -328,6 +329,20 @@ res = A.start_task("Inbox sweep", "Go through my unread course emails and update
 check("start_task queues", (res["ok"], db.get_task(res["task"])["status"] in ("queued", "running", "done")), (True, True))
 check("start_task needs instructions", A.start_task("x", "")["ok"], False)
 check("start_task label", A.tool_label("start_task", {"title": "inbox sweep"}), "TASK → INBOX SWEEP")
+
+# ── combat tool (alchemos-game faked: nothing toggles) ──
+_cm, _run0, ran = A.combat_mode, A._run, []
+A.combat_mode = lambda: False
+A._run = lambda cmd, timeout=6: (ran.append(cmd) or (0, "", ""))
+r = A.combat("on")
+check("combat on runs alchemos-game on", (r["ok"], r["changed"], ran), (True, True, [["alchemos-game", "on"]]))
+check("combat on says the stock line", r["say"], "Combat mode on, sir.")
+ran.clear()
+r = A.combat("off")
+check("combat off when already off: nothing runs", (r["ok"], r["changed"], ran, r["say"]), (True, False, [], "Combat mode is already off, sir."))
+check("combat rejects other actions", A.combat("explode")["ok"], False)
+check("combat is a registered tool", "combat" in A.TOOLS, True)
+A.combat_mode, A._run = _cm, _run0
 wait_for(lambda: db.get_task(res["task"])["status"] == "done")
 
 # ── a typed request through Orrin.handle (dry run, fast path) ──

@@ -210,6 +210,29 @@ u.add("Skipping.")
 check("first said, second chimed", (u.texts.qsize(), chimes), (1, [("ack", "orrin")]))
 check("ack chime is short", len(V.chime_audio("ack", "selene")) < len(V.chime_audio("listen", "selene")), True)
 
+# per-skin variants: ALCHEMOS' combat mode is the athanor; any other skin (LEGACY) keeps "combat mode"
+L.reset(seed=7)
+for who in ("orrin", "selene"):
+    al = {L.pick("Combat mode on, sir.", who, "alchemos") for _ in range(6)}
+    check(f"{who}: ALCHEMOS combat on says the athanor or the fire", all(re.search(r"athanor|fire|[Kk]indled", x) for x in al), True)
+    check(f"{who}: ALCHEMOS never says combat mode", any("ombat" in x for x in al), False)
+    lg = {L.pick("Combat mode off, sir.", who, "legacy") for _ in range(6)}
+    check(f"{who}: LEGACY keeps the plain combat lines", lg <= {L._cap(v) for v in L.BY_ID["combat_off"][who]}, True)
+    check(f"{who}: no athanor in LEGACY", any("thanor" in x for x in lg), False)
+L.reset()
+asked = []
+L.pick("Next track.", "orrin", lambda: asked.append(1) or "alchemos")
+check("the skin is asked only for groups with skin variants", asked, [])
+L.pick("Combat mode on, sir.", "orrin", lambda: asked.append(1) or "alchemos")
+check("…and for those it is", asked, [1])
+check("skinned label ALCHEMOS", L.skinned("PAUSED · COMBAT MODE", "alchemos"), "PAUSED · THE ATHANOR IS LIT")
+check("skinned label LEGACY", L.skinned("PAUSED · COMBAT MODE", "legacy"), "PAUSED · COMBAT MODE")
+check("skinned tool label", (L.skinned("COMBAT → ON", "alchemos"), L.skinned("COMBAT → OFF", "alchemos")), ("ATHANOR → KINDLE", "ATHANOR → BANK"))
+check("skinned leaves other text alone", L.skinned("Next track.", "alchemos"), "Next track.")
+check("variants per skin", any("thanor" in v for v in L.variants("Combat mode on, sir.", "selene", "alchemos")), True)
+check("variants default unchanged", L.variants("Combat mode on, sir.", "selene"), ["Combat mode on.", "Combat mode, then.", "Engaged."])
+check("no 'burn' in any athanor line", any("burn" in v.lower() for g in L.GROUPS for sk in g["skins"].values() for vs in sk.values() for v in vs), False)
+
 if FAILS:
     print(f"FAILS: {len(FAILS)}")
     sys.exit(1)

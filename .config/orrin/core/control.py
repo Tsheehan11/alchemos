@@ -43,6 +43,7 @@ import time
 from pathlib import Path
 
 from . import config as C
+from . import persona
 from . import screen as S
 from . import wlinput
 
@@ -633,7 +634,7 @@ class Runner:
         while combat():
             if waited >= COMBAT_WAIT_S:
                 raise Stop("combat", "Combat mode stayed on, so I've let go of the window, sir. Ask me again after.")
-            self._status("PAUSED · COMBAT MODE")
+            self._status(persona.skinned("PAUSED · COMBAT MODE"))     # ALCHEMOS: the athanor (core/lines.py)
             self.sleep(0.5)
             waited += 0.5
             if stopped_since(self.t0):

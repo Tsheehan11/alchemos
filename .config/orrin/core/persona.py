@@ -269,7 +269,7 @@ def style(text, who=None):
         return text
     who = who or current()
     s = str(text)
-    hit = lines.pick(s, who) or lines.confirm(s, who)
+    hit = lines.pick(s, who, skin) or lines.confirm(s, who)
     if hit:
         return hit
     lines.note_activity()
@@ -279,6 +279,11 @@ def style(text, who=None):
         s = pat.sub(rep, s)
     # "Want me to …?" after the rewrite: sentence case if the rule left a lowercase start
     return s[:1].upper() + s[1:] if s else s
+
+
+def skinned(text, cfg=None):
+    """A fixed HUD label or note in the skin's words (core/lines.py skinned(): ALCHEMOS' athanor)."""
+    return lines.skinned(text, lambda: skin(cfg))
 
 
 # ── DJ: lines written for each set (core/dj.py) and the stock templates between tracks ──

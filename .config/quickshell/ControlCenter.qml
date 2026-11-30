@@ -132,9 +132,9 @@ PanelWindow {
                           act: () => OrrinState.toggle() },
                         { label: "AMBIENT LIGHTS", on: Govee.mode !== "off", sub: Govee.mode,
                           act: () => Govee.setMode(Govee.mode === "off" ? "auto" : "off") },
-                        { label: "COMBAT MODE", on: GameMode.active,
-                          sub: GameMode.batteryWarn ? "engaged · on battery"
-                             : GameMode.active ? (GameMode.manual ? "engaged · manual" : "engaged · " + (GameMode.games[0] || "gamemode"))
+                        { label: Skin.combat.tile, on: GameMode.active,
+                          sub: GameMode.batteryWarn ? Skin.combat.tileOn + " · on battery"
+                             : GameMode.active ? Skin.combat.tileOn + " · " + (GameMode.manual ? "manual" : (GameMode.games[0] || "gamemode"))
                              : Theme.cfg.gameAuto ? "auto-detect" : "off",
                           act: () => GameMode.toggle() },
                         // the iPad as an extra screen (IPad.qml): "LAN · 192.168.…" / "LINK · 2.4G · 10.42.77.1" when on

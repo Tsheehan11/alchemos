@@ -649,7 +649,10 @@ Govee push waits for a drag to settle and the cursor build waits for KEEP / SAVE
 - **alchemos-game** watches Hyprland for game windows (`steam_app_*`, gamescope, and the regexes in
   `alchemos-game/games.conf`) and switches to **combat mode**: blur / animations off, performance power
   profile, HUD paused, COMBAT TELEMETRY on the other screens, Orrin paused, do-not-disturb.
-  Everything returns as it was when the last game closes.
+  Everything returns as it was when the last game closes. The ALCHEMOS skin calls combat (gaming) mode
+  the **ATHANOR**, the alchemist's furnace that keeps a steady fire: "ATHANOR KINDLED / BANKED", its
+  own toast and bar icons and telemetry wording (skin.json `text.combat`; LEGACY keeps the original
+  words). By voice: "turn on combat mode", "light the athanor", "bank the athanor" (tool `combat`).
 
 ### Orrin ↔ everything
 

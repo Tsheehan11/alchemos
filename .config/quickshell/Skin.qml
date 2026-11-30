@@ -13,6 +13,7 @@ pragma Singleton
 //   cursor              a folder of busy-cursor templates (wait.svg, progress.svg) for alchemos-cursor/build.sh
 //   namer, voices       preset auto-namer (Settings → SAVE AS PRESET) and voice defaults
 //   editor              the theme editor's wording (title, buttons, sections, labels)
+//   text.combat         combat (gaming) mode's wording (toast, bar marker, telemetry wall, control tile)
 //   hidden              listed in Settings only once skins have been unlocked (the legacy skin)
 //
 //   alchemos   skins/alchemos (this repo; the default)
@@ -68,7 +69,23 @@ Singleton {
             shutdownMessage: "SHUTTING DOWN", rebootMessage: "REBOOTING", logoutMessage: "SIGNING OFF",
             powerSub: "SAVING STATE // POWERING DOWN SYSTEMS", logoutSub: "SEE YOU SOON, {name}",
             cursorHint: "The busy cursor turns while apps load · off shows a still frame",
-            transitionTitle: "", transitionSub: ""
+            transitionTitle: "", transitionSub: "",
+            // combat (gaming) mode's wording: GameToast.qml, the bar's marker, CombatTelemetry.qml, the control
+            // center tile. {screen} {n} {disk} are filled in. Its icons are the skin's combatOn / combatOff (Style.icons;
+            // none = the Nerd-font crosshairs / gamepad).
+            combat: {
+                toastOn: "COMBAT MODE ENGAGED", toastOff: "COMBAT MODE DISENGAGED",
+                subOff: "SYSTEMS RESTORED · HUD ONLINE", subBattery: "ON BATTERY · BALANCED PROFILE · PLUG IN FOR FULL POWER",
+                subPower: "PERFORMANCE PROFILE", subEffects: "EFFECTS OFFLINE", subSilent: "HUD SILENT", subIdle: "STANDING BY FOR TARGETS",
+                bar: "COMBAT", barBattery: "COMBAT · BATTERY",
+                tile: "COMBAT MODE", tileOn: "engaged",
+                header: "COMBAT TELEMETRY // {screen}", session: "ENGAGED",
+                cpu: "PROCESSOR // {n} THREADS", heat: "PKG", throttle: "▲ THERMAL THROTTLE", steady: "● NO THROTTLING",
+                gpu: "iGPU // INTEL ARC", gpuTemp: "TEMP: PKG SENSOR", gpuThrottled: "THROTTLED",
+                ram: "MEMORY", ramShared: "SHARED WITH iGPU",
+                fans: "COOLING", noFans: "NO FAN SENSOR",
+                power: "POWER", disk: "GAME DISK // {disk}"
+            }
         },
         style: {},
         // the theme editor's wording (ThemeEditor.qml, ThemeConfirm.qml); labels: tokens, targets, their fields
@@ -181,6 +198,7 @@ Singleton {
         if (!Array.isArray(out.presets) || out.presets.length === 0) out.presets = a.presets;
         out.editor = Object.assign({}, a.editor, b.editor || {});
         out.editor.labels = Object.assign({}, a.editor.labels, (b.editor || {}).labels || {});
+        out.text.combat = Object.assign({}, a.text.combat, (b.text || {}).combat || {});      // merged key by key, like editor
         return out;
     }
 
@@ -190,6 +208,13 @@ Singleton {
     readonly property var glyphs: data.glyphs
     readonly property var style: data.style
     readonly property var editor: data.editor
+    readonly property var combat: data.text.combat
+    // a combat line with its {fields} filled in
+    function combatText(key, fields) {
+        let t = String(combat[key] !== undefined ? combat[key] : base.text.combat[key] || "");
+        for (const k in fields || {}) t = t.split("{" + k + "}").join(String(fields[k]));
+        return t;
+    }
     readonly property string label: data.label
     readonly property string osName: data.osName
 
@@ -215,7 +240,9 @@ Singleton {
     // A skin's wording (its skin.json text over BASE) by id, whether or not it is the one in use yet
     function textOf(id) {
         const d = id === root.current ? root.own : (installed[id] || {});
-        return Object.assign({}, base.text, d.text || {});
+        const t = Object.assign({}, base.text, d.text || {});
+        t.combat = Object.assign({}, base.text.combat, (d.text || {}).combat || {});
+        return t;
     }
     function persona(who) { return data.personas[who === "selene" ? "selene" : "orrin"]; }
     function glyphFor(presetName) {

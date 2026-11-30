@@ -39,9 +39,22 @@
         "shutdownMessage": "SHUTTING DOWN", "rebootMessage": "REBOOTING", "logoutMessage": "SIGNING OFF",
         "powerSub": "SAVING STATE // POWERING DOWN SYSTEMS", "logoutSub": "SEE YOU SOON, {name}",
         "cursorHint": "The busy cursor turns while apps load · off shows a still frame",
-        "transitionTitle": "", "transitionSub": ""
+        "transitionTitle": "", "transitionSub": "",
+        "combat": {
+            "toastOn": "COMBAT MODE ENGAGED", "toastOff": "COMBAT MODE DISENGAGED",
+            "subOff": "SYSTEMS RESTORED · HUD ONLINE", "subBattery": "ON BATTERY · BALANCED PROFILE · PLUG IN FOR FULL POWER",
+            "subPower": "PERFORMANCE PROFILE", "subEffects": "EFFECTS OFFLINE", "subSilent": "HUD SILENT", "subIdle": "STANDING BY FOR TARGETS",
+            "bar": "COMBAT", "barBattery": "COMBAT · BATTERY",
+            "tile": "COMBAT MODE", "tileOn": "engaged",
+            "header": "COMBAT TELEMETRY // {screen}", "session": "ENGAGED",
+            "cpu": "PROCESSOR // {n} THREADS", "heat": "PKG", "throttle": "▲ THERMAL THROTTLE", "steady": "● NO THROTTLING",
+            "gpu": "iGPU // INTEL ARC", "gpuTemp": "TEMP: PKG SENSOR", "gpuThrottled": "THROTTLED",
+            "ram": "MEMORY", "ramShared": "SHARED WITH iGPU",
+            "fans": "COOLING", "noFans": "NO FAN SENSOR",
+            "power": "POWER", "disk": "GAME DISK // {disk}"
+        }
     },
-    "//text": "the HUD's wording: bar name, panel titles, lock / unlock messages, the hyprlock title, denied text, password placeholder and fingerprint lines, the unlock / power-down words and the power menu's title ({name} = the greeting name), seasonTitle / seasonOn / seasonOff the OSD when a season turns on or off ({pack} = its name), glyphs on the lock buttons and the bar's corner (mark \"\" = the preset's glyph), the skin transition's title, host = the diagnostics wall's user@host name",
+    "//text": "the HUD's wording: bar name, panel titles, lock / unlock messages, the hyprlock title, denied text, password placeholder and fingerprint lines, the unlock / power-down words and the power menu's title ({name} = the greeting name), seasonTitle / seasonOn / seasonOff the OSD when a season turns on or off ({pack} = its name), glyphs on the lock buttons and the bar's corner (mark \"\" = the preset's glyph), the skin transition's title, host = the diagnostics wall's user@host name. combat: combat (gaming) mode's wording (the toast, its sub-lines, the bar's marker, the control center tile, the telemetry wall's header and panel titles; {screen} {n} {disk} are filled in), merged key by key over the base (these values); its icons are style.icons combatOn / combatOff (none = the Nerd-font crosshairs / gamepad)",
 
     "style": {
         "mono": "JetBrainsMono Nerd Font",

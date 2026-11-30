@@ -485,6 +485,27 @@ def combat_mode():
         return False
 
 
+COMBAT_ACTIONS = ["on", "off", "status"]
+
+
+@safe
+def combat(action):
+    """Combat (gaming) mode by hand, as the HUD's control center tile does (alchemos-game on / off; works with the
+    HUD down). ALCHEMOS words it as the athanor (core/lines.py). Auto-detect resumes when a game closes."""
+    action = _choice(action, COMBAT_ACTIONS, "action")
+    was = combat_mode()
+    if action == "status":
+        return {"ok": True, "active": was, "say": "Combat mode is already on, sir." if was else "Combat mode is already off, sir."}
+    on = action == "on"
+    if was == on:
+        return {"ok": True, "active": was, "changed": False,
+                "say": "Combat mode is already on, sir." if on else "Combat mode is already off, sir."}
+    r = _do("turn combat mode on" if on else "turn combat mode off", ["alchemos-game", action], timeout=10)
+    if not r["ok"]:
+        return r
+    return {**r, "active": on, "changed": True, "say": "Combat mode on, sir." if on else "Combat mode off, sir."}
+
+
 @safe
 def system_status():
     """Battery, temperatures, CPU/RAM use, network, VPN, docked or not, combat mode."""
@@ -1312,6 +1333,11 @@ def skin_current():
     return out if rc == 0 and re.fullmatch(r"[a-z0-9][a-z0-9_-]*", out or "") else ""
 
 
+def _combat_label(action):
+    from core import persona
+    return persona.skinned(f"COMBAT → {action}")          # ALCHEMOS: ATHANOR → KINDLE / BANK (core/lines.py)
+
+
 def _persona_label(name):
     from core import persona
     return persona.label(name) if persona.norm(name) else str(name or "").upper()
@@ -1680,7 +1706,7 @@ def project_status(name=""):
 # ── registry, confirmation policy, HUD labels ──
 TOOLS = {f.__name__: f for f in [
     open_app, close_focused_window, switch_workspace, move_window_to_workspace, set_theme, lights,
-    media, what_is_playing, system_status, vpn, ipad_screen, open_uwcs, lock_screen, power,
+    media, what_is_playing, system_status, vpn, ipad_screen, combat, open_uwcs, lock_screen, power,
     set_timer, set_reminder, list_reminders, cancel_reminder, remember, recall, forget, open_in_browser, weather,
     widget_add, widget_remove, widget_move, widget_reset, widget_list, set_screen_role, orrin_volume, orrin_persona, set_skin, start_task, screenshot,
     set_audio_output, set_audio_input, list_audio_devices,
@@ -1732,6 +1758,7 @@ def tool_label(tool, args):
         "system_status": lambda: "SYSTEM → STATUS",
         "vpn": lambda: {"CONNECT PROTON": "VPN → PROTON", "OPEN SCHOOL LOGIN": "VPN → SCHOOL"}.get(v("action"), f"VPN → {v('action')}"),
         "ipad_screen": lambda: f"IPAD → {v('action')}",
+        "combat": lambda: _combat_label(v("action")),
         "open_uwcs": lambda: f"UW CS → {v('host') or 'UWCS'}",
         "lock_screen": lambda: "SYSTEM → LOCK",
         "screenshot": lambda: f"SCREENSHOT → {v('mode') or 'REGION'}",

@@ -67,7 +67,7 @@ Singleton {
     }
     // name → an SVG in the skin's folder (SkinIcon.qml recolours it). No entry = the base's text / glyph,
     // drawn as it always was. Names: cpu gpu ram temp battery wifi wifi-off bluetooth volume volume-mute
-    // mic mic-off vpn bell power
+    // mic mic-off vpn bell power ipad combatOn combatOff
     readonly property var icons: pick("icons", ({}))
     function hasIcon(name) { return typeof icons[name] === "string" && icons[name] !== ""; }
     // extra status icons in the bar's right end, in order (wifi bluetooth volume mic bell); [] = none

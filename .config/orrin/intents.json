@@ -655,6 +655,52 @@
         "is my ipad screen still on"
       ]
     },
+    "combat.on": {
+      "tool": "combat",
+      "args": {
+        "action": "on"
+      },
+      "must": "\\b(?:combat|gam(?:e|ing) mode|athanor)\\b",
+      "must_not": "\\b(?:off|stop|disable|end|exit|leave|quit|bank|banked|quench|douse|damp(?:en)?|no longer|done|finished)\\b|\\b(?:is|status|how|what)\\b|\\?",
+      "say": "@say",
+      "examples": [
+        "turn on combat mode",
+        "combat mode on",
+        "enable combat mode",
+        "switch to combat mode",
+        "gaming mode on",
+        "turn on gaming mode",
+        "put me in game mode",
+        "go into combat mode",
+        "light the athanor",
+        "kindle the athanor",
+        "fire up the athanor",
+        "start the athanor"
+      ]
+    },
+    "combat.off": {
+      "tool": "combat",
+      "args": {
+        "action": "off"
+      },
+      "must": "^(?=.*\\b(?:combat|gam(?:e|ing) mode|athanor)\\b)(?=.*\\b(?:off|stop|disable|end|exit|leave|quit|bank|quench|douse|damp(?:en)?|no longer|done|finished)\\b)",
+      "must_not": "\\b(?:is|status|how|what)\\b|\\?",
+      "say": "@say",
+      "examples": [
+        "turn off combat mode",
+        "combat mode off",
+        "disable combat mode",
+        "leave combat mode",
+        "exit gaming mode",
+        "turn off gaming mode",
+        "i'm done gaming, end combat mode",
+        "stop game mode",
+        "bank the athanor",
+        "quench the athanor",
+        "damp the athanor",
+        "bank the fire in the athanor"
+      ]
+    },
     "open_uwcs": {
       "tool": "open_uwcs",
       "slots": {

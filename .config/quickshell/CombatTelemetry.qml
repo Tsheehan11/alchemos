@@ -1,5 +1,6 @@
-// COMBAT TELEMETRY: DiagPanel's layout while combat mode is on (Telemetry.qml + SysStats).
-// Refreshes with the 2.5 s poll; nothing animates.
+// COMBAT TELEMETRY: DiagPanel's layout while combat mode is on (Telemetry.qml + SysStats), in the skin's
+// wording (text.combat; ALCHEMOS: "ATHANOR // …"). Engraved skins set the CPU / iGPU load in astrolabe gauges
+// (Ring, Style.gauge). Refreshes with the 2.5 s poll; nothing animates.
 import QtQuick
 import Quickshell
 
@@ -14,10 +15,11 @@ Column {
     readonly property real third: (width - 36) / 3
 
     function ghz(v) { return v > 0 ? v.toFixed(2) + " GHz" : "--"; }
+    function w(key, fields) { return Skin.combatText(key, fields); }
     function hours(h) { const m = Math.round(h * 60); return Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m"; }
 
     Text {
-        text: "COMBAT TELEMETRY // " + tel.screenName
+        text: tel.w("header", { screen: tel.screenName })
         color: tel.amber
         font.family: Style.fonts.display; font.pixelSize: 13; font.letterSpacing: 4
     }
@@ -26,7 +28,7 @@ Column {
     HudFrame {
         fill: 0.55
         width: parent.width; height: 92
-        title: "ENGAGED"
+        title: tel.w("session")
         detail: GameMode.since > 0 && Telemetry.prevAt > 0 ? "SESSION " + Telemetry.fmtSession(Telemetry.prevAt / 1000 - GameMode.since) : ""
         Column {
             width: parent.width
@@ -50,20 +52,21 @@ Column {
     HudFrame {
         fill: 0.55
         width: parent.width; height: 210
-        title: "PROCESSOR // " + Telemetry.cores.length + " THREADS"
-        detail: Telemetry.pkgTemp >= 0 ? "PKG " + Math.round(Telemetry.pkgTemp) + "°C" : ""
+        title: tel.w("cpu", { n: Telemetry.cores.length })
+        detail: Telemetry.pkgTemp >= 0 ? tel.w("heat") + " " + Math.round(Telemetry.pkgTemp) + "°C" : ""
         Row {
             anchors.fill: parent
             spacing: 18
             Column {
                 width: 150
                 spacing: 6
-                Text { text: Math.round(SysStats.cpu * 100) + "%"; color: Theme.text; font.family: Style.fonts.body; font.pixelSize: 34 }
+                Text { visible: !Style.engraved; text: Math.round(SysStats.cpu * 100) + "%"; color: Theme.text; font.family: Style.fonts.body; font.pixelSize: 34 }
+                CombatGauge { value: SysStats.cpu; label: Math.round(SysStats.cpu * 100) + "%" }
                 Text { text: "AVG  " + tel.ghz(Telemetry.clockAvgGhz); color: Theme.textSoft; font.family: Style.fonts.body; font.pixelSize: 12 }
                 Text { text: "PEAK " + tel.ghz(Telemetry.clockMaxGhz); color: Theme.textSoft; font.family: Style.fonts.body; font.pixelSize: 12 }
                 Item { width: 1; height: 6 }
                 Text {
-                    text: Telemetry.cpuThrottling ? "▲ THERMAL THROTTLE" : "● NO THROTTLING"
+                    text: Telemetry.cpuThrottling ? tel.w("throttle") : tel.w("steady")
                     color: Telemetry.cpuThrottling ? tel.warn : Theme.dim
                     font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 1
                 }
@@ -102,15 +105,16 @@ Column {
     HudFrame {
         fill: 0.55
         width: parent.width; height: 170
-        title: "iGPU // INTEL ARC"
-        detail: Telemetry.gpuThrottling ? "THROTTLED" + (Telemetry.gpuReasons.length ? " · " + Telemetry.gpuReasons.join(" ").toUpperCase() : "") : ""
+        title: tel.w("gpu")
+        detail: Telemetry.gpuThrottling ? tel.w("gpuThrottled") + (Telemetry.gpuReasons.length ? " · " + Telemetry.gpuReasons.join(" ").toUpperCase() : "") : ""
         Row {
             anchors.fill: parent
             spacing: 18
             Column {
                 width: 150
                 spacing: 6
-                Text { text: SysStats.gpuAvailable ? Math.round(SysStats.gpu * 100) + "%" : "--"; color: Theme.text; font.family: Style.fonts.body; font.pixelSize: 34 }
+                Text { visible: !Style.engraved; text: SysStats.gpuAvailable ? Math.round(SysStats.gpu * 100) + "%" : "--"; color: Theme.text; font.family: Style.fonts.body; font.pixelSize: 34 }
+                CombatGauge { value: SysStats.gpuAvailable ? SysStats.gpu : 0; label: SysStats.gpuAvailable ? Math.round(SysStats.gpu * 100) + "%" : "--" }
                 Text {
                     text: Telemetry.gpuMaxMhz <= 0 ? "-- MHz" : Telemetry.gpuMhz + " / " + Telemetry.gpuMaxMhz + " MHz"
                     color: Theme.textSoft; font.family: Style.fonts.body; font.pixelSize: 12
@@ -125,7 +129,7 @@ Column {
                     }
                 }
                 // i915 has no temperature sensor for the integrated GPU; it shares the package's
-                Text { text: "TEMP: PKG SENSOR"; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 11 }
+                Text { text: tel.w("gpuTemp"); color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 11 }
             }
             Graph {
                 width: parent.width - 168; height: parent.height
@@ -144,7 +148,7 @@ Column {
         HudFrame {
             fill: 0.55
             width: tel.third; height: 128
-            title: "MEMORY"
+            title: tel.w("ram")
             Column {
                 width: parent.width
                 spacing: 8
@@ -154,26 +158,32 @@ Column {
                     color: Theme.p(0.12)
                     Rectangle { width: parent.width * Math.max(0, Math.min(1, SysStats.ram)); height: parent.height; color: tel.cyan }
                 }
-                Text { text: "SHARED WITH iGPU"; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 11 }
+                Text { text: tel.w("ramShared"); color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 11 }
             }
         }
 
         HudFrame {
             fill: 0.55
             width: tel.third; height: 128
-            title: "COOLING"
+            title: tel.w("fans")
             Column {
                 width: parent.width
                 spacing: 5
                 Repeater {
-                    model: Telemetry.fans
+                    model: Style.engraved ? [] : Telemetry.fans
                     delegate: Text {
                         required property var modelData
                         text: modelData.rpm + " RPM"
                         color: Theme.text; font.family: Style.fonts.body; font.pixelSize: 17
                     }
                 }
-                Text { visible: Telemetry.fans.length === 0; text: "NO FAN SENSOR"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 12 }
+                // engraved: every fan on one line, so two fans and three temperatures fit the plate
+                Text {
+                    visible: Style.engraved && Telemetry.fans.length > 0
+                    text: Telemetry.fans.map(f => f.rpm).join(" · ") + " RPM"
+                    color: Theme.text; font.family: Style.fonts.body; font.pixelSize: 17
+                }
+                Text { visible: Telemetry.fans.length === 0; text: tel.w("noFans"); color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 12 }
                 Repeater {
                     model: Telemetry.temps.slice(0, 3)
                     delegate: Text {
@@ -188,7 +198,7 @@ Column {
         HudFrame {
             fill: 0.55
             width: tel.third; height: 128
-            title: "POWER"
+            title: tel.w("power")
             detail: "BAT " + Math.round(SysStats.battery * 100) + "%"
             Column {
                 width: parent.width
@@ -220,7 +230,7 @@ Column {
         visible: Telemetry.disk !== ""
         fill: 0.55
         width: parent.width; height: 150
-        title: "GAME DISK // " + Telemetry.disk.toUpperCase()
+        title: tel.w("disk", { disk: Telemetry.disk.toUpperCase() })
         detail: "R " + SysStats.fmtRate(Telemetry.diskRead) + "   W " + SysStats.fmtRate(Telemetry.diskWrite)
                 + "   ·   " + Math.round(Telemetry.diskUsedGb) + " / " + Math.round(Telemetry.diskTotalGb) + " GB"
         Graph { anchors.fill: parent; values: Telemetry.diskReadHistory; maxValue: 0 }

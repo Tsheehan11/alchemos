@@ -22,7 +22,7 @@
                    "mono": "JetBrainsMono Nerd Font", "glyph": "Noto Sans Symbols", "signs": "Noto Sans Symbols", "field": "Cinzel" },
         "tabular": true,
         "numerals": "roman",
-        "icons": { "cpu": "icons/cpu.svg", "gpu": "icons/gpu.svg", "ram": "icons/ram.svg", "temp": "icons/temp.svg", "battery": "icons/battery.svg", "wifi": "icons/wifi.svg", "wifi-off": "icons/wifi-off.svg", "bluetooth": "icons/bluetooth.svg", "volume": "icons/volume.svg", "volume-mute": "icons/volume-mute.svg", "mic": "icons/mic.svg", "mic-off": "icons/mic-off.svg", "vpn": "icons/vpn.svg", "ipad": "icons/ipad.svg", "bell": "icons/bell.svg", "power": "icons/power.svg" },
+        "icons": { "cpu": "icons/cpu.svg", "gpu": "icons/gpu.svg", "ram": "icons/ram.svg", "temp": "icons/temp.svg", "battery": "icons/battery.svg", "wifi": "icons/wifi.svg", "wifi-off": "icons/wifi-off.svg", "bluetooth": "icons/bluetooth.svg", "volume": "icons/volume.svg", "volume-mute": "icons/volume-mute.svg", "mic": "icons/mic.svg", "mic-off": "icons/mic-off.svg", "vpn": "icons/vpn.svg", "ipad": "icons/ipad.svg", "bell": "icons/bell.svg", "power": "icons/power.svg", "combatOn": "icons/combat-on.svg", "combatOff": "icons/combat-off.svg" },
         "barIndicators": ["wifi", "bluetooth", "volume", "mic", "bell"],
         "displayScale": 1,
         "frame": "engraved",
@@ -119,6 +119,19 @@
         "clockName": "Alchemical circle clock",
         "cursorHint": "The sigil turns while apps load · off shows a still frame",
         "transitionTitle": "TRANSMUTATION",
-        "transitionSub": "ALCHEMOS // THE WORK BEGINS"
+        "transitionSub": "ALCHEMOS // THE WORK BEGINS",
+        "combat": {
+            "toastOn": "ATHANOR KINDLED", "toastOff": "ATHANOR BANKED",
+            "subOff": "THE FIRE RESTS · THE WORK RESUMES", "subBattery": "ON BATTERY · A LOW FIRE · PLUG IN FOR FULL HEAT",
+            "subPower": "FULL HEAT", "subEffects": "ORNAMENTS STILLED", "subSilent": "THE HUD KEEPS SILENCE", "subIdle": "A STEADY FIRE",
+            "bar": "ATHANOR", "barBattery": "ATHANOR · EMBERS LOW",
+            "tile": "ATHANOR", "tileOn": "kindled",
+            "header": "ATHANOR // {screen}", "session": "THE WORK",
+            "cpu": "THE FURNACE // {n} THREADS", "heat": "HEAT", "throttle": "▲ FIRE DAMPED", "steady": "● FIRE STEADY",
+            "gpu": "THE CRUCIBLE // INTEL ARC", "gpuTemp": "HEAT: READ AT THE FURNACE", "gpuThrottled": "DAMPED",
+            "ram": "VESSEL", "ramShared": "SHARED WITH THE CRUCIBLE",
+            "fans": "BELLOWS", "noFans": "NO BELLOWS READ",
+            "power": "THE FIRE", "disk": "THE STORES // {disk}"
+        }
     }
 }

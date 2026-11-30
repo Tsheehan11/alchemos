@@ -8,6 +8,8 @@ stored conversation.
             A key may be a template ("Opening {app}."): it matches the formatted text and the variants
             get the same values, so facts (names, numbers, times) are identical in every variant.
             A group's other keys are aliases: the same line in other words (intents.json's `say` lists).
+  skins     optional: per-skin variants that replace ORRIN's / SELENE's in that skin ({"alchemos": {"orrin":
+            [...], "selene": [...]}}); any other skin (LEGACY) says the plain ones. ALCHEMOS' combat mode is the athanor.
   kind      ack     an action's confirmation: the same one again within REPEAT_S is the chime only
                     (repeat(), core/voice.py), and it may carry a situational opener
             social  thanks / goodnight / "very good": situational openers allowed, never a chime
@@ -44,7 +46,8 @@ LIGHT_MODES = {"auto", "music", "theme"}
 BUILTIN_THEMES = {"AURUM", "ARGENT", "IRON", "VERDIGRIS", "MERCURY", "LEAD",
                   "SOLAR", "ARCTIC", "MARK III", "MATRIX", "STARK", "VIBRANIUM"}
 
-G = lambda gid, kind, keys, orrin, selene: {"id": gid, "kind": kind, "keys": keys, "orrin": orrin, "selene": selene}
+G = lambda gid, kind, keys, orrin, selene, skins=None: {"id": gid, "kind": kind, "keys": keys, "orrin": orrin, "selene": selene,
+                                                       "skins": skins or {}}
 
 GROUPS = [
     # ── the most-said lines (Stage 0 counts, 30 days) ──
@@ -196,6 +199,37 @@ GROUPS = [
     G("dj_still_building", "info", ["I'm still putting the last set together, sir."],
       ["I'm still putting the last set together, sir.", "The last set isn't finished yet."],
       ["I'm still putting the last set together.", "The last set is still forming."]),
+
+    # ── combat (gaming) mode: ALCHEMOS calls it the athanor, the furnace that keeps a steady fire ──
+    G("combat_on", "ack", ["Combat mode on, sir."],
+      ["Combat mode on, sir.", "Combat mode engaged.", "Combat mode, sir."],
+      ["Combat mode on.", "Combat mode, then.", "Engaged."],
+      {"alchemos": {"orrin": ["The athanor is lit, sir.", "Athanor kindled.", "A steady fire, sir. The athanor is lit."],
+                    "selene": ["The athanor is lit.", "Kindled.", "A steady fire now."]}}),
+    G("combat_off", "ack", ["Combat mode off, sir."],
+      ["Combat mode off, sir.", "Combat mode disengaged.", "Standing down, sir."],
+      ["Combat mode off.", "Disengaged.", "Off, then."],
+      {"alchemos": {"orrin": ["The athanor is banked, sir.", "Athanor banked.", "Banked, sir. The work resumes."],
+                    "selene": ["Banked.", "The athanor rests.", "The fire is banked."]}}),
+    G("combat_already_on", "info", ["Combat mode is already on, sir."],
+      ["Combat mode is already on, sir.", "Combat mode is on already."],
+      ["Combat mode is on already.", "Already engaged."],
+      {"alchemos": {"orrin": ["The athanor is already lit, sir.", "It's lit already."],
+                    "selene": ["The athanor is lit already.", "Already kindled."]}}),
+    G("combat_already_off", "info", ["Combat mode is already off, sir."],
+      ["Combat mode is already off, sir.", "Combat mode is off already."],
+      ["Combat mode is off already.", "Already off."],
+      {"alchemos": {"orrin": ["The athanor is already banked, sir.", "It's banked already."],
+                    "selene": ["The athanor is banked already.", "Already banked."]}}),
+    G("combat_held", "error", ["Combat mode stayed on, so I've let go of the window, sir. Ask me again after."],
+      ["Combat mode stayed on, so I've let go of the window, sir. Ask me again after.",
+       "Combat mode is still on, so I've released the window. Ask me again after."],
+      ["Combat mode stayed on, so I let the window go. Ask again after.",
+       "Combat mode held, so the window is yours again. Ask after."],
+      {"alchemos": {"orrin": ["The athanor stayed lit, so I've let go of the window, sir. Ask me again once it's banked.",
+                              "The athanor is still lit, so I've released the window. Ask me again once it's banked."],
+                    "selene": ["The athanor stayed lit, so I let the window go. Ask again once it's banked.",
+                               "The athanor held its fire, so the window is yours again. Ask once it's banked."]}}),
 ]
 
 # situational openers: (ORRIN, ORRIN when the line already says "sir", SELENE)
@@ -220,6 +254,16 @@ def _template(key):
         pos = m.end()
     return re.compile("^" + out + re.escape(key[pos:]) + "$"), names
 
+
+# Fixed words that aren't spoken (HUD tool labels, the control status, a waiting task's note), per skin: skinned()
+SKINNED = {
+    "alchemos": {
+        "COMBAT → ON": "ATHANOR → KINDLE", "COMBAT → OFF": "ATHANOR → BANK", "COMBAT → STATUS": "ATHANOR → STATUS",
+        "PAUSED · COMBAT MODE": "PAUSED · THE ATHANOR IS LIT",
+        "Waiting: combat mode is on. It starts when combat mode ends.":
+            "Waiting: the athanor is lit. It starts once the athanor is banked.",
+    },
+}
 
 EXACT = {}            # canonical text → group
 TEMPLATES = []        # (regex, fields, group), in GROUPS order
@@ -290,12 +334,29 @@ def group_id(text):
     return g["id"] if g else None
 
 
-def variants(text, who):
+def _opts(g, who, skin):
+    """g's variants for who in skin (an id, or a callable giving one, asked only when g has skin variants)."""
+    if g["skins"] and skin is not None:
+        sid = skin() if callable(skin) else skin
+        own = (g["skins"].get(sid) or {}).get(who)
+        if own:
+            return own, sid
+    return g[who], ""
+
+
+def variants(text, who, skin=None):
     """Every variant text could be said as by who (for the cache warm-up and tests)."""
     g, values = match(text)
     if not g:
         return [text]
-    return [_cap(v.format(**values)) for v in g[who]]
+    return [_cap(v.format(**values)) for v in _opts(g, who, skin)[0]]
+
+
+def skinned(text, skin):
+    """Fixed words that aren't spoken (HUD labels, notes) as the skin has them (SKINNED), else text unchanged.
+    skin: an id or a callable giving one."""
+    sid = skin() if callable(skin) else skin
+    return SKINNED.get(sid, {}).get(str(text), text)
 
 
 def _cap(line):
@@ -330,8 +391,9 @@ def _situation(g, key, who, line):
     return o[1] if re.search(r"\bsir\b", line) else o[0]
 
 
-def pick(text, who):
-    """A variant of a known line for who (orrin | selene), or None if text isn't one."""
+def pick(text, who, skin=None):
+    """A variant of a known line for who (orrin | selene), or None if text isn't one. skin: the skin's id (or a
+    callable giving it), for groups with per-skin variants."""
     g, values = match(text)
     if not g:
         return None
@@ -341,11 +403,11 @@ def pick(text, who):
         hit = _sticky.get(key)
         if hit and now - hit[1] < STICKY_S:
             return hit[0]
-        opts = g[who]
-        last = _last.get((g["id"], who))
+        opts, sid = _opts(g, who, skin)
+        last = _last.get((g["id"], who, sid))
         idx = [i for i in range(len(opts)) if i != last] or [0]
         i = rng.choice(idx)
-        _last[(g["id"], who)] = i
+        _last[(g["id"], who, sid)] = i
         line = _cap(opts[i].format(**values))
         opener = _situation(g, _repeat_key(g, values), who, line)
         if opener:

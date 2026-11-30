@@ -1,5 +1,5 @@
-// "COMBAT MODE ENGAGED / DISENGAGED" banner, in the volume pop-up's style,
-// on the screen you're on. Click-through; unmaps once faded so it never sits
+// Combat mode's banner ("COMBAT MODE ENGAGED / DISENGAGED", ALCHEMOS: "ATHANOR KINDLED / BANKED"; the skin's
+// text.combat and combatOn / combatOff icons), in the volume pop-up's style, on the screen you're on. Click-through; unmaps once faded so it never sits
 // over a fullscreen game.
 import QtQuick
 import Quickshell
@@ -27,11 +27,13 @@ PanelWindow {
 
     readonly property bool on: GameMode.active
     readonly property color accent: GameMode.batteryWarn ? "#ff5f5f" : (on ? Theme.secondary : Theme.primary)
-    readonly property string sub: !on ? "SYSTEMS RESTORED · HUD ONLINE"
-        : GameMode.batteryWarn ? "ON BATTERY · BALANCED PROFILE · PLUG IN FOR FULL POWER"
-        : [GameMode.owns.indexOf("power") >= 0 ? "PERFORMANCE PROFILE" : "",
-           GameMode.owns.indexOf("hypr") >= 0 ? "EFFECTS OFFLINE" : "",
-           Theme.cfg.gameHud ? "HUD SILENT" : ""].filter(x => x).join(" · ") || "STANDING BY FOR TARGETS"
+    readonly property var words: Skin.combat
+    readonly property string sub: !on ? words.subOff
+        : GameMode.batteryWarn ? words.subBattery
+        : [GameMode.owns.indexOf("power") >= 0 ? words.subPower : "",
+           GameMode.owns.indexOf("hypr") >= 0 ? words.subEffects : "",
+           Theme.cfg.gameHud ? words.subSilent : ""].filter(x => x).join(" · ") || words.subIdle
+    readonly property string icon: on ? "combatOn" : "combatOff"
 
     Rectangle {
         Engraving { visible: Style.engraved; fillAlpha: 0.92; corners: []; notch: 12; emberColor: toast.accent }     // engraved skins: the plate (Engraving.qml)
@@ -58,7 +60,7 @@ PanelWindow {
             }
         }
 
-        // Crosshair badge
+        // Badge: the skin's icon, else the crosshairs / gamepad
         Rectangle {
             id: badge
             width: 60; height: 60; radius: 30
@@ -72,7 +74,9 @@ PanelWindow {
                 width: 46; height: 46; radius: 23
                 color: Qt.rgba(toast.accent.r, toast.accent.g, toast.accent.b, toast.on ? 0.16 : 0.06)
             }
+            SkinIcon { anchors.centerIn: parent; name: toast.icon; color: toast.accent; size: 30 }
             Text {
+                visible: !Style.hasIcon(toast.icon)
                 anchors.centerIn: parent
                 text: String.fromCodePoint(toast.on ? 0xF0170 : 0xF0297)   // crosshairs / gamepad
                 color: toast.accent
@@ -86,7 +90,7 @@ PanelWindow {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 6
             Text {
-                text: toast.on ? "COMBAT MODE ENGAGED" : "COMBAT MODE DISENGAGED"
+                text: toast.on ? toast.words.toastOn : toast.words.toastOff
                 color: toast.on ? Theme.text : Theme.textSoft
                 font.family: Style.fonts.label; font.pixelSize: 19; font.bold: true; font.letterSpacing: 3
             }

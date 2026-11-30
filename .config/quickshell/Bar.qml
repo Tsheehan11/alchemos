@@ -38,7 +38,7 @@ PanelWindow {
         if (!compact) return null;
         const items = [["orrin", orrinTxt], ["cpu", cpuStat], ["gpu", gpuStat], ["ram", ramStat], ["battery", batStat],
                        ["vpn", vpnTxt], ["vpn", vpnRow], ["ipad", ipadTxt], ["ipad", ipadRow], ["hyprfix", fixTxt],
-                       ["saver", saverTxt], ["peek", peekTxt], ["combat", combatTxt]];
+                       ["saver", saverTxt], ["peek", peekTxt], ["combat", combatTxt], ["combat", combatRow]];
         const c = items.filter(e => e[1].want).map(e => ({ key: e[0], w: e[1].implicitWidth }));
         for (let i = 0; i < indicatorRep.count; i++) {
             const it = indicatorRep.itemAt(i);
@@ -297,13 +297,27 @@ PanelWindow {
             Text { id: fixTxt; readonly property bool want: bar.isMain && HyprFix.pending; visible: want && bar.fits("hyprfix"); text: HyprFix.label; color: Theme.secondary; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 }
             Text { id: saverTxt; readonly property bool want: PowerMode.saver; visible: want && bar.fits("saver"); text: "SAVER"; color: Theme.secondary; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 }
             Text { id: peekTxt; readonly property bool want: Peek.active; visible: want && bar.fits("peek"); text: "PEEK"; color: Theme.secondary; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 }
+            // combat mode: the skin's combatOn icon and words (text.combat), else the crosshairs glyph
             Text {
                 id: combatTxt
-                readonly property bool want: GameMode.active
+                readonly property bool want: GameMode.active && !Style.hasIcon("combatOn")
                 visible: want && bar.fits("combat")
-                text: String.fromCodePoint(0xF0170) + (GameMode.batteryWarn ? " COMBAT · BATTERY" : " COMBAT")
+                text: String.fromCodePoint(0xF0170) + " " + (GameMode.batteryWarn ? Skin.combat.barBattery : Skin.combat.bar)
                 color: GameMode.batteryWarn ? "#ff5f5f" : Theme.secondary
                 font.family: Style.fonts.body; font.pixelSize: 12; font.bold: true; font.letterSpacing: 2
+            }
+            Row {
+                id: combatRow
+                readonly property bool want: GameMode.active && Style.hasIcon("combatOn")
+                visible: want && bar.fits("combat")
+                spacing: 5
+                readonly property color tone: GameMode.batteryWarn ? "#ff5f5f" : Theme.secondary
+                SkinIcon { anchors.verticalCenter: parent.verticalCenter; name: "combatOn"; color: parent.tone; size: 15 }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: GameMode.batteryWarn ? Skin.combat.barBattery : Skin.combat.bar
+                    color: parent.tone; font.family: Style.fonts.label; font.pixelSize: 12; font.bold: true; font.letterSpacing: 2
+                }
             }
             // the skin's status icons (Style.barIndicators; none in the base look)
             Repeater {

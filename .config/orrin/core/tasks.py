@@ -20,6 +20,7 @@ import time
 import orrin_db as db  # noqa: E402
 
 from . import config as C
+from . import persona
 from .brain import Brain
 
 MAX_RUNNING = 2
@@ -94,7 +95,7 @@ class TaskManager:
                     for t in db.list_tasks(status="queued"):
                         if t["id"] not in self.held:
                             self.held.add(t["id"])
-                            self._line(t["id"], "note", "Waiting: combat mode is on. It starts when combat mode ends.")
+                            self._line(t["id"], "note", persona.skinned("Waiting: combat mode is on. It starts when combat mode ends."))
                             self._push(t["id"])
                     continue
                 if len(self.running) >= MAX_RUNNING:

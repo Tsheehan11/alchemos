@@ -46,6 +46,17 @@ ShellRoot {
         ["shot-calm", 900, 560, shotFx, { t: 0.5, calm: true }],
         ["control", 900, 1000, "ControlCenter.qml", { modelData: root.screenOf(900, 1000), wifiOn: true, ssid: "HOME-5G", btOn: true, brightness: 0.7, powerProfile: "balanced" }, { arm: () => LauncherState.controlOpen = true }],
         // Seasons: the WINTER pack on (mocks/Season.qml forced for every "season-" render), in this skin's look
+        // combat mode: the toast (on / off), the bar's marker and the telemetry wall, in this skin's wording
+        ["combat-toast", 520, 92, "GameToast.qml", { modelData: root.screenOf(520, 92) },
+            { pre: () => { GameMode.active = true; GameMode.showing = true; }, settle: 900 }],
+        ["combat-toast-off", 520, 92, "GameToast.qml", { modelData: root.screenOf(520, 92) },
+            { pre: () => { GameMode.showing = true; }, settle: 900 }],
+        ["combat-bar", 1600, 34, "Bar.qml", { modelData: root.screenOf(1600, 34) }, { pre: () => { GameMode.active = true; }, settle: 900 }],
+        ["combat-bar-battery", 1600, 34, "Bar.qml", { modelData: root.screenOf(1600, 34) },
+            { pre: () => { GameMode.active = true; GameMode.batteryWarn = true; }, settle: 900 }],
+        ["combat-telemetry", 960, 920, "CombatTelemetry.qml", { screenName: "DP-1" }, { pre: () => { GameMode.active = true; Telemetry.cpuThrottling = false; }, settle: 900 }],
+        ["combat-telemetry-hot", 960, 920, "CombatTelemetry.qml", { screenName: "DP-1" },
+            { pre: () => { GameMode.active = true; Telemetry.cpuThrottling = true; Telemetry.gpuThrottling = true; Telemetry.gpuReasons = ["thermal"]; Telemetry.fans = []; }, settle: 900 }],
         ["season-bar", 1600, 34, "Bar.qml", { modelData: root.screenOf(1600, 34) }, { settle: 900 }],
         ["season-frames", 760, 320, seasonFrames, {}],
         ["season-overlay", 1600, 1000, seasonOverlay, {}],
@@ -67,6 +78,9 @@ ShellRoot {
         Perf.liveAll = false; Perf.time = 0; Theme.presetIndex = 0;
         PowerMode.saver = false; Peek.active = false; GameMode.active = false; HyprFix.pending = false; HyprFix.label = "";
         IPad.on = false; IPad.title = "IPAD"; IPad.label = ""; VPN.blocked = false; Roles.many = false;
+        GameMode.showing = false; GameMode.batteryWarn = false;
+        Telemetry.cpuThrottling = false; Telemetry.gpuThrottling = false; Telemetry.gpuReasons = [];
+        Telemetry.fans = [{ label: "CPU", rpm: 4120 }, { label: "GPU", rpm: 3870 }];
         if (typeof Season !== "undefined" && "forced" in Season) Season.forced = root.loading.indexOf("season-") === 0;
         LauncherState.open = false; LauncherState.overviewOpen = false; LauncherState.controlOpen = false;
     }
