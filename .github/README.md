@@ -164,6 +164,7 @@ watcher; the HUD starts Orrin (the service) when docked.
 | `Super + Shift + Q` | Fully quit the focused app (`alchemos-quit`): Steam gets `steam -shutdown`, anything else SIGTERM, then SIGKILL after 3 s. Never touches Quickshell, Hyprland or Orrin |
 | `Super + ←↑→↓` | Move focus (`+ Shift`: move window) |
 | `Super + 1…9` | Workspace (`+ Shift`: send window there) |
+| `Super + 0` | Workspace 10, the iPad screen's own (`+ Shift`: send window there) |
 | `Super + drag` | Left: move window · right: resize |
 | `Super + Shift + M` | Exit Hyprland |
 | Media / volume / brightness keys | wpctl / playerctl / brightnessctl, with the HUD's pop-up |

@@ -54,6 +54,9 @@ for ws = 1, 9 do
     bind(tostring(ws),           hl.dsp.focus({ workspace = ws }))
     bind("SHIFT + " .. ws,       hl.dsp.window.move({ workspace = ws, follow = true }))
 end
+-- Workspace 10: the iPad screen's own (alchemos-ipad)
+bind("0",         hl.dsp.focus({ workspace = 10 }))
+bind("SHIFT + 0", hl.dsp.window.move({ workspace = 10, follow = true }))
 
 -- Mouse: Super + drag to move/resize. 0.56 ignores `mouse` (drag() / resize() wait for the
 -- button release themselves); newer Hyprland needs it, so it stays.

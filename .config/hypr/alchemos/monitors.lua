@@ -33,3 +33,20 @@ if ok and type(rules) == "table" then
         if type(rule) == "table" then pcall(hl.monitor, rule) end
     end
 end
+
+-- ── iPad screen (alchemos-ipad) ──────────────
+-- While the iPad screen is on there's a headless output named IPAD (Sunshine streams it to
+-- Moonlight on the iPad), right of the rightmost screen. Workspace 10 (Super + 0) is its own.
+-- Its mode (full / battery saver) and the Sunshine touch / pen devices pinned to it come from
+-- $XDG_RUNTIME_DIR/alchemos-ipad/monitor.lua, written by alchemos-ipad, so a reload keeps them.
+-- It isn't part of any display profile.
+hl.workspace_rule({ workspace = "10", monitor = "IPAD", default = true })
+local runtime = os.getenv("XDG_RUNTIME_DIR")
+local ipadChunk = runtime and loadfile(runtime .. "/alchemos-ipad/monitor.lua")
+local okIpad, ipad = pcall(ipadChunk or function() return nil end)
+if okIpad and type(ipad) == "table" then
+    if type(ipad.monitor) == "table" then pcall(hl.monitor, ipad.monitor) end
+    for _, dev in ipairs(type(ipad.devices) == "table" and ipad.devices or {}) do
+        if type(dev) == "table" then pcall(hl.device, dev) end
+    end
+end
