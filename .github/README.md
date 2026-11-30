@@ -59,7 +59,7 @@ ttf-jetbrains-mono-nerd networkmanager bluez-utils uv librsvg hyprcursor python-
 ```
 
 Hyprland 0.56 or newer: the config is Lua (`~/.config/hypr/hyprland.lua`, see
-[Hyprland config](#hyprland-config-lua)). hyprlock, hypridle and xdph still use their own `.conf` files.
+[Hyprland config](#hyprland-config-lua)). hyprlock, hypridle and xdph still use their own `.conf` files (xdph's is written from a template in step 2).
 
 The AlchemOS headings use **Cinzel** (SIL OFL, `~/.local/share/fonts/cinzel/`, in this repo with its
 licence; run `fc-cache -f` after cloning) and the alchemical signs use `noto-fonts` (Noto Sans Symbols / Symbols 2).
@@ -105,6 +105,13 @@ echo '.config/Code/User/settings.json filter=alchemos-code-theme' >> ~/.alchemos
 printf '%s\n' .config/hypr/hyprlock.conf '.config/hypr/alchemos-lock-bg-*' .config/hypr/alchemos/display-profile.lua \
   .config/kitty/alchemos-theme.conf .config/govee/theme.json .config/quickshell/widgets.json \
   .config/orrin/.venv/ >> ~/.alchemos/info/exclude
+```
+
+Some programs don't expand `~` or `$HOME` in their config, so those files are templates with a
+`@HOME@` placeholder. Write the real file from each (they're ignored, so they never get committed):
+
+```sh
+sed "s|@HOME@|$HOME|g" ~/.config/hypr/xdph.conf.in > ~/.config/hypr/xdph.conf   # the screen-share picker
 ```
 
 Day to day: `alc status`, `alc add -p …`, `alc commit`, `alc push` (straight to `main`).

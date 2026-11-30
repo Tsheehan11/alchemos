@@ -4,3 +4,5 @@ __pycache__/
 # Heroic launcher state: accounts and tokens, and config.json / GamesConfig/ hold this machine's paths.
 # Heroic writes all of it itself; set it up in the app (README: "Heroic (Epic games)").
 .config/heroic/
+# Written from xdph.conf.in by the install step (holds this machine's home path)
+.config/hypr/xdph.conf
