@@ -1,3 +1,6 @@
 # Python bytecode never belongs in the repo (a patch once carried a .pyc in; see 4cbbd96a)
 __pycache__/
 *.pyc
+# Heroic launcher state: accounts and tokens, and config.json / GamesConfig/ hold this machine's paths.
+# Heroic writes all of it itself; set it up in the app (README: "Heroic (Epic games)").
+.config/heroic/

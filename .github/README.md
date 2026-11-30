@@ -931,6 +931,16 @@ limited to the REISUB keys (`kernel.sysrq = 244`), the safe way out of a frozen 
 | `/etc/systemd/system/windows-mount-notify.service` | `hypr/system/windows-mount-notify.service` |
 | `/usr/local/bin/windows-mount-notify` (root-owned) | `hypr/system/windows-mount-notify` |
 
+**Heroic (Epic games).** Heroic's settings aren't in this repo: they hold account data and this
+machine's paths, and Heroic rewrites them itself. To set it up the same way, in Heroic: Settings →
+Game Defaults → Wine/Proton → add `/usr/share/steam/compatibilitytools.d/proton-cachyos-slr/proton` as a
+custom Proton (Heroic doesn't scan that folder) and make it the default; turn on Esync, Fsync,
+GameMode (it starts combat mode, see `gamemode.ini`), DXVK and VKD3D auto-install; default install
+path `/mnt/windows/Program Files/Epic Games`; prefixes under `~/Games/Heroic/Prefixes/<title>`. Games
+already on the Windows drive are imported in place (Add Game → import). The HUD writes
+`~/.config/heroic/themes/alchemos.css` with the theme colours: pick it under Settings → Appearance.
+Under umu a game's window class is `steam_app_0`, which combat mode already recognises.
+
 Installed by hand (`sudo install …`, then `systemctl daemon-reload` and `sysctl --system`).
 
 **Lid.** Docked, closing the lid does nothing. Undocked, `hypr/lid.sh` shuts the doors, waits for
