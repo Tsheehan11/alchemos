@@ -1,0 +1,15 @@
+# AlchemOS iPad screen: the headless IPAD output, the network path and Sunshine, for as long as
+# the iPad screen is on. Started and stopped by `alchemos-ipad on|off` (the HUD tile, `qs ipc call
+# ipad …`, Orrin); never enabled at login. See ~/.config/alchemos-ipad/alchemos-ipad.
+[Unit]
+Description=AlchemOS iPad screen
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/alchemos-ipad run
+# Safety net: undo everything (output, hotspot, firewall, band change) even after a crash
+ExecStopPost=%h/.local/bin/alchemos-ipad cleanup
+KillMode=mixed
+TimeoutStopSec=45
+Restart=no

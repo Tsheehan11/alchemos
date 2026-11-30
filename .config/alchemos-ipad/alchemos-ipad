@@ -1,0 +1,854 @@
+#!/usr/bin/env python3
+"""alchemos-ipad: the iPad as an extra screen (Hyprland headless output + Sunshine → Moonlight).
+
+Usage:
+  alchemos-ipad on [lan|link|tailnet]   turn the iPad screen on (path: chosen automatically if not given)
+  alchemos-ipad off
+  alchemos-ipad toggle
+  alchemos-ipad status                  state as JSON (the HUD reads the same file)
+  alchemos-ipad mode full|saver         resolution for battery saver (config.json "full" / "saver")
+  alchemos-ipad pin <PIN>               pair Moonlight: the PIN it shows after "add host"
+  alchemos-ipad tailnet-login           one-time Tailscale login on this laptop
+  alchemos-ipad cleanup [--stale]       undo everything (the service's ExecStopPost; --stale = only if nothing runs)
+  alchemos-ipad run                     the supervisor (alchemos-ipad.service ExecStart), not for direct use
+
+How a connection is chosen when the screen turns on:
+  LAN      the default gateway is a home router (the Govee gate's home_gateways). Sunshine's ports
+           are opened on that subnet only, by the root helper, and closed again on off.
+  LINK     a hotspot "ALCHEMOS-LINK" next to the current Wi-Fi connection, on its channel (the card
+           allows one channel). On a DFS channel the hotspot can't start, so the connection is moved
+           to 2.4 GHz for as long as the screen is on (an in-memory NetworkManager change, recorded in
+           ~/.local/state/alchemos-ipad/band.json and undone on off, suspend, logout, crash).
+  TAILNET  Tailscale (tailscaled runs only while the screen is on). Usually relayed on eduroam.
+
+Everything stops when it's off: the output is removed, Sunshine, the hotspot and tailscaled stop.
+Root work (hotspot, firewall, tailscaled) goes through /usr/local/bin/alchemos-ipad-net, a fixed set
+of subcommands allowed by /etc/sudoers.d/alchemos-ipad. State: $XDG_RUNTIME_DIR/alchemos-ipad/state.json.
+"""
+import fcntl, json, os, secrets, signal, socket, ssl, struct, subprocess, sys, threading, time
+from pathlib import Path
+
+HOME = Path.home()
+CFG_DIR = Path(os.environ.get("ALCHEMOS_IPAD_DIR", Path(__file__).resolve().parent))
+CONFIG = CFG_DIR / "config.json"
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "alchemos-ipad"
+STATE, REQUEST, LOCK = RUNTIME / "state.json", RUNTIME / "request.json", RUNTIME / "lock"
+MONITOR_LUA = RUNTIME / "monitor.lua"          # read by hypr/alchemos/monitors.lua, so a reload keeps the mode
+PERSIST = Path(os.environ.get("ALCHEMOS_IPAD_STATE", HOME / ".local/state/alchemos-ipad"))
+BAND = PERSIST / "band.json"                    # survives logout: the temporary band change to undo
+WEBUI = PERSIST / "webui.json"                  # Sunshine web UI login (0600, never in the repo)
+GOVEE_CONFIG = HOME / ".config/govee/config.json"
+HELPER = "/usr/local/bin/alchemos-ipad-net"
+UNIT, SUNSHINE_UNIT = "alchemos-ipad.service", "alchemos-sunshine.service"
+WIFI = os.environ.get("ALCHEMOS_IPAD_WIFI", "wlan0")
+LINK_ADDR = "10.42.77.1"                        # the hotspot's own address (fixed in the root helper too)
+PORT = 47989                                    # Moonlight's default; nothing to type after the address
+WEBUI_PORT = 47990
+
+DEFAULTS = {"output": "IPAD", "workspace": 10,
+            "full": {"mode": "2732x2048@60", "scale": 2}, "saver": {"mode": "2049x1536@30", "scale": 1.5},
+            "link_max_bitrate_kbps": 20000, "tailnet": True}
+
+
+# ── small helpers ──
+def run(cmd, timeout=20, input=None):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, input=input)
+        return r.returncode, (r.stdout or "").strip(), (r.stderr or "").strip()
+    except FileNotFoundError:
+        return 127, "", f"{cmd[0]} not installed"
+    except subprocess.TimeoutExpired:
+        return 124, "", f"{cmd[0]} timed out"
+
+
+def log(msg):
+    print(f"alchemos-ipad: {msg}", file=sys.stderr, flush=True)
+
+
+def read_json(path, default=None):
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, data, mode=0o644):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w") as f:
+        f.write(json.dumps(data, indent=1))
+    tmp.replace(path)                               # atomic: the HUD never reads half a file
+
+
+def config():
+    c = dict(DEFAULTS)
+    c.update({k: v for k, v in (read_json(CONFIG, {}) or {}).items() if not k.startswith("_")})
+    return c
+
+
+def state():
+    return read_json(STATE, {}) or {"state": "off"}
+
+
+def set_state(**kw):
+    s = state() if kw.pop("_merge", True) else {}
+    s.update(kw)
+    s["updated"] = time.time()
+    write_json(STATE, s)
+    return s
+
+
+def helper(cmd, timeout=30):
+    """The root helper, through sudo -n (never prompts). (rc, output)."""
+    if not Path(HELPER).exists():
+        return 127, f"{HELPER} not installed (see the sudo block in the README)"
+    rc, out, err = run(["sudo", "-n", HELPER, cmd], timeout)
+    return rc, (out + ("\n" + err if err else "")).strip()
+
+
+# ── Wi-Fi: channel rules for an AP next to the station (Intel AX211: one channel for both) ──
+def classify(freq, flags=()):
+    """MHz + the phy's flags for that channel → (band, verdict). verdict: ok = the hotspot may run
+    there; noap = it may not (DFS, "No IR", disabled, or 6 GHz) → move to 2.4 GHz; none = no Wi-Fi.
+    "No IR" channels (5 GHz 36–48 and all of 6 GHz here) would only allow an AP next to the
+    station (IR-concurrent); they're treated as unusable, like DFS."""
+    if not freq:
+        return "", "none"
+    f = int(freq)
+    band = "2.4G" if 2400 <= f <= 2500 else "6G" if 5925 <= f <= 7125 else "5G" if 4900 <= f < 5925 else ""
+    if band in ("", "6G") or set(flags) & {"no-ir", "radar", "disabled"}:
+        return band, "noap"
+    if band == "5G" and not 5735 <= f <= 5835 and 5250 < f <= 5730:     # DFS 52–144, even if unflagged
+        return band, "noap"
+    return band, "ok"
+
+
+def phy_flags(freq, dev=WIFI):
+    """{"no-ir", "radar", "disabled"} that `iw phy` lists for the channel at freq MHz."""
+    rc, info, _ = run(["iw", "dev", dev, "info"], 5)
+    phy = next((f"phy{l.split()[1]}" for l in info.splitlines() if l.strip().startswith("wiphy")), "phy0")
+    rc, out, _ = run(["iw", "phy", phy, "channels"], 5)
+    return parse_phy_flags(out, freq) if rc == 0 else {"no-ir"}      # unknown = not usable
+
+
+def parse_phy_flags(text, freq):
+    flags, inside = set(), False
+    for line in text.splitlines():
+        t = line.strip()
+        if t.startswith("* "):
+            if inside:
+                break
+            inside = t.startswith(f"* {int(freq)} MHz")
+            if inside and "(disabled)" in t:
+                flags.add("disabled")
+        elif inside:
+            if t.lower().replace("-", " ") == "no ir":
+                flags.add("no-ir")
+            elif t.startswith("Radar detection"):
+                flags.add("radar")
+    return flags
+
+
+def channel_of(freq):
+    f = int(freq)
+    if f == 2484:
+        return 14
+    if 2400 <= f < 2484:
+        return (f - 2407) // 5
+    if 5925 <= f <= 7125:
+        return (f - 5950) // 5
+    return (f - 5000) // 5
+
+
+def wifi_link(dev=WIFI):
+    """{connected, freq, ssid} for the station interface."""
+    rc, out, _ = run(["iw", "dev", dev, "link"], 5)
+    if rc != 0 or "Not connected" in out:
+        return {"connected": False, "freq": 0, "ssid": ""}
+    freq, ssid = 0, ""
+    for line in out.splitlines():
+        line = line.strip()
+        if line.startswith("freq:"):
+            try:
+                freq = int(float(line.split()[1]))
+            except (IndexError, ValueError):
+                pass
+        elif line.startswith("SSID:"):
+            ssid = line[5:].strip()
+    return {"connected": freq > 0, "freq": freq, "ssid": ssid, "flags": phy_flags(freq, dev) if freq else set()}
+
+
+def nm_connection(dev=WIFI):
+    """(uuid, name) of the NetworkManager connection on dev, or ("", "")."""
+    rc, out, _ = run(["nmcli", "-g", "GENERAL.CON-UUID,GENERAL.CONNECTION", "dev", "show", dev], 5)
+    lines = out.splitlines() if rc == 0 else []
+    return (lines[0].strip(), lines[1].strip()) if len(lines) >= 2 and lines[0].strip() else ("", "")
+
+
+# ── home detection: the same rule as the Govee gate (alchemos-govee at_home) ──
+def _default_gateways():
+    gws = set()
+    try:
+        for line in Path("/proc/net/route").read_text().splitlines()[1:]:
+            f = line.split()
+            if len(f) > 3 and f[1] == "00000000" and int(f[3], 16) & 2:
+                gws.add(socket.inet_ntoa(struct.pack("<L", int(f[2], 16))))
+    except (OSError, ValueError):
+        pass
+    return gws
+
+
+def _arp():
+    out = {}
+    try:
+        for line in Path("/proc/net/arp").read_text().splitlines()[1:]:
+            f = line.split()
+            if len(f) >= 4 and f[3] != "00:00:00:00:00:00":
+                out[f[0]] = f[3].lower()
+    except OSError:
+        pass
+    return out
+
+
+def gateway_macs():
+    gws = _default_gateways()
+    if not gws:
+        return set()
+    arp = _arp()
+    if not all(g in arp for g in gws):              # nudge the kernel to resolve the router's MAC
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        for g in gws:
+            try:
+                s.sendto(b"", (g, 9))
+            except OSError:
+                pass
+        s.close()
+        time.sleep(0.3)
+        arp = _arp()
+    return {arp[g] for g in gws if g in arp}
+
+
+def home_gateways():
+    return {m.lower() for m in (read_json(GOVEE_CONFIG, {}) or {}).get("home_gateways") or []}
+
+
+def at_home():
+    """Unlike the Govee gate, no saved home = not home: Sunshine's ports never open by default."""
+    homes = home_gateways()
+    return bool(homes) and bool(gateway_macs() & homes)
+
+
+def lan_address():
+    """This laptop's address on the default route's interface."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("192.0.2.1", 9))                 # TEST-NET: nothing is sent
+        return s.getsockname()[0]
+    except OSError:
+        return ""
+    finally:
+        s.close()
+
+
+def choose_path(home, link, tailnet_ok, want=""):
+    """The order of paths to try: lan | link | link24 | tailnet. link = hotspot on the current
+    channel (only where classify() says ok); link24 = move the connection to 2.4 GHz first."""
+    if want == "lan":
+        return ["lan"]
+    if want == "tailnet":
+        return ["tailnet"]
+    if home and want != "link":
+        return ["lan"]
+    order = []
+    if link.get("connected"):
+        verdict = classify(link.get("freq"), link.get("flags", ()))[1]
+        order.append("link" if verdict == "ok" else "link24")
+    if tailnet_ok and want != "link":
+        order.append("tailnet")
+    return order
+
+
+# ── temporary 2.4 GHz band for the hotspot (undone on off / suspend / logout / crash) ──
+def band_force_24(uuid, name):
+    rc, before, _ = run(["nmcli", "-g", "802-11-wireless.band", "connection", "show", uuid], 5)
+    rc_f, files, _ = run(["nmcli", "-t", "-f", "UUID,FILENAME", "connection", "show"], 5)
+    fname = next((l.split(":", 1)[1] for l in files.splitlines() if l.startswith(uuid + ":")), "")
+    write_json(BAND, {"uuid": uuid, "name": name, "band": before if rc == 0 else "", "file": fname,
+                      "at": time.time()}, 0o600)
+    rc, _, err = run(["nmcli", "connection", "modify", "--temporary", uuid, "802-11-wireless.band", "bg"], 10)
+    if rc != 0:
+        band_restore(reconnect=False)
+        return False, err or "nmcli modify failed"
+    rc, _, err = run(["nmcli", "--wait", "45", "connection", "up", uuid], 50)
+    if rc != 0:
+        band_restore(reconnect=True)
+        return False, err or "couldn't reconnect on 2.4 GHz"
+    for _ in range(20):
+        l = wifi_link()
+        if l["connected"] and classify(l["freq"], l["flags"]) == ("2.4G", "ok"):
+            return True, ""
+        time.sleep(0.5)
+    band_restore(reconnect=True)
+    return False, "the network has no 2.4 GHz access point here"
+
+
+def band_restore(reconnect=True):
+    """Put the connection's band back as saved on disk. reconnect: bring it up again so it returns
+    to its usual band now (a ~2 s drop) instead of at the next roam."""
+    b = read_json(BAND)
+    if not b:
+        return False
+    uuid = b.get("uuid", "")
+    ok = False
+    if b.get("file"):                               # reload from disk: drops the in-memory change exactly
+        ok = run(["nmcli", "connection", "load", b["file"]], 10)[0] == 0
+    if not ok:
+        ok = run(["nmcli", "connection", "modify", "--temporary", uuid,
+                  "802-11-wireless.band", b.get("band") or ""], 10)[0] == 0
+    if ok:
+        BAND.unlink(missing_ok=True)
+        log(f"restored the Wi-Fi band of {b.get('name') or uuid}")
+        if reconnect and nm_connection()[0] == uuid:
+            run(["nmcli", "--wait", "30", "connection", "up", uuid], 35)
+    return ok
+
+
+# ── Hyprland ──
+def hypr_monitors():
+    rc, out, _ = run(["hyprctl", "monitors", "all", "-j"], 5)
+    try:
+        return json.loads(out) if rc == 0 else None
+    except ValueError:
+        return None
+
+
+def lua_str(s):
+    return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def right_of(mons, name):
+    """Logical position just right of the rightmost other screen, top-aligned with it."""
+    best = None
+    for m in mons or []:
+        if m.get("name") == name or m.get("disabled") or str(m.get("mirrorOf", "none")) not in ("none", "", "None"):
+            continue
+        scale = m.get("scale") or 1
+        w, h = (m["height"], m["width"]) if m.get("transform", 0) % 2 else (m["width"], m["height"])
+        edge = m["x"] + round(w / scale)
+        if best is None or edge > best[0]:
+            best = (edge, m["y"])
+    return f"{best[0]}x{best[1]}" if best else "0x0"
+
+
+def monitor_spec(cfg, mode_name, position):
+    m = cfg["saver"] if mode_name == "saver" else cfg["full"]
+    return {"output": cfg["output"], "mode": m["mode"], "position": position, "scale": m["scale"]}
+
+
+def spec_lua(spec):
+    return ("{ output = %s, mode = %s, position = %s, scale = %s }"
+            % (lua_str(spec["output"]), lua_str(spec["mode"]), lua_str(spec["position"]), spec["scale"]))
+
+
+def write_monitor_lua(spec=None, devices=None):
+    """$XDG_RUNTIME_DIR/alchemos-ipad/monitor.lua, applied by hypr/alchemos/monitors.lua on every
+    reload: the IPAD mode and the Sunshine touch/pen devices pinned to it."""
+    RUNTIME.mkdir(parents=True, exist_ok=True)
+    cur = read_json(RUNTIME / "monitor.json", {}) or {}
+    if spec is not None:
+        cur["monitor"] = spec
+    if devices is not None:
+        cur["devices"] = devices
+    write_json(RUNTIME / "monitor.json", cur)
+    devs = ", ".join("{ name = %s, output = %s }" % (lua_str(d["name"]), lua_str(d["output"])) for d in cur.get("devices", []))
+    text = "-- written by alchemos-ipad while the iPad screen is on\nreturn {\n"
+    if cur.get("monitor"):
+        text += "    monitor = " + spec_lua(cur["monitor"]) + ",\n"
+    text += "    devices = { " + devs + " },\n}\n"
+    MONITOR_LUA.write_text(text)
+
+
+def apply_monitor(spec):
+    write_monitor_lua(spec=spec)
+    return run(["hyprctl", "eval", "hl.monitor(" + spec_lua(spec) + ")"], 5)[0] == 0
+
+
+def sunshine_devices():
+    """Sunshine's virtual touchscreen and pen (inputtino "… passthrough" devices), as Hyprland names them."""
+    rc, out, _ = run(["hyprctl", "devices", "-j"], 5)
+    try:
+        d = json.loads(out) if rc == 0 else {}
+    except ValueError:
+        return []
+    names = [t.get("name", "") for t in (d.get("touch") or []) + (d.get("tablets") or [])]
+    return sorted({n for n in names if "passthrough" in n or "sunshine" in n})
+
+
+def pin_devices(output):
+    """Map Sunshine's touch / pen devices onto the IPAD output (once each)."""
+    names = sunshine_devices()
+    have = {d["name"] for d in (read_json(RUNTIME / "monitor.json", {}) or {}).get("devices", [])}
+    new = [n for n in names if n not in have]
+    if not new:
+        return []
+    for n in new:
+        run(["hyprctl", "eval", "hl.device({ name = %s, output = %s })" % (lua_str(n), lua_str(output))], 5)
+    write_monitor_lua(devices=[{"name": n, "output": output} for n in sorted(have | set(new))])
+    log("pinned to " + output + ": " + ", ".join(new))
+    return new
+
+
+def output_up(cfg, mode_name):
+    name = cfg["output"]
+    mons = hypr_monitors()
+    if mons is None:
+        return False, "Hyprland isn't answering"
+    if not any(m.get("name") == name for m in mons):
+        rc, out, err = run(["hyprctl", "output", "create", "headless", name], 5)
+        if rc != 0 or "ok" not in out:
+            return False, f"couldn't create the {name} output: {out or err}"
+        time.sleep(0.6)
+    pos = right_of(hypr_monitors() or mons, name)
+    if not apply_monitor(monitor_spec(cfg, mode_name, pos)):
+        return False, "Hyprland refused the monitor rule"
+    ws = int(cfg["workspace"])
+    # its own workspace: bring it home if it's still on another screen from last time
+    run(["hyprctl", "dispatch", f"hl.dsp.workspace.move({{ workspace = {ws}, monitor = {lua_str(name)} }})"], 5)
+    return True, pos
+
+
+def output_down(cfg):
+    MONITOR_LUA.unlink(missing_ok=True)
+    (RUNTIME / "monitor.json").unlink(missing_ok=True)
+    mons = hypr_monitors()
+    if mons is not None and any(m.get("name") == cfg["output"] for m in mons):
+        run(["hyprctl", "output", "remove", cfg["output"]], 5)
+
+
+def output_index(name):
+    """Sunshine's wlr capture picks a screen by index in the compositor's wl_output order."""
+    rc, out, _ = run(["wayland-info", "-i", "wl_output"], 5)
+    if rc != 0:
+        rc, out, _ = run(["wayland-info"], 8)
+    idx, inside = -1, False
+    for line in out.splitlines():
+        if line.startswith("interface:"):
+            inside = "'wl_output'" in line
+            if inside:
+                idx += 1
+        elif inside and line.strip().startswith("name:") and line.strip()[5:].strip().strip("'") == name:
+            return idx
+    return -1
+
+
+# ── Sunshine ──
+def webui_login():
+    """Sunshine's web UI login, made once (random) and kept 0600 outside the repo."""
+    w = read_json(WEBUI)
+    if w and w.get("user") and w.get("password"):
+        return w
+    w = {"user": "alchemos", "password": secrets.token_urlsafe(18)}
+    write_json(WEBUI, w, 0o600)
+    return w
+
+
+def render_conf(cfg, path, output):
+    tpl = (CFG_DIR / "sunshine.conf.in").read_text()
+    kbps = int(cfg.get("link_max_bitrate_kbps") or 0)
+    bitrate = f"# LINK hotspot: the radio is shared with the school Wi-Fi\nmax_bitrate = {kbps}" if path == "link" and kbps else ""
+    return (tpl.replace("{runtime}", str(RUNTIME)).replace("{output_name}", str(output))
+               .replace("{state_dir}", str(PERSIST)).replace("{cfg_dir}", str(CFG_DIR))
+               .replace("{bitrate_line}", bitrate))
+
+
+def sunshine_start(cfg, path):
+    # Sunshine takes the connector name (its recommended form); the IPAD output must be visible
+    # to Wayland clients first, or it would fall back to another screen
+    if output_index(cfg["output"]) < 0:
+        return False, "the IPAD output isn't visible to Wayland clients"
+    PERSIST.mkdir(parents=True, exist_ok=True)
+    os.chmod(PERSIST, 0o700)
+    conf = RUNTIME / "sunshine.conf"
+    conf.write_text(render_conf(cfg, path, cfg["output"]))
+    w = webui_login()
+    if not (PERSIST / "sunshine_state.json").exists():
+        run(["sunshine", str(conf), "--creds", w["user"], w["password"]], 20)
+    rc, _, err = run(["systemctl", "--user", "restart", SUNSHINE_UNIT], 20)
+    if rc != 0:
+        return False, f"Sunshine didn't start: {err}"
+    return True, cfg["output"]
+
+
+def sunshine_stop():
+    run(["systemctl", "--user", "stop", SUNSHINE_UNIT], 20)
+
+
+# ── paths ──
+def tailnet_up():
+    rc, out = helper("tailnet-up", 30)
+    if rc != 0:
+        return False, out or "tailscaled didn't start"
+    rc, o, e = run(["tailscale", "up", "--accept-dns=false", "--accept-routes=false", "--ssh=false",
+                    "--exit-node=", "--advertise-exit-node=false", "--timeout=25s"], 35)
+    if rc != 0:
+        if "login" in (o + e).lower() or "needslogin" in (o + e).lower():
+            return False, "Tailscale needs a login: run alchemos-ipad tailnet-login"
+        return False, (e or o or "tailscale up failed")[-200:]
+    rc, ip, _ = run(["tailscale", "ip", "-4"], 10)
+    return (True, ip.splitlines()[0]) if rc == 0 and ip else (False, "no tailnet address")
+
+
+def tailnet_peer():
+    """How the iPad is reached over the tailnet: 'direct', 'relay <region>' or ''."""
+    rc, out, _ = run(["tailscale", "status", "--json"], 10)
+    try:
+        peers = (json.loads(out).get("Peer") or {}).values() if rc == 0 else []
+    except ValueError:
+        return ""
+    for p in peers:
+        if "ipad" in (p.get("HostName", "") + p.get("OS", "")).lower() and p.get("Online"):
+            return "direct" if p.get("CurAddr") else ("relay " + p["Relay"] if p.get("Relay") else "relay")
+    return ""
+
+
+def net_up(path):
+    """Bring one path up. (ok, address or error)."""
+    if path == "lan":
+        rc, out = helper("lan-open")
+        return (True, lan_address()) if rc == 0 else (False, out or "couldn't open the LAN ports")
+    if path == "link":
+        rc, out = helper("link-up", 40)
+        return (True, LINK_ADDR) if rc == 0 else (False, out or "the hotspot didn't start")
+    if path == "link24":
+        uuid, name = nm_connection()
+        if not uuid:
+            return False, "no Wi-Fi connection to move to 2.4 GHz"
+        ok, err = band_force_24(uuid, name)
+        if not ok:
+            return False, err
+        rc, out = helper("link-up", 40)
+        if rc != 0:
+            band_restore(reconnect=True)
+            return False, out or "the hotspot didn't start on 2.4 GHz"
+        return True, LINK_ADDR
+    if path == "tailnet":
+        return tailnet_up()
+    return False, f"unknown path {path}"
+
+
+def net_down(path, reconnect=True):
+    if path == "lan":
+        helper("lan-close")
+    elif path in ("link", "link24"):
+        helper("link-down")
+        if path == "link24":
+            band_restore(reconnect=reconnect)
+    elif path == "tailnet":
+        run(["tailscale", "down"], 15)
+        helper("tailnet-down")
+
+
+def label(path):
+    return {"lan": "LAN", "link": "LINK", "link24": "LINK · 2.4G", "tailnet": "TAILNET"}.get(path, "")
+
+
+# ── supervisor (alchemos-ipad.service) ──
+class Supervisor:
+    def __init__(self):
+        self.cfg = config()
+        self.req = read_json(REQUEST, {}) or {}
+        self.path = ""
+        self.stop = threading.Event()
+        self.sleeping = threading.Event()
+        self.inhibit = None
+        self.lan_checked = time.time()
+
+    def bring_net(self):
+        want = self.req.get("path", "")
+        tailnet_ok = bool(self.cfg.get("tailnet")) and Path("/usr/bin/tailscale").exists()
+        order = choose_path(at_home(), wifi_link(), tailnet_ok, want)
+        if not order:
+            return False, "no way to reach the iPad here (no home network, no Wi-Fi for the hotspot)"
+        errors = []
+        for p in order:
+            set_state(state="starting", step=f"trying {label(p)}")
+            ok, info = net_up(p)
+            if ok:
+                self.path = p
+                return True, info
+            errors.append(f"{label(p)}: {info}")
+            log(f"{p} failed: {info}")
+        return False, "; ".join(errors)
+
+    def start(self):
+        RUNTIME.mkdir(parents=True, exist_ok=True)
+        mode = "saver" if self.req.get("saver") else "full"
+        set_state(_merge=False, state="starting", step="screen", mode=mode, since=time.time())
+        ok, info = output_up(self.cfg, mode)
+        if not ok:
+            return self.fail(info)
+        ok, addr = self.bring_net()
+        if not ok:
+            return self.fail(addr)
+        ok, info = sunshine_start(self.cfg, "link" if self.path.startswith("link") else self.path)
+        if not ok:
+            return self.fail(info)
+        set_state(state="on", step="", path=self.path, label=label(self.path), address=addr, port=PORT,
+                  band24=self.path == "link24", peer="", error="")
+        log(f"on: {label(self.path)} at {addr}")
+        return True
+
+    def fail(self, msg):
+        set_state(state="error", error=msg, step="")
+        log(f"failed: {msg}")
+        return False
+
+    def watch_sleep(self):
+        """Hold a delay lock on suspend; before it sleeps, tear everything down."""
+        try:
+            self.inhibit = subprocess.Popen(["systemd-inhibit", "--what=sleep", "--mode=delay", "--who=alchemos-ipad",
+                                             "--why=turn the iPad screen off", "sleep", "infinity"])
+            mon = subprocess.Popen(["gdbus", "monitor", "--system", "--dest", "org.freedesktop.login1",
+                                    "--object-path", "/org/freedesktop/login1"], stdout=subprocess.PIPE, text=True)
+        except FileNotFoundError:
+            return
+        for line in mon.stdout:
+            if "PrepareForSleep" in line and "true" in line:
+                log("suspending: turning the iPad screen off")
+                set_state(sleeping=True)
+                self.sleeping.set()
+                self.stop.set()
+                break
+        mon.terminate()
+
+    def rechoose(self, why):
+        log(f"{why} ({label(self.path)}): choosing a path again")
+        old = self.path
+        net_down(old, reconnect=False)
+        self.path = ""
+        ok, addr = self.bring_net()
+        if not ok:
+            set_state(state="error", error=addr, path="", label="")
+            return
+        if old.startswith("link") != self.path.startswith("link"):      # bitrate cap on or off
+            sunshine_start(self.cfg, "link" if self.path.startswith("link") else self.path)
+        self.freq = wifi_link()["freq"]
+        set_state(state="on", path=self.path, label=label(self.path), address=addr,
+                  band24=self.path == "link24", error="")
+
+    def relink(self):
+        """Same path, new channel (roamed): restart the hotspot there."""
+        helper("link-down")
+        rc, out = helper("link-up", 40)
+        if rc != 0:
+            self.rechoose("the hotspot didn't follow the new channel")
+        else:
+            log(f"hotspot moved to channel {channel_of(self.freq)}")
+            set_state(state="on", error="")
+
+    def loop(self):
+        name = self.cfg["output"]
+        self.freq = wifi_link()["freq"]
+        gone = 0
+        hotspot_down = False
+        while not self.stop.wait(4):
+            mons = hypr_monitors()
+            gone = gone + 1 if mons is None else 0
+            if gone >= 3:
+                log("Hyprland is gone (logout): stopping")
+                return
+            if mons is not None and not any(m.get("name") == name for m in mons):
+                log(f"the {name} output was removed: stopping")
+                return
+            pin_devices(name)                       # Sunshine makes its devices when the iPad connects
+            if self.path == "lan":
+                if not at_home():
+                    self.rechoose("left the home network")
+                elif time.time() - self.lan_checked > 30:
+                    self.lan_checked = time.time()
+                    rc, out = helper("lan-check")      # rules dropped (e.g. ufw reload)? put them back
+                    if "re-applied" in out:
+                        log(out)
+            elif self.path in ("link", "link24"):
+                link = wifi_link()
+                if not link["connected"]:
+                    if not hotspot_down:            # wait for NetworkManager to reconnect
+                        log("Wi-Fi dropped: hotspot paused")
+                        helper("link-down")
+                        hotspot_down = True
+                        set_state(step="Wi-Fi reconnecting")
+                    continue
+                if link["freq"] != self.freq or hotspot_down:
+                    self.freq, hotspot_down = link["freq"], False
+                    set_state(step="")
+                    if classify(link["freq"], link["flags"])[1] == "ok":
+                        self.relink()
+                    else:
+                        self.rechoose("moved to a channel the hotspot can't use")
+            elif self.path == "tailnet":
+                p = tailnet_peer()
+                if p != state().get("peer"):
+                    set_state(peer=p)
+
+    def run(self):
+        signal.signal(signal.SIGTERM, lambda *_: self.stop.set())
+        threading.Thread(target=self.watch_sleep, daemon=True).start()
+        try:
+            if self.start():
+                self.loop()
+        finally:
+            # tear down here, while the suspend delay lock is still held; ExecStopPost runs
+            # cleanup again as a safety net (it's idempotent)
+            cleanup(reconnect=not self.sleeping.is_set())
+            if self.inhibit:
+                self.inhibit.terminate()
+        return 0
+
+
+# ── cleanup (ExecStopPost, crash recovery, stale state) ──
+NET_RUN = Path("/run/alchemos-ipad-net")          # the root helper's markers (lan, link, tailnet)
+
+
+def leftovers():
+    """Anything a crash could have left behind."""
+    return (state().get("state", "off") != "off" or BAND.exists() or MONITOR_LUA.exists()
+            or any(NET_RUN.glob("*.up")))
+
+
+def cleanup(stale=False, reconnect=True):
+    if stale and (unit_active() or not leftovers()):
+        if not STATE.exists():
+            set_state(_merge=False, state="off")        # so the HUD has a file to follow
+        return 0
+    cfg = config()
+    s = state()
+    was = s.get("state", "off")
+    set_state(state="stopping", step="")
+    sunshine_stop()
+    for p in ("lan", "link", "tailnet"):
+        if (NET_RUN / f"{p}.up").exists():
+            net_down(p, reconnect=False)
+    band_restore(reconnect=reconnect and not stale)
+    output_down(cfg)
+    set_state(_merge=False, state="off", error=s.get("error", "") if was == "error" else "")
+    return 0
+
+
+def unit_active():
+    return run(["systemctl", "--user", "is-active", UNIT], 5)[1] in ("active", "activating", "deactivating")
+
+
+# ── commands ──
+def locked(fn):
+    RUNTIME.mkdir(parents=True, exist_ok=True)
+    with open(LOCK, "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        return fn()
+
+
+def cmd_on(path="", saver=None):
+    if path and path not in ("lan", "link", "tailnet"):
+        sys.exit("alchemos-ipad: path must be lan, link or tailnet")
+
+    def go():
+        if unit_active():
+            return 0
+        cleanup(stale=True)                         # a crash may have left a band change or a hotspot
+        if saver is None:
+            sv = bool((read_json(REQUEST, {}) or {}).get("saver"))
+        else:
+            sv = saver
+        write_json(REQUEST, {"path": path, "saver": sv})
+        set_state(_merge=False, state="starting", step="starting")
+        rc, _, err = run(["systemctl", "--user", "start", UNIT], 15)
+        if rc != 0:
+            set_state(state="error", error=err)
+            return 1
+        return 0
+    return locked(go)
+
+
+def cmd_off():
+    def go():
+        if unit_active():
+            run(["systemctl", "--user", "stop", UNIT], 90)
+        return cleanup(stale=True)                  # only if something was left behind
+    return locked(go)
+
+
+def cmd_mode(mode):
+    if mode not in ("full", "saver"):
+        sys.exit("alchemos-ipad: mode must be full or saver")
+    req = read_json(REQUEST, {}) or {}
+    req["saver"] = mode == "saver"
+    write_json(REQUEST, req)
+    if state().get("state") != "on":
+        return 0
+    cfg = config()
+    mons = hypr_monitors() or []
+    cur = next((m for m in mons if m.get("name") == cfg["output"]), None)
+    pos = f"{cur['x']}x{cur['y']}" if cur else right_of(mons, cfg["output"])
+    ok = apply_monitor(monitor_spec(cfg, mode, pos))
+    set_state(mode=mode)
+    return 0 if ok else 1
+
+
+def cmd_pin(pin, name="iPad"):
+    if not (pin.isdigit() and len(pin) == 4):
+        sys.exit("alchemos-ipad: the PIN is the 4 digits Moonlight shows")
+    w = webui_login()
+    import base64, urllib.request
+    req = urllib.request.Request(f"https://127.0.0.1:{WEBUI_PORT}/api/pin", method="POST",
+                                 data=json.dumps({"pin": pin, "name": name}).encode(),
+                                 headers={"Content-Type": "application/json", "Authorization": "Basic " +
+                                          base64.b64encode(f"{w['user']}:{w['password']}".encode()).decode()})
+    ctx = ssl.create_default_context()
+    ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE      # Sunshine's own self-signed cert, localhost only
+    try:
+        with urllib.request.urlopen(req, context=ctx, timeout=10) as r:
+            body = r.read().decode()
+    except OSError as e:
+        sys.exit(f"alchemos-ipad: Sunshine didn't take the PIN ({e}); is the iPad screen on?")
+    ok = '"status":true' in body.replace(" ", "") or '"status":"true"' in body.replace(" ", "")
+    print("paired" if ok else f"Sunshine said: {body}")
+    return 0 if ok else 1
+
+
+def cmd_status():
+    s = state()
+    s["active"] = unit_active()
+    print(json.dumps(s))
+    return 0
+
+
+def main(argv):
+    cmd, args = (argv[0] if argv else "status"), argv[1:]
+    if cmd == "on":
+        return cmd_on(args[0] if args else "")
+    if cmd == "off":
+        return cmd_off()
+    if cmd == "toggle":
+        return cmd_off() if unit_active() else cmd_on(args[0] if args else "")
+    if cmd == "status":
+        return cmd_status()
+    if cmd == "mode" and args:
+        return cmd_mode(args[0])
+    if cmd == "pin" and args:
+        return cmd_pin(args[0])
+    if cmd == "tailnet-login":
+        rc, out = helper("tailnet-up", 30)
+        if rc != 0:
+            sys.exit(f"alchemos-ipad: {out}")
+        os.execvp("tailscale", ["tailscale", "login", "--accept-dns=false", "--accept-routes=false"])
+    if cmd == "cleanup":
+        return locked(lambda: cleanup(stale="--stale" in args)) if "--stale" in args else cleanup()
+    if cmd == "run":
+        return Supervisor().run()
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

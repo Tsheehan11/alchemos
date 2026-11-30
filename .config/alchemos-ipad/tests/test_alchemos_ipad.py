@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Tests for alchemos-ipad: channel rules, path choice, placement, Sunshine config, band restore.
+Run: python3 -I ~/.config/alchemos-ipad/tests/test_alchemos_ipad.py
+Nothing here touches Hyprland, NetworkManager or the root helper: run() is faked."""
+import importlib.machinery, importlib.util, json, os, re, sys, tempfile, unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent
+TMP = tempfile.mkdtemp(prefix="alchemos-ipad-test.")
+os.environ["XDG_RUNTIME_DIR"] = TMP
+os.environ["ALCHEMOS_IPAD_STATE"] = os.path.join(TMP, "persist")
+os.environ["ALCHEMOS_IPAD_DIR"] = str(HERE)
+loader = importlib.machinery.SourceFileLoader("alchemos_ipad", str(HERE / "alchemos-ipad"))
+spec = importlib.util.spec_from_loader("alchemos_ipad", loader)
+A = importlib.util.module_from_spec(spec)
+loader.exec_module(A)
+
+
+class FakeRun:
+    """Records commands; answers from a table of (prefix tuple → (rc, out, err))."""
+    def __init__(self, answers=None):
+        self.calls, self.answers = [], answers or {}
+
+    def __call__(self, cmd, timeout=20, input=None):
+        self.calls.append(list(cmd))
+        for prefix, ans in self.answers.items():
+            if tuple(cmd[:len(prefix)]) == prefix:
+                return ans(cmd) if callable(ans) else ans
+        return 0, "", ""
+
+
+# Excerpt of `iw phy phy0 channels` on the AX211 (CA, self-managed)
+PHY = """Band 1:
+	* 2437 MHz [6]
+	  Maximum TX power: 22.0 dBm
+	  Channel widths: 20MHz HT40- HT40+
+Band 2:
+	* 5180 MHz [36]
+	  Maximum TX power: 22.0 dBm
+	  No IR
+	  Channel widths: 20MHz HT40+ VHT80 VHT160
+	* 5260 MHz [52]
+	  Maximum TX power: 22.0 dBm
+	  No IR
+	  Radar detection
+	  Channel widths: 20MHz HT40+ VHT80 VHT160
+	  DFS state: usable (for 2131 sec)
+	* 5745 MHz [149]
+	  Maximum TX power: 22.0 dBm
+	  Channel widths: 20MHz HT40+ VHT80
+	* 5845 MHz [169] (disabled)
+Band 4:
+	* 6135 MHz [37]
+	  Maximum TX power: 22.0 dBm
+	  No IR
+	  Channel widths: 20MHz
+"""
+
+
+class Channels(unittest.TestCase):
+    def test_flags_from_iw_phy(self):
+        self.assertEqual(A.parse_phy_flags(PHY, 2437), set())
+        self.assertEqual(A.parse_phy_flags(PHY, 5180), {"no-ir"})
+        self.assertEqual(A.parse_phy_flags(PHY, 5260), {"no-ir", "radar"})
+        self.assertEqual(A.parse_phy_flags(PHY, 5745), set())
+        self.assertEqual(A.parse_phy_flags(PHY, 5845), {"disabled"})
+        self.assertEqual(A.parse_phy_flags(PHY, 6135), {"no-ir"})
+
+    def test_usable(self):
+        self.assertEqual(A.classify(2437), ("2.4G", "ok"))
+        self.assertEqual(A.classify(5745), ("5G", "ok"))           # 149
+        self.assertEqual(A.classify(5825), ("5G", "ok"))           # 165
+
+    def test_6ghz_is_never_usable(self):
+        self.assertEqual(A.classify(6135, {"no-ir"}), ("6G", "noap"))
+        self.assertEqual(A.classify(6135), ("6G", "noap"))         # even without a flag
+
+    def test_no_ir_5ghz_is_unusable(self):
+        self.assertEqual(A.classify(5180, {"no-ir"}), ("5G", "noap"))   # 36, IR-concurrent only
+        self.assertEqual(A.classify(5180), ("5G", "ok"))           # the same channel without the flag
+
+    def test_dfs_is_unusable(self):
+        self.assertEqual(A.classify(5260, {"no-ir", "radar"}), ("5G", "noap"))
+        self.assertEqual(A.classify(5500), ("5G", "noap"))         # DFS range, even if unflagged
+
+    def test_flagged_24ghz_and_disabled(self):
+        self.assertEqual(A.classify(2467, {"no-ir"}), ("2.4G", "noap"))
+        self.assertEqual(A.classify(5845, {"disabled"}), ("5G", "noap"))
+        self.assertEqual(A.classify(0), ("", "none"))
+
+    def test_channel_numbers(self):
+        self.assertEqual(A.channel_of(2412), 1)
+        self.assertEqual(A.channel_of(2462), 11)
+        self.assertEqual(A.channel_of(5180), 36)
+        self.assertEqual(A.channel_of(5745), 149)
+        self.assertEqual(A.channel_of(6135), 37)
+
+
+class Paths(unittest.TestCase):
+    @staticmethod
+    def wifi(f, flags=()):
+        return {"connected": True, "freq": f, "ssid": "x", "flags": set(flags)}
+
+    def test_home_is_lan_only(self):
+        self.assertEqual(A.choose_path(True, self.wifi(6135, {"no-ir"}), True), ["lan"])
+
+    def test_school_usable_channel_keeps_band(self):
+        self.assertEqual(A.choose_path(False, self.wifi(5745), True), ["link", "tailnet"])
+        self.assertEqual(A.choose_path(False, self.wifi(2437), True), ["link", "tailnet"])
+
+    def test_school_no_ir_5ghz_goes_24_then_tailnet(self):
+        self.assertEqual(A.choose_path(False, self.wifi(5180, {"no-ir"}), True), ["link24", "tailnet"])
+
+    def test_school_6ghz_goes_24_then_tailnet(self):
+        self.assertEqual(A.choose_path(False, self.wifi(6135, {"no-ir"}), True), ["link24", "tailnet"])
+
+    def test_school_dfs_goes_24_then_tailnet(self):
+        self.assertEqual(A.choose_path(False, self.wifi(5500, {"no-ir", "radar"}), True), ["link24", "tailnet"])
+        self.assertEqual(A.choose_path(False, self.wifi(5500, {"radar"}), False), ["link24"])
+
+    def test_no_wifi(self):
+        self.assertEqual(A.choose_path(False, {"connected": False, "freq": 0}, True), ["tailnet"])
+        self.assertEqual(A.choose_path(False, {"connected": False, "freq": 0}, False), [])
+
+    def test_forced(self):
+        self.assertEqual(A.choose_path(True, self.wifi(5745), True, "link"), ["link"])
+        self.assertEqual(A.choose_path(False, self.wifi(5745), True, "tailnet"), ["tailnet"])
+        self.assertEqual(A.choose_path(False, self.wifi(5745), True, "lan"), ["lan"])
+
+    def test_labels(self):
+        self.assertEqual([A.label(p) for p in ("lan", "link", "link24", "tailnet")],
+                         ["LAN", "LINK", "LINK · 2.4G", "TAILNET"])
+
+
+class Placement(unittest.TestCase):
+    docked = [
+        {"name": "DP-8", "x": 0, "y": 0, "width": 2560, "height": 1440, "scale": 1, "transform": 0, "disabled": False, "mirrorOf": "none"},
+        {"name": "DP-7", "x": 2560, "y": 0, "width": 2560, "height": 1440, "scale": 1, "transform": 0, "disabled": False, "mirrorOf": "none"},
+        {"name": "eDP-1", "x": 5120, "y": 120, "width": 1920, "height": 1200, "scale": 1, "transform": 0, "disabled": False, "mirrorOf": "none"},
+    ]
+
+    def test_right_of_rightmost(self):
+        self.assertEqual(A.right_of(self.docked, "IPAD"), "7040x120")
+
+    def test_ignores_itself_mirrors_and_disabled(self):
+        mons = self.docked + [{"name": "IPAD", "x": 9000, "y": 0, "width": 2732, "height": 2048, "scale": 2, "transform": 0,
+                               "disabled": False, "mirrorOf": "none"},
+                              {"name": "HDMI-A-1", "x": 12000, "y": 0, "width": 3840, "height": 2160, "scale": 1, "transform": 0,
+                               "disabled": False, "mirrorOf": "DP-8"}]
+        self.assertEqual(A.right_of(mons, "IPAD"), "7040x120")
+
+    def test_scaled_and_rotated(self):
+        mons = [{"name": "eDP-1", "x": 0, "y": 0, "width": 2880, "height": 1800, "scale": 2, "transform": 0, "disabled": False},
+                {"name": "DP-1", "x": 1440, "y": 0, "width": 2560, "height": 1440, "scale": 1, "transform": 1, "disabled": False}]
+        self.assertEqual(A.right_of(mons, "IPAD"), "2880x0")
+
+    def test_modes(self):
+        cfg = A.config()
+        full = A.monitor_spec(cfg, "full", "7040x0")
+        saver = A.monitor_spec(cfg, "saver", "7040x0")
+        self.assertEqual((full["mode"], full["scale"]), ("2732x2048@60", 2))
+        # the saver mode keeps the same logical size (windows don't move) at 30 fps
+        w, h = (int(x) for x in saver["mode"].split("@")[0].split("x"))
+        self.assertEqual((w / saver["scale"], h / saver["scale"]), (1366, 1024))
+        self.assertTrue(saver["mode"].endswith("@30"))
+        self.assertEqual(A.spec_lua(full), '{ output = "IPAD", mode = "2732x2048@60", position = "7040x0", scale = 2 }')
+
+
+class Sunshine(unittest.TestCase):
+    def test_conf_lan(self):
+        c = A.render_conf(A.config(), "lan", "IPAD")
+        self.assertIn("capture = wlr", c)
+        self.assertIn("output_name = IPAD", c)
+        self.assertIn("encoder = vaapi", c)
+        self.assertIn("origin_web_ui_allowed = pc", c)
+        self.assertIn("upnp = disabled", c)
+        self.assertNotIn("max_bitrate", c)
+        self.assertIsNone(re.search(r"\{[a-z_]+\}", c))      # every placeholder filled in
+
+    def test_conf_link_caps_bitrate(self):
+        self.assertIn("max_bitrate = 20000", A.render_conf(A.config(), "link", "IPAD"))
+
+    def test_output_index(self):
+        out = ("interface: 'wl_compositor', version: 6, name: 1\n"
+               "interface: 'wl_output', version: 4, name: 73\n\tname: eDP-1\n\tdescription: BOE\n"
+               "interface: 'zxdg_output_manager_v1', version: 3, name: 74\n\tname: 'IPAD'\n"
+               "interface: 'wl_output', version: 4, name: 80\n\tname: DP-7\n"
+               "interface: 'wl_output', version: 4, name: 99\n\tname: IPAD\n")
+        orig = A.run
+        try:
+            A.run = FakeRun({("wayland-info",): (0, out, "")})
+            self.assertEqual(A.output_index("IPAD"), 2)
+            self.assertEqual(A.output_index("DP-7"), 1)
+            self.assertEqual(A.output_index("HDMI-A-1"), -1)
+        finally:
+            A.run = orig
+
+
+class Band(unittest.TestCase):
+    def setUp(self):
+        self.orig = A.run
+        A.BAND.unlink(missing_ok=True)
+
+    def tearDown(self):
+        A.run = self.orig
+        A.BAND.unlink(missing_ok=True)
+
+    def test_restore_reloads_from_disk(self):
+        A.write_json(A.BAND, {"uuid": "u-1", "name": "eduroam", "band": "", "file": "/etc/x/eduroam.nmconnection"}, 0o600)
+        f = FakeRun({("nmcli", "-g", "GENERAL.CON-UUID,GENERAL.CONNECTION"): (0, "u-1\neduroam", "")})
+        A.run = f
+        self.assertTrue(A.band_restore(reconnect=True))
+        self.assertIn(["nmcli", "connection", "load", "/etc/x/eduroam.nmconnection"], f.calls)
+        self.assertTrue(any(c[:4] == ["nmcli", "--wait", "30", "connection"] for c in f.calls))
+        self.assertFalse(A.BAND.exists())
+
+    def test_restore_falls_back_to_saved_value(self):
+        A.write_json(A.BAND, {"uuid": "u-1", "name": "eduroam", "band": "a", "file": ""}, 0o600)
+        f = FakeRun()
+        A.run = f
+        self.assertTrue(A.band_restore(reconnect=False))
+        self.assertIn(["nmcli", "connection", "modify", "--temporary", "u-1", "802-11-wireless.band", "a"], f.calls)
+        self.assertFalse(any("up" in c for c in f.calls))
+
+    def test_failed_restore_keeps_the_record(self):
+        A.write_json(A.BAND, {"uuid": "u-1", "band": "", "file": ""}, 0o600)
+        A.run = FakeRun({("nmcli",): (1, "", "nope")})
+        self.assertFalse(A.band_restore())
+        self.assertTrue(A.BAND.exists())          # tried again at the next start or HUD login
+
+    def test_nothing_to_restore(self):
+        A.run = FakeRun()
+        self.assertFalse(A.band_restore())
+
+    def test_record_is_private(self):
+        A.write_json(A.BAND, {"uuid": "u"}, 0o600)
+        self.assertEqual(A.BAND.stat().st_mode & 0o777, 0o600)
+
+
+class Stale(unittest.TestCase):
+    def setUp(self):
+        self.orig = (A.run, A.NET_RUN)
+        A.NET_RUN = Path(TMP) / "netrun"
+        A.NET_RUN.mkdir(exist_ok=True)
+
+    def tearDown(self):
+        A.run, A.NET_RUN = self.orig
+        A.BAND.unlink(missing_ok=True)
+        A.STATE.unlink(missing_ok=True)
+
+    def test_clean_state_does_nothing(self):
+        A.set_state(_merge=False, state="off")
+        f = FakeRun({("systemctl", "--user", "is-active"): (3, "inactive", "")})
+        A.run = f
+        A.cleanup(stale=True)
+        self.assertEqual([c for c in f.calls if c[0] in ("sudo", "nmcli", "hyprctl")], [])
+
+    def test_crash_leftovers_are_undone(self):
+        A.set_state(_merge=False, state="on", path="link24")
+        A.write_json(A.BAND, {"uuid": "u-1", "band": "", "file": "/etc/x/e.nmconnection"}, 0o600)
+        (A.NET_RUN / "link.up").write_text("1 2412")
+        f = FakeRun({("systemctl", "--user", "is-active"): (3, "inactive", ""),
+                     ("hyprctl", "monitors"): (0, "[]", "")})
+        A.run = f
+        A.cleanup(stale=True)
+        self.assertIn(["nmcli", "connection", "load", "/etc/x/e.nmconnection"], f.calls)
+        self.assertEqual(A.state()["state"], "off")
+        self.assertFalse(A.BAND.exists())
+        (A.NET_RUN / "link.up").unlink()
+
+    def test_running_service_is_left_alone(self):
+        A.set_state(_merge=False, state="on")
+        f = FakeRun({("systemctl", "--user", "is-active"): (0, "active", "")})
+        A.run = f
+        A.cleanup(stale=True)
+        self.assertEqual(A.state()["state"], "on")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

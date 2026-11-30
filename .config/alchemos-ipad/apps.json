@@ -1,0 +1,11 @@
+{
+  "env": {},
+  "apps": [
+    {
+      "name": "AlchemOS iPad screen",
+      "output": "",
+      "cmd": "",
+      "auto-detach": "true"
+    }
+  ]
+}

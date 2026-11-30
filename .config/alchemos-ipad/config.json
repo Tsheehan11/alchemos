@@ -1,0 +1,9 @@
+{
+  "_doc": "AlchemOS iPad screen (alchemos-ipad). full = the iPad Air 13-inch panel at scale 2 (1366x1024 logical). saver = used while battery saver is on: same logical size so windows don't move, 30 fps. 2048x1536 at scale 1.5 is not allowed by Hyprland (2048/1.5 is not a whole number; it picks scale 1.6 = 1280x960), so the saver mode is 2049x1536; Moonlight's 2048x1536 stream drops the extra column. For a lighter saver mode use {\"mode\": \"1366x1024@30\", \"scale\": 1}. link_max_bitrate_kbps caps Sunshine's bitrate on the LINK hotspot (the radio is shared with the school connection). tailnet: false = never fall back to Tailscale.",
+  "output": "IPAD",
+  "workspace": 10,
+  "full": { "mode": "2732x2048@60", "scale": 2 },
+  "saver": { "mode": "2049x1536@30", "scale": 1.5 },
+  "link_max_bitrate_kbps": 20000,
+  "tailnet": true
+}

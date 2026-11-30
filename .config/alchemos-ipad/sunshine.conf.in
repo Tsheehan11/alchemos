@@ -1,0 +1,30 @@
+# Sunshine for the AlchemOS iPad screen. alchemos-ipad renders this into
+# $XDG_RUNTIME_DIR/alchemos-ipad/sunshine.conf on every start ({…} fields filled in) and runs
+# alchemos-sunshine.service with it. Edit this template, not the rendered copy.
+sunshine_name = AlchemOS
+min_log_level = info
+log_path = {runtime}/sunshine.log
+
+# Capture only the headless IPAD output through wlr-screencopy (no portal, no KMS)
+capture = wlr
+output_name = {output_name}
+
+# Hardware encode on the Arc iGPU
+encoder = vaapi
+adapter_name = /dev/dri/renderD128
+
+# The laptop keeps its own sound
+stream_audio = disabled
+
+# Web UI: this machine only. Port 47990 is never opened in the firewall either.
+origin_web_ui_allowed = pc
+# Never ask the router to forward ports
+upnp = disabled
+# No tray icon: it's started and stopped by alchemos-ipad
+system_tray = disabled
+
+# Pairing and the web UI login live outside the repo
+file_state = {state_dir}/sunshine_state.json
+credentials_file = {state_dir}/sunshine_state.json
+file_apps = {cfg_dir}/apps.json
+{bitrate_line}

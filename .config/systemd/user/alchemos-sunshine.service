@@ -1,0 +1,12 @@
+# Sunshine for the AlchemOS iPad screen: captures only the IPAD output (wlr-screencopy, VAAPI).
+# Runs only while alchemos-ipad.service does (BindsTo); config rendered by alchemos-ipad into
+# $XDG_RUNTIME_DIR/alchemos-ipad/sunshine.conf. Not the package's own sunshine.service.
+[Unit]
+Description=Sunshine (AlchemOS iPad screen)
+BindsTo=alchemos-ipad.service
+After=alchemos-ipad.service
+
+[Service]
+ExecStart=/usr/bin/sunshine %t/alchemos-ipad/sunshine.conf
+Restart=on-failure
+RestartSec=2
