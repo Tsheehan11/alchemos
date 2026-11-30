@@ -109,7 +109,7 @@ Singleton {
         if (direct.length === 1) return direct[0];
         const role = normScreen(t);
         if (!role) return null;
-        if (!Roles.docked) return role === "main" ? Quickshell.screens[0] || null : (role === "media" ? Quickshell.screens.find(s => s.name === Roles.laptopName) || null : null);
+        if (!Roles.docked) return role === "main" ? Quickshell.screens.find(s => !Roles.isVirtual(s)) || null : (role === "media" ? Quickshell.screens.find(s => s.name === Roles.laptopName) || null : null);
         return Quickshell.screens.find(s => Roles.role(s) === role) || null;
     }
     function normPosition(p) {

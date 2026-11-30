@@ -21,6 +21,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
 import "Hypr.js" as Hypr
+import "ProfileLogic.js" as Logic
 
 Singleton {
     id: root
@@ -141,6 +142,7 @@ Singleton {
     }
 
     function enforceWith(mons) {
+        mons = Logic.real(mons);    // the iPad screen (alchemos-ipad) isn't part of any layout mode
         const lap = mons.find(m => m.name === root.laptop);
         const ext = mons.filter(m => m.name !== root.laptop).sort((a, b) => a.x - b.x);
         const mirrored = m => m.mirrorOf !== undefined && m.mirrorOf !== null && String(m.mirrorOf) !== "none" && String(m.mirrorOf) !== "";

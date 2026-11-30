@@ -20,17 +20,21 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
 import "Hypr.js" as Hypr
+import "ProfileLogic.js" as Logic
 
 Singleton {
     id: root
 
     readonly property string laptopName: "eDP-1"
 
+    // The iPad screen (alchemos-ipad, a headless output) is a screen but not a monitor: it doesn't
+    // make the laptop "docked", has no workspaces of 1–9 and no position slot (role "extra").
+    function isVirtual(screen) { return !!screen && Logic.isVirtual(screen.name); }
     readonly property var externals: {
         const arr = [];
         for (let i = 0; i < Quickshell.screens.length; i++) {
             const s = Quickshell.screens[i];
-            if (s.name !== root.laptopName) arr.push(s);
+            if (s.name !== root.laptopName && !root.isVirtual(s)) arr.push(s);
         }
         return arr.sort((a, b) => a.x - b.x);
     }
@@ -38,6 +42,7 @@ Singleton {
 
     function role(screen) {
         if (!screen) return "none";
+        if (root.isVirtual(screen)) return "extra";
         if (!root.docked) return "main";
         if (screen.name === root.laptopName) return "media";
         const i = root.externals.findIndex(s => s.name === screen.name);
@@ -50,6 +55,7 @@ Singleton {
     property var mons: ({})         // port name → { desc, mirrorOf } from hyprctl (QML's description is empty)
     property bool ready: false      // descriptions known: until then nothing is shown, so no flicker at login
 
+    // A headless output has no description: it goes by "name:<NAME>" (e.g. name:IPAD)
     function descOf(screen) { const m = screen ? root.mons[screen.name] : null; return m ? m.desc : ""; }
     // What's saved for this monitor: auto | clock | stats | music | none
     function pickOf(desc) {
@@ -91,7 +97,8 @@ Singleton {
             const f = Hyprland.focusedMonitor;
             return all.filter(s => f && s.name === f.name);
         }
-        if (t === "tv") return all.filter(s => s.name !== root.laptopName && !/^(dell|acer)/i.test(descOf(s)));
+        if (t === "tv") return all.filter(s => s.name !== root.laptopName && !root.isVirtual(s) && !/^(dell|acer)/i.test(descOf(s)));
+        if (t === "ipad" || t === "ipad screen" || t === "tablet") return all.filter(s => root.isVirtual(s));
         if (t === "laptop" || t === "laptop screen") return all.filter(s => s.name === root.laptopName);
         const n = t.match(/^(?:monitor|screen) ?(\d)$/);
         if (n) { const s = root.externals[Number(n[1]) - 1]; return s ? [s] : []; }
@@ -133,7 +140,7 @@ Singleton {
                 for (const m of list) {
                     const mo = m.mirrorOf === undefined || m.mirrorOf === null ? "none" : String(m.mirrorOf);
                     const src = mo === "none" || mo === "" ? "" : (byId[mo] || mo);
-                    out[m.name] = { desc: m.description || "", mirrorOf: src === m.name ? "" : src };
+                    out[m.name] = { desc: m.description || (Logic.isVirtual(m) ? "name:" + m.name : ""), mirrorOf: src === m.name ? "" : src };
                 }
                 root.mons = out;
                 root.ready = true;

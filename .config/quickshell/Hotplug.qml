@@ -24,6 +24,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
 import "Hypr.js" as Hypr
+import "ProfileLogic.js" as Logic
 
 Singleton {
     id: root
@@ -111,7 +112,7 @@ Singleton {
 
         // Never onto a mirror: the laptop screen if it's a real one, else the first real screen
         const real = mons.filter(m => !m.disabled && (!m.mirrorOf || m.mirrorOf === "none"));
-        const to = real.find(m => m.name === root.laptop) || real[0];
+        const to = real.find(m => m.name === root.laptop) || real.find(m => !Logic.isVirtual(m)) || real[0];
         const ctx = (root.settling ? "after " + root.why : "no screen change seen")
                   + (root.removed.length ? ", removed " + root.removed.join(" ") : "")
                   + "; screens now: " + screens;

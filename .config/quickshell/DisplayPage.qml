@@ -6,6 +6,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "ProfileLogic.js" as Logic
 
 Column {
     id: dp
@@ -80,6 +81,7 @@ Column {
     }
 
     function load(list) {
+        list = Logic.real(list);    // the iPad screen is placed by alchemos-ipad, not here
         dp.mons = list;
         const e = {};
         for (const m of list) {

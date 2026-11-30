@@ -12,8 +12,19 @@ var DESK_DIAG = "1622022294B00";   // middle, diagnostics
 // its card reader (by serial), or its Realtek LAN adapter.
 var DOCK_USB = ["0bda:5350:202503061002", "0bda:8153:001000001"];
 
+// Screens that aren't monitors: the iPad screen's headless output (alchemos-ipad). They're
+// never an "external", never in a display profile, and arranged by their own tool.
+var VIRTUAL = ["IPAD"];
+function isVirtual(m) {
+    var n = typeof m === "string" ? m : (m && m.name) || "";
+    return VIRTUAL.indexOf(n) >= 0;
+}
+function real(mons) {
+    return mons.filter(function (m) { return !isVirtual(m); });
+}
+
 function externals(mons) {
-    return mons.filter(function (m) { return m.name !== LAPTOP; });
+    return mons.filter(function (m) { return m.name !== LAPTOP && !isVirtual(m); });
 }
 
 function hasSerial(mons, serial) {
@@ -85,7 +96,7 @@ function mirrored(m) {
 // The current arrangement as rules (for "save current"). Mirroring and "one screen only"
 // are the layout mode, applied on top by Displays, so they're not baked into the rules.
 function rulesFromMonitors(mons, layout) {
-    return mons.slice().sort(function (a, b) { return a.x - b.x; }).map(function (m) {
+    return real(mons).sort(function (a, b) { return a.x - b.x; }).map(function (m) {
         var k = monKey(m);
         if (mirrored(m)) return k + ",preferred,auto,1";
         if (m.disabled) {
