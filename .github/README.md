@@ -23,13 +23,13 @@ a self-sorting Downloads folder · voice control · skins.
 > desktop's first look, is kept in a separate private repo and isn't part of this one.
 
 <table>
-  <tr><td colspan="2"><img src="screenshots/desk.png" alt="The desk across three screens in the ALCHEMOS skin with the AURUM preset: the alchemical-circle clock on the left, the diagnostics wall in the middle, the audio deck on the laptop"></td></tr>
+  <tr><td colspan="2"><img src="screenshots/desk.png" alt="The desk across three screens in the ALCHEMOS skin with the AURUM preset: the alchemical-circle clock on the left, the diagnostics wall in the middle, the audio deck on the laptop playing a track with its visualizer"></td></tr>
   <tr>
     <td><img src="screenshots/clock.png" alt="The alchemical-circle clock: CPU, RAM, GPU and battery rings around the time, planetary signs on the outer ring"></td>
     <td><img src="screenshots/launcher.png" alt="The radial launcher (Super+Space): app nodes on rings around a central SUMMON CONTROL node"></td>
   </tr>
   <tr>
-    <td><img src="screenshots/vault.png" alt="The sealed vault (COAGULA): the lock screen's closed doors and the great seal"></td>
+    <td><img src="screenshots/vault.png" alt="The sealed-vault lock screen: COAGULA above the great seal, the clock and date at its centre, the passphrase field and the fingerprint line below"></td>
     <td><img src="screenshots/orrin.png" alt="ORRIN answering &quot;What's the weather?&quot;, the spoken words lit as they are said"></td>
   </tr>
 </table>
