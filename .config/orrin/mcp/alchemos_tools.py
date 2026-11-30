@@ -93,6 +93,13 @@ def vpn(action: Literal["status", "connect_proton", "disconnect", "open_school_l
 
 
 @mcp.tool(structured_output=False)
+def ipad_screen(action: Literal["on", "off", "status"]) -> str:
+    """The iPad as an extra screen (streamed to Moonlight on it). on picks the connection itself (home network,
+    the laptop's hotspot, or Tailscale); status says which one is in use."""
+    return out(A.ipad_screen(action))
+
+
+@mcp.tool(structured_output=False)
 def open_uwcs(host: str = "", folder: str = "") -> str:
     """VS Code on the UW CS servers. host: "" (load-balanced) or 002/004/006/008/010/012. folder: e.g. ~/cs136."""
     return out(A.open_uwcs(host, folder))

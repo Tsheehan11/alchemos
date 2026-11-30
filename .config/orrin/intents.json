@@ -586,6 +586,75 @@
         "log into the campus vpn"
       ]
     },
+    "ipad.on": {
+      "tool": "ipad_screen",
+      "args": {
+        "action": "on"
+      },
+      "must": "\\bi ?pad\\b|\\btablet\\b",
+      "must_not": "\\b(?:off|stop|disconnect|kill|disable|end|shut|close|quit|no longer)\\b|\\b(?:is|status|how)\\b",
+      "say": [
+        "Bringing up the iPad screen, sir.",
+        "Extending to the iPad, sir.",
+        "iPad screen coming up, sir."
+      ],
+      "examples": [
+        "use the ipad as a screen",
+        "use my ipad as a second monitor",
+        "turn on the ipad screen",
+        "start the ipad screen",
+        "connect the ipad as a display",
+        "extend my desktop to the ipad",
+        "ipad screen on",
+        "put the ipad to work as a monitor",
+        "give me the ipad display",
+        "hook up the ipad as an extra screen"
+      ]
+    },
+    "ipad.off": {
+      "tool": "ipad_screen",
+      "args": {
+        "action": "off"
+      },
+      "must": "^(?=.*(?:\\bi ?pad\\b|\\btablet\\b))(?=.*\\b(?:off|stop|disconnect|kill|disable|end|shut|close|quit|done|no longer|anymore|don't need)\\b)",
+      "must_not": "\\b(?:is|status|how)\\b",
+      "say": [
+        "iPad screen off, sir.",
+        "Disconnecting the iPad, sir."
+      ],
+      "examples": [
+        "turn off the ipad screen",
+        "stop using the ipad as a screen",
+        "disconnect the ipad",
+        "ipad screen off",
+        "shut down the ipad display",
+        "i'm done with the ipad screen",
+        "kill the ipad screen",
+        "end the ipad display",
+        "close the ipad monitor",
+        "disable the ipad screen",
+        "we're finished with the ipad display",
+        "no more ipad screen for now"
+      ]
+    },
+    "ipad.status": {
+      "tool": "ipad_screen",
+      "args": {
+        "action": "status"
+      },
+      "must": "\\bi ?pad\\b|\\btablet\\b",
+      "say": "@ipad_status",
+      "examples": [
+        "is the ipad screen on",
+        "ipad screen status",
+        "how is the ipad connected",
+        "is the ipad connected",
+        "is the ipad display running",
+        "what's the ipad screen doing",
+        "how's the ipad hooked up",
+        "is my ipad screen still on"
+      ]
+    },
     "open_uwcs": {
       "tool": "open_uwcs",
       "slots": {

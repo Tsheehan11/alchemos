@@ -355,6 +355,8 @@ tailscaled. Suspend turns it off.
   screen is on over LAN, on the home subnet (runtime rules in their own iptables chain
   `ALCHEMOS-IPAD`, jumped to first from INPUT; gone on reboot, put back within 30 s if a
   `ufw reload` drops them; a NetworkManager dispatcher closes them if the network changes). Never on any other Wi-Fi.
+- Orrin / Selene: "use the iPad as a screen", "turn off the iPad screen", "is the iPad screen on?"
+  (tool `ipad_screen`), and the iPad as a screen-role target: "put the clock on the iPad".
 - The tile and the bar show how it's connected (`IPAD · LAN`, `LINK`, `LINK · 2.4G`, `TAILNET`) and
   the address to give Moonlight; a failed start shows the reason on the tile.
 - **Settings → DISPLAY** shows IPAD while it's on, marked in the skin's second colour: drag it to any

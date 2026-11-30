@@ -430,6 +430,7 @@ def _fmt(template, args):
 
 RESULT_SAY = {   # "@name" in intents.json: replies built from the tool's result
     "now_playing": fastpath._now_playing, "vpn_status": fastpath._vpn_status, "timers": fastpath._timers,
+    "ipad_status": fastpath._ipad_status,
     "battery": fastpath._battery, "cpu_temp": fastpath._cpu_temp, "weather_now": fastpath._weather_now,
     "weather_tomorrow": fastpath._weather_tomorrow,
     "system": lambda r: (f"CPU at {r.get('cpu_percent', 0):g}%, memory at {r.get('ram_percent', 0):g}%"

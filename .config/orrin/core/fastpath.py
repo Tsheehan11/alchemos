@@ -111,6 +111,16 @@ def _vpn_status(r):
     return f"{r['active'].title()} is {r['state']}{where}."
 
 
+def _ipad_status(r):
+    if r.get("state") == "on":
+        return f"The iPad screen is on, over {r.get('via') or 'its connection'}, sir."
+    if r.get("state") in ("starting", "stopping"):
+        return f"The iPad screen is {r['state']}, sir."
+    if r.get("error"):
+        return f"The iPad screen is off. Last try failed: {r['error']}"
+    return "The iPad screen is off, sir."
+
+
 SCREEN = r"(?: (?:the|my))?(?: screen| computer| pc| laptop| system)?"
 # Widgets: "… on the second monitor", "… in the top right", "… to the laptop screen"
 WSCREEN = (r"(?:the |my )?(?:(?:main|primary|first|left|second|middle|diagnostics?) (?:monitor|screen|display)|"
@@ -392,7 +402,7 @@ def _on(screen):
 # that could be either ("put music on monitor 2") asks "Panel or widget?" once; Orrin remembers the answer.
 RROLE = (r"(?:the |a |an |my )?(?:arc reactor|reactor|alchemical circle|astrolabe|clock|stats|statistics|system stats|diagnostics|telemetry|music|media|"
          r"audio|now playing|visuali[sz]er|player|nothing|none|blank|auto|automatic|default)(?: deck| panel| hud| wall| view)?")
-RSCREEN = (r"(?:the |my )?(?:tv|t v|television|telly|laptop(?: screen| display)?|(?:built in|internal) (?:screen|display)|"
+RSCREEN = (r"(?:the |my )?(?:tv|t v|television|telly|i ?pad(?: screen| display)?|tablet|laptop(?: screen| display)?|(?:built in|internal) (?:screen|display)|"
            r"(?:main|primary|first|left|second|middle) (?:monitor|screen|display)|(?:monitor|screen|display) (?:1|one|2|two|3|three)|"
            r"(?:this|current) (?:monitor|screen|display)|this one)")
 RVERB = r"(?:put|show|set|switch|change|make|display|use|give me|throw|pull up|bring up|i want)(?: up)?"
@@ -403,7 +413,7 @@ CHOICE_WIDGET = re.compile(r"(?:the |a )?(?:widget|card|little one|small one|sec
 
 
 def _role_said(role, screen):
-    where = {"tv": "the TV", "laptop": "the laptop screen", "current": "this screen", "main": "the main monitor",
+    where = {"tv": "the TV", "ipad": "the iPad screen", "laptop": "the laptop screen", "current": "this screen", "main": "the main monitor",
              "diag": "the second monitor"}.get(screen, screen)
     if role == "none":
         return f"Clearing {where}, sir."

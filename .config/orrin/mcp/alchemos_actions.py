@@ -567,6 +567,44 @@ def vpn(action):
                f"kill switch {'on' if on else 'off'}", timeout=15)
 
 
+# ── iPad screen (alchemos-ipad) ───────────────────
+IPAD_ACTIONS = ["on", "off", "status"]
+# how the iPad is reached, as said aloud (state.json "path")
+IPAD_PATHS = {"lan": "the home network", "link": "the laptop's hotspot",
+              "link24": "the laptop's hotspot, on 2.4 gigahertz", "tailnet": "Tailscale"}
+
+
+def _ipad_state():
+    rc, out, _ = _run(["alchemos-ipad", "status"], timeout=8)
+    try:
+        return json.loads(out) if rc == 0 else {}
+    except ValueError:
+        return {}
+
+
+def _ipad_summary(st):
+    return {"state": st.get("state", "off"), "path": st.get("path") or None, "label": st.get("label") or None,
+            "via": IPAD_PATHS.get(st.get("path") or ""), "address": st.get("address") or None,
+            "error": st.get("error") or None}
+
+
+@safe
+def ipad_screen(action):
+    """The iPad as an extra screen: a screen right of the others, streamed to Moonlight on the iPad. action:
+    on | off | status. On picks the connection itself: the home network, the laptop's hotspot, or Tailscale."""
+    action = _choice(action, IPAD_ACTIONS, "action")
+    if action == "status":
+        return {"ok": True, **_ipad_summary(_ipad_state())}
+    on = action == "on"
+    # Through the HUD (IPad.qml starts it detached and shows progress), so this returns at once;
+    # alchemos-ipad directly if the HUD is down
+    r = _do("turn the iPad screen on" if on else "turn the iPad screen off", _qs("ipad", action),
+            "iPad screen starting; the HUD shows how it's connected" if on else "iPad screen turning off")
+    if r["ok"]:
+        return r
+    return _do("", ["alchemos-ipad", action], "iPad screen starting" if on else "iPad screen off", timeout=90)
+
+
 # ── UW CS servers ──────────────────────────────
 def uwcs_hosts():
     """Host suffixes from ~/.ssh/config: '' (load-balanced) plus 002, 004, …"""
@@ -1071,6 +1109,7 @@ ROLE_WORDS = [   # spoken → role; fullmatch on the normalized phrase
 # Spoken screen → the HUD's target token. "TV" = any screen that isn't a Dell / Acer / the laptop
 ROLE_SCREENS = [
     (r"(?:the |my )?(?:tv|t v|television|telly)(?: screen)?", "tv"),
+    (r"(?:the |my )?(?:i ?pad|tablet)(?: screen| display)?", "ipad"),
     (r"(?:the |my )?(?:laptop(?: screen| display)?|(?:built in|internal) (?:screen|display))", "laptop"),
     (r"(?:the |my )?(?:monitor|screen|display) (?:1|one)", "monitor 1"),
     (r"(?:the |my )?(?:monitor|screen|display) (?:2|two)", "monitor 2"),
@@ -1641,7 +1680,7 @@ def project_status(name=""):
 # ── registry, confirmation policy, HUD labels ──
 TOOLS = {f.__name__: f for f in [
     open_app, close_focused_window, switch_workspace, move_window_to_workspace, set_theme, lights,
-    media, what_is_playing, system_status, vpn, open_uwcs, lock_screen, power,
+    media, what_is_playing, system_status, vpn, ipad_screen, open_uwcs, lock_screen, power,
     set_timer, set_reminder, list_reminders, cancel_reminder, remember, recall, forget, open_in_browser, weather,
     widget_add, widget_remove, widget_move, widget_reset, widget_list, set_screen_role, orrin_volume, orrin_persona, set_skin, start_task, screenshot,
     set_audio_output, set_audio_input, list_audio_devices,
@@ -1692,6 +1731,7 @@ def tool_label(tool, args):
         "what_is_playing": lambda: "MEDIA → NOW PLAYING",
         "system_status": lambda: "SYSTEM → STATUS",
         "vpn": lambda: {"CONNECT PROTON": "VPN → PROTON", "OPEN SCHOOL LOGIN": "VPN → SCHOOL"}.get(v("action"), f"VPN → {v('action')}"),
+        "ipad_screen": lambda: f"IPAD → {v('action')}",
         "open_uwcs": lambda: f"UW CS → {v('host') or 'UWCS'}",
         "lock_screen": lambda: "SYSTEM → LOCK",
         "screenshot": lambda: f"SCREENSHOT → {v('mode') or 'REGION'}",
