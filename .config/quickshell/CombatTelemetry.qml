@@ -169,17 +169,9 @@ Column {
             Column {
                 width: parent.width
                 spacing: 5
-                Repeater {
-                    model: Style.engraved ? [] : Telemetry.fans
-                    delegate: Text {
-                        required property var modelData
-                        text: modelData.rpm + " RPM"
-                        color: Theme.text; font.family: Style.fonts.body; font.pixelSize: 17
-                    }
-                }
-                // engraved: every fan on one line, so two fans and three temperatures fit the plate
+                // every fan on one line, so two fans and three temperatures fit the panel
                 Text {
-                    visible: Style.engraved && Telemetry.fans.length > 0
+                    visible: Telemetry.fans.length > 0
                     text: Telemetry.fans.map(f => f.rpm).join(" · ") + " RPM"
                     color: Theme.text; font.family: Style.fonts.body; font.pixelSize: 17
                 }

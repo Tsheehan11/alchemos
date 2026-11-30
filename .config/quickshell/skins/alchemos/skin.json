@@ -128,8 +128,8 @@
             "tile": "ATHANOR", "tileOn": "kindled",
             "header": "ATHANOR // {screen}", "session": "THE WORK",
             "cpu": "THE FURNACE // {n} THREADS", "heat": "HEAT", "throttle": "▲ FIRE DAMPED", "steady": "● FIRE STEADY",
-            "gpu": "THE CRUCIBLE // INTEL ARC", "gpuTemp": "HEAT: READ AT THE FURNACE", "gpuThrottled": "DAMPED",
-            "ram": "VESSEL", "ramShared": "SHARED WITH THE CRUCIBLE",
+            "gpu": "THE RETORT // INTEL ARC", "gpuTemp": "HEAT: READ AT THE FURNACE", "gpuThrottled": "DAMPED",
+            "ram": "VESSEL", "ramShared": "SHARED WITH THE RETORT",
             "fans": "BELLOWS", "noFans": "NO BELLOWS READ",
             "power": "THE FIRE", "disk": "THE STORES // {disk}"
         }
