@@ -33,7 +33,10 @@ sudo pacman -S --needed sunshine hostapd tailscale; or exit 1
 echo ":: root helper /usr/local/bin/alchemos-ipad-net (a root-owned copy, not a link)"
 sudo install -o root -g root -m 0755 $sys/alchemos-ipad-net /usr/local/bin/alchemos-ipad-net; or exit 1
 echo ":: sudoers: exactly its subcommands, no arguments"
-sudo install -o root -g root -m 0440 $sys/alchemos-ipad.sudoers /etc/sudoers.d/alchemos-ipad; or exit 1
+set -l rule (mktemp)
+sed "s/@USER@/$USER/" $sys/alchemos-ipad.sudoers > $rule; or exit 1     # the repo copy names no user
+sudo install -o root -g root -m 0440 $rule /etc/sudoers.d/alchemos-ipad; or begin; rm -f $rule; exit 1; end
+rm -f $rule
 if not sudo visudo -c
     sudo rm -f /etc/sudoers.d/alchemos-ipad
     echo "!! visudo -c failed: removed the rule again"; exit 1

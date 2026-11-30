@@ -366,11 +366,11 @@ TW = dict(WIN, **{"class": "kitty"}, title="zsh")
 desk["wins"] = [TW]
 kk = FakeKeys()
 check("terminal at a sudo prompt → refused", outcome(runner([{"action": "type", "text": "ls\n", "expect": "x"}], win=TW, keys=kk,
-                                                            term=lambda w: "$ sudo ls\n[sudo] password for trevors: ")),
+                                                            term=lambda w: "$ sudo ls\n[sudo] password for user: ")),
       ("refused", "password", 0))
 check("…nothing typed", kk.log, [])
 kk = FakeKeys()
-prompts = iter(["$ ", "$ ls\n$ ", "$ sudo x\n[sudo] password for trevors: "])
+prompts = iter(["$ ", "$ ls\n$ ", "$ sudo x\n[sudo] password for user: "])
 check("prompt appearing between lines → refused", outcome(runner([{"action": "type", "text": "ls\nsudo x\nhunter2", "expect": "x"}],
                                                                  win=TW, keys=kk, term=lambda w: next(prompts))), ("refused", "password", 0))
 check("…stopped before the password line", [x for x in kk.log if x[0] == "text"], [("text", "ls"), ("text", "sudo x")])

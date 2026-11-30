@@ -1,5 +1,6 @@
 # /etc/sudoers.d/alchemos-ipad (root:root 0440): the AlchemOS iPad screen's root helper, these
 # exact subcommands and no others (no arguments, no wildcards). Check with: visudo -c
+# @USER@ is filled in by ipad-install.fish with the installing user.
 Cmnd_Alias ALCHEMOS_IPAD = /usr/local/bin/alchemos-ipad-net link-up, \
                            /usr/local/bin/alchemos-ipad-net link-down, \
                            /usr/local/bin/alchemos-ipad-net lan-open, \
@@ -8,4 +9,4 @@ Cmnd_Alias ALCHEMOS_IPAD = /usr/local/bin/alchemos-ipad-net link-up, \
                            /usr/local/bin/alchemos-ipad-net tailnet-up, \
                            /usr/local/bin/alchemos-ipad-net tailnet-down, \
                            /usr/local/bin/alchemos-ipad-net status
-trevors ALL=(root) NOPASSWD: ALCHEMOS_IPAD
+@USER@ ALL=(root) NOPASSWD: ALCHEMOS_IPAD
