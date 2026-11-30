@@ -795,25 +795,51 @@ def cmd_mode(mode):
     return 0 if ok else 1
 
 
-def cmd_pin(pin, name="iPad"):
-    if not (pin.isdigit() and len(pin) == 4):
-        sys.exit("alchemos-ipad: the PIN is the 4 digits Moonlight shows")
+def webui_call(method, path, body=None):
+    """Sunshine's web API on localhost, with the stored login. (status, json) or (0, error)."""
+    import base64, urllib.error, urllib.request
     w = webui_login()
-    import base64, urllib.request
-    req = urllib.request.Request(f"https://127.0.0.1:{WEBUI_PORT}/api/pin", method="POST",
-                                 data=json.dumps({"pin": pin, "name": name}).encode(),
+    req = urllib.request.Request(f"https://127.0.0.1:{WEBUI_PORT}{path}", method=method,
+                                 data=json.dumps(body).encode() if body is not None else None,
                                  headers={"Content-Type": "application/json", "Authorization": "Basic " +
                                           base64.b64encode(f"{w['user']}:{w['password']}".encode()).decode()})
     ctx = ssl.create_default_context()
     ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE      # Sunshine's own self-signed cert, localhost only
     try:
         with urllib.request.urlopen(req, context=ctx, timeout=10) as r:
-            body = r.read().decode()
-    except OSError as e:
-        sys.exit(f"alchemos-ipad: Sunshine didn't take the PIN ({e}); is the iPad screen on?")
-    ok = '"status":true' in body.replace(" ", "") or '"status":"true"' in body.replace(" ", "")
-    print("paired" if ok else f"Sunshine said: {body}")
-    return 0 if ok else 1
+            return r.status, json.loads(r.read().decode() or "{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read().decode() or "{}")
+        except ValueError:
+            return e.code, {}
+    except (OSError, ValueError) as e:
+        return 0, {"error": str(e)}
+
+
+def pick_pairing(pairings):
+    """The pending pairing request to answer: the only one, else None."""
+    pairings = [p for p in pairings or [] if isinstance(p, dict) and p.get("id")]
+    return pairings[0]["id"] if len(pairings) == 1 else None
+
+
+def cmd_pin(pin, name="iPad"):
+    if not (pin.isdigit() and len(pin) == 4):
+        sys.exit("alchemos-ipad: the PIN is the 4 digits Moonlight shows")
+    code, got = webui_call("GET", "/api/pin")
+    if code != 200:
+        sys.exit(f"alchemos-ipad: Sunshine isn't answering ({got.get('error') or code}); is the iPad screen on?")
+    pairings = got.get("pairings") or []
+    pid = pick_pairing(pairings)
+    if not pid:
+        sys.exit("alchemos-ipad: no pairing request waiting: in Moonlight, tap the host first (it shows the PIN)"
+                 if not pairings else f"alchemos-ipad: {len(pairings)} pairing requests waiting; cancel the extra ones in Moonlight")
+    code, got = webui_call("POST", "/api/pin", {"pairing_id": pid, "pin": pin, "name": name})
+    if got.get("status") is True:
+        print(f"paired: {name}")
+        return 0
+    print(f"alchemos-ipad: Sunshine refused the PIN: {got.get('error') or code}", file=sys.stderr)
+    return 1
 
 
 def cmd_status():

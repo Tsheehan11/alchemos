@@ -196,6 +196,17 @@ class Sunshine(unittest.TestCase):
             A.run = orig
 
 
+class Pairing(unittest.TestCase):
+    def test_pick_the_only_request(self):
+        self.assertEqual(A.pick_pairing([{"id": "a" * 32, "name": "x"}]), "a" * 32)
+
+    def test_none_or_several_is_not_guessed(self):
+        self.assertIsNone(A.pick_pairing([]))
+        self.assertIsNone(A.pick_pairing(None))
+        self.assertIsNone(A.pick_pairing([{"id": "a" * 32}, {"id": "b" * 32}]))
+        self.assertIsNone(A.pick_pairing([{"name": "no id"}]))
+
+
 class Band(unittest.TestCase):
     def setUp(self):
         self.orig = A.run
