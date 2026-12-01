@@ -63,7 +63,8 @@ ORRIN_PIP=(openwakeword==0.6.0 faster-whisper==1.2.1 claude-agent-sdk==0.2.174 m
     kokoro-onnx==0.6.1 pedalboard==0.9.26 rapidfuzz==3.14.6 keyring==25.7.0 scipy==1.17.1 onnxruntime==1.31.0
     tokenizers==0.23.3 huggingface-hub==2.2.0 numpy==2.4.6)
 POCKET_PIP=(pocket-tts==4.0.1)
-# url|destination (relative to $HOME)|sha256
+# url|destination (relative to $HOME)|sha256. The $ASSETS_URL hashes are the release's SHA256SUMS (CC BY-NC-SA 4.0 wake
+# words, CC BY 4.0 voices: ASSETS-LICENSE.md, saved next to them).
 ORRIN_FILES=(
     "$ASSETS_URL/hey_orrin.onnx|.local/share/orrin/wake/hey_orrin.onnx|dcbf9885e4ebc187d66e65e214cd60077d939bf034c5110d014f0794a89ca1a8"
     "$ASSETS_URL/hey_orrin.json|.local/share/orrin/wake/hey_orrin.json|1aea4cbfd3d2d4a8f924013d92f5870609d7da33a28e868e1dfdb12da0692bf9"
@@ -71,6 +72,7 @@ ORRIN_FILES=(
     "$ASSETS_URL/hey_selene.json|.local/share/orrin/wake/hey_selene.json|6eef4e556caa23b7cc7d9a495855db18b867b033644a0640e22c5675826a175e"
     "$ASSETS_URL/orrin_2.safetensors|.local/share/orrin/voices/pocket/orrin_2.safetensors|45bb6d1df673a7648e13ee394f301ba106fc33cf3837a201409e3d85c94daaee"
     "$ASSETS_URL/selene_1.safetensors|.local/share/orrin/voices/pocket/selene_1.safetensors|571ef3d470fe4288c5f7e392712aabf287fda184183c4f0955234457005f34a5"
+    "$ASSETS_URL/ASSETS-LICENSE.md|.local/share/orrin/ASSETS-LICENSE.md|e04bcdbd860480b8be1e7cab2531b589ad9f177da869ede8ebb4e9e72ea96481"
     "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.int8.onnx|.local/share/orrin/kokoro/kokoro-v1.0.int8.onnx|6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb"
     "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin|.local/share/orrin/kokoro/voices-v1.0.bin|bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"
     "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alan/medium/en_GB-alan-medium.onnx|.local/share/orrin/voices/en_GB-alan-medium.onnx|0a309668932205e762801f1efc2736cd4b0120329622adf62be09e56339d3330"
