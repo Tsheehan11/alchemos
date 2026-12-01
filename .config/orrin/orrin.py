@@ -235,6 +235,7 @@ class Orrin:
     def __init__(self, cfg, dry_run=False, confirm_sync=None, speak=None):
         self.cfg = cfg
         self.dry_run = dry_run
+        self._log_writer = None               # the last action-log write still running (_log_action / flush_log)
         A.set_dry_run(dry_run)
         self.confirm_sync = confirm_sync      # (prompt) -> bool, runs on the main thread
         self.speak = speak                    # unused here; voice mode speaks replies itself
@@ -678,13 +679,29 @@ class Orrin:
         self._bg(judge)
 
     def _log_action(self, *row):
-        """SQLite write off the critical path (it was ~50 ms before the reply could play)."""
+        """SQLite write off the critical path (it was ~50 ms before the reply could play). Each write waits
+        for the one before it, so rows land in the order they were asked for (ts is taken at write time)."""
+        prev = self._log_writer
+
         def write():
+            if prev is not None:
+                prev.join(5)
             try:
                 db.log_action(*row)
             except Exception as e:
                 log(f"ORRIN: log failed: {e}")
-        threading.Thread(target=write, daemon=True).start()
+        t = threading.Thread(target=write, daemon=True)
+        self._log_writer = t
+        t.start()
+
+    def flush_log(self, timeout=2.0):
+        """Wait for the action-log writes in flight (tests read the log right after a request).
+        → True once they're all written, False if they're still going after timeout seconds."""
+        t = self._log_writer
+        if t is None:
+            return True
+        t.join(timeout)
+        return not t.is_alive()
 
     def wait_text(self, fut, confirm=None):
         confirm = confirm or self.confirm_sync

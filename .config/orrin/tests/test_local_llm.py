@@ -354,6 +354,7 @@ check("shadow off: ran locally", (j._last_tier, ran[-1:]), ("llm:set_theme", [("
 check("… without Claude", len(FakeBrain.asked), n_claude)
 check("… with the intent's fixed line", "ARGENT" in reply, True)
 check("live logged", last_llm().get("verdict"), "live")
+check("action log written", j.flush_log(2.0), True)       # the write runs on a thread: wait for it, then read
 check("action log tier", db.recent_log(1)[0]["tier"], "llm:set_theme")
 reply = say("undo")
 check("undo after a local-model action", reply.startswith("My mistake"), True)
