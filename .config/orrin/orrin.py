@@ -235,6 +235,7 @@ class Orrin:
     def __init__(self, cfg, dry_run=False, confirm_sync=None, speak=None):
         self.cfg = cfg
         self.dry_run = dry_run
+        self.asked_at = None                  # time.monotonic() of Claude's last reply when it asked something
         self._log_writer = None               # the last action-log write still running (_log_action / flush_log)
         A.set_dry_run(dry_run)
         self.confirm_sync = confirm_sync      # (prompt) -> bool, runs on the main thread
@@ -471,6 +472,8 @@ class Orrin:
             self._judge_next(prev, text, now, self._resolved)
         ms = int((time.monotonic() - t0) * 1000)
         self._last_tools, self._last_tier = tools, tier
+        # Claude asked something: the next words may be the answer, which only Claude has the context for
+        self.asked_at = time.monotonic() if tier.startswith("claude") and "?" in (reply or "") else None
         self._log_action(text, tier, tools, reply, ms)
         log(f"  [{tier} · {ms} ms]")
         trace.t("reply", tier=tier, ms=ms, tools=len(tools), text=reply)
@@ -523,8 +526,11 @@ class Orrin:
         tier = self.llm
         if tier is None or self.cfg["orrinDecisions"] != "local" or (d is not None and d.path in ("local", "ask")):
             return None, None
-        ok, why = tier.eligible(text, d)
+        asked = self.asked_at is not None and time.monotonic() - self.asked_at < C.CONTEXT_IDLE_S
+        ok, why = tier.eligible(text, d, after_question=asked)
         if not ok:
+            if why in ("reminder", "filler", "no command shape", "answers Claude's question"):
+                trace.t("llm.skip", why=why)
             return None, None
         if tier.power:
             tier.power.demand()                       # laptop mode: wanted now (it starts for the next request)

@@ -266,6 +266,70 @@ class Fake(BaseHTTPRequestHandler):
         self._send(200, {"choices": [{"message": msg}], "timings": {"prompt_n": computed if text == "warm up" else 20}})
 
 
+# ── noise: words that aren't a request never reach the model, and never cost an intent its streak ──
+check("colour of a preset names it", LL.colour_preset("A purple look."), "LEAD")
+check("silver is the pale preset", LL.colour_preset("silver please"), "ARGENT")
+check("a bare 'look' names nothing", (LL.colour_preset("Look."), LL.keywords("Look.")), ("", {}))
+check("purple counts as a theme word", LL.keywords("A purple look.").get("theme"), "LEAD")
+check("a uwcs host is no keyword here", LL.keywords("That 4.7."), {})
+for text, aq, want in [("Uh-huh.", False, "filler"), ("Okay, that one.", True, "filler"), ("So that is...", False, "filler"),
+                       ("Jog.", False, "no command shape"), ("Look.", False, "no command shape"),
+                       ("That 4.7.", False, "no command shape"), ("Remind me in 5 minutes to stretch", False, "reminder"),
+                       ("Set a reminder to head out in 25 minutes", False, "reminder"),
+                       ("The gold one.", True, "answers Claude's question"), ("Do that one after lunch.", True, "answers Claude's question")]:
+    check(f"noise not sent: {text}", tier.eligible(text, D("claude:below-threshold"), after_question=aq), (False, want))
+check("noise: the gold one, unasked", tier.eligible("The gold one.", D("claude:below-threshold"))[0], True)
+check("noise: a purple look is theme-shaped", tier.eligible("A purple look.", D("claude:below-threshold")), (True, ""))
+check("noise: a full command after a question still goes", tier.eligible(f"open {app} on workspace 4",
+                                                                       D("claude:below-threshold"), after_question=True), (True, ""))
+p = tier.check(LL.Proposal(text="Uh-huh.", raw=[["no_action", {}]]))
+check("no_action: nothing to run, Claude has it", (p.none, p.escalate, p.ok), (True, "no action", False))
+p = tier.check(LL.Proposal(text="set a reminder to head out in 25 minutes", raw=[["set_timer", {"minutes": 25}]]))
+check("a reminder is never a timer", p.escalate, "reminder: not a timer")
+check("no_action is the tier's own answer, not a tool", "no_action" in tier.allowed(), False)
+far = D("claude:below-threshold", top3=[("lock_screen", 0.42), ("screenshot.screen", 0.36), ("power", 0.3)])
+check("off-router: lights never near", LL.near(far, "lights.power", "lights", "I'm going to be trimming the video."), False)
+check("near: router's top 3", LL.near(D("x", top3=[("set_theme", 0.5)]), "set_theme", "set_theme", "The gold one."), True)
+check("near: a theme word counts", LL.near(far, "set_theme", "set_theme", "A purple look."), True)
+check("near: under the floor", LL.near(D("x", top3=[("set_theme", 0.3)]), "set_theme", "set_theme", "Aaron, G."), False)
+p = LL.Proposal(text="x", tool="lights", args={"action": "off"}, intent="lights.power", steps=[{}], near=False)
+check("an off-router plan never runs locally", p.ok, False)
+check("verdict: off-router", LL.shadow_verdict(p, ["none", {}])[0], "off-router")
+pn = LL.Proposal(text="x", none=True, escalate="no action")
+check("verdict: both did nothing", LL.shadow_verdict(pn, ["none", {}]), ("agree", "both did nothing"))
+check("verdict: no_action but Claude acted", LL.shadow_verdict(pn, ["set_theme", {"preset": "LEAD"}])[0], "escalated")
+before = json.dumps(LL.trust(), sort_keys=True)
+rec_tier = LL.LocalTier(cfg, router=router, log=quiet, record=True)
+for pr in (pn, p):
+    rec_tier.record_shadow(pr, Reply(text="Quiet, then.", tools=[], tier="claude:haiku", calls=[]))
+check("neither streak moves", json.dumps(LL.trust(), sort_keys=True), before)
+check("both logged", [r["verdict"] for r in db.llm_log(1)][-2:], ["agree", "off-router"])
+import sqlite3  # noqa: E402
+with sqlite3.connect(db.DB_PATH) as con:                   # later checks read the log from a clean start
+    con.execute("DELETE FROM llm_log")
+
+# the 41 real shadow requests (tests/local_noise_cases.json) through these rules
+NOISE = json.loads((Path(__file__).parent / "local_noise_cases.json").read_text())["cases"]
+for c in NOISE:
+    d = router.decide(c["text"])
+    ok, why = tier.eligible(c["text"], d, after_question=c["after_question"])
+    if not ok:
+        got = f"not sent: {why}"
+    else:
+        pc = LL.Proposal(text=c["text"])
+        if c["before"] == "escalated" or not c["local"]:
+            pc.escalate = "model"
+        else:
+            pc.tool, pc.args, pc.intent = c["local"][0], c["local"][1], c["local_intent"]
+            pc.near = LL.near(d, pc.intent, pc.tool, c["text"])
+        target = None if c["claude"] is None else ["none", {}] if c["claude"] == [] else c["claude"]
+        got = LL.shadow_verdict(pc, target, same=lambda *a, b=c["before"]: b == "agree")[0]
+    check(f"replay {c['text'][:36]!r}", got, c["after"])
+after = [c["after"] for c in NOISE]
+check("replay: disagreements left (only the theme-shaped 'Silver scene.')",
+      [c["text"] for c in NOISE if c["after"] == "disagree"], ["Silver scene."])
+check("replay: agreements kept", after.count("agree"), 7)
+
 srv = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 LL.URL = f"http://127.0.0.1:{srv.server_address[1]}"
@@ -498,6 +562,16 @@ check("dead server: not ready", j.llm.ready(), False)
 n_claude = len(FakeBrain.asked)
 say(SILVER)
 check("dead server: Claude answered", (j._last_tier, len(FakeBrain.asked)), ("claude:haiku", n_claude + 1))
+
+# Claude asked something ("Pardon?"): the answer stays with Claude, which has the context
+LL.URL = f"http://127.0.0.1:{srv.server_address[1]}"
+say("tell me something odd")
+check("Claude's question remembered", j.asked_at is not None, True)
+check("its answer isn't sent to the model", j._local_model("The gold one.", D("claude:below-threshold")), (None, None))
+j.asked_at -= C.CONTEXT_IDLE_S + 1
+check("an old question doesn't hold the next words", j._local_model("The gold one.", D("claude:below-threshold"))[1] is not None, True)
+j.llm.flush()
+LL.URL = "http://127.0.0.1:9"
 
 # CLI
 import contextlib  # noqa: E402

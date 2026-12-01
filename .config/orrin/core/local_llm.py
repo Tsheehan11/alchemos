@@ -93,6 +93,12 @@ ESCALATE = {"type": "function", "function": {
                    "calendar, documents, assignments or grades, reading or clicking inside a window, more than one "
                    "action, or when you are not sure what the user means.",
     "parameters": {"type": "object", "properties": {"reason": {"type": "string"}}, "required": ["reason"]}}}
+NO_ACTION = {"type": "function", "function": {
+    "name": "no_action",
+    "description": "The words are not a request at all: a filler word or a yes/no on its own, background talk, "
+                   "half a sentence, or speech meant for someone else. Nothing should happen.",
+    "parameters": {"type": "object", "properties": {}}}}
+CONTROL_TOOLS = {"escalate", "no_action"}     # the tier's own answers, never run as actions
 
 SYSTEM = """You are the quick local half of ORRIN, the voice assistant of the user's Linux desktop, AlchemOS. You never talk: you either call exactly ONE tool for the user's request, or call escalate.
 The request is a speech transcript and may be misheard ("AlkeneOS" = AlchemOS, "time" = timer, "workplace" = workspace, "VVN" = VPN).
@@ -101,7 +107,8 @@ Themes: AURUM gold, ARGENT silver, IRON red, VERDIGRIS copper-teal, MERCURY cyan
 Music: a named song, album, artist or playlist → spotify_play; a taste or an activity → dj_start with the user's words as the mood; more or less like this → dj_adjust.
 An app on a workspace ("open Steam on workspace one") is one open_app call with workspace set.
 Weather: leave place empty for home or anywhere around campus; only name a place the user names.
-Call escalate when no tool fits, when it needs email, calendar, documents, assignments or grades, reading or clicking in a window, more than one action, or when you are not sure what the user means. Never guess. Never ask the user a question."""
+Call escalate when no tool fits, when it needs email, calendar, documents, assignments or grades, reading or clicking in a window, more than one action, or when you are not sure what the user means. Never guess. Never ask the user a question.
+Call no_action when the words aren't a request at all: "mm-hmm", "yes" or "and…" on its own, background talk, half a sentence, or speech meant for someone else. A real request you can't do is escalate, not no_action."""
 
 VERBS = {"open", "close", "launch", "start", "stop", "play", "pause", "resume", "skip", "switch", "change", "set",
          "turn", "put", "move", "raise", "lower", "increase", "decrease", "mute", "unmute", "show", "hide", "add",
@@ -115,8 +122,105 @@ SENDS = re.compile(r"\b(?:send|e-?mail|text|message|dm|reply|respond|post|tweet|
 WORD = re.compile(r"[a-z0-9']+")
 
 
+REMIND = re.compile(r"\bremind(?:er|ers|ing)?\b")       # reminders are Claude's (confirmed); never a timer
+# words that on their own are no request: acknowledgements, fillers, half-sentence starts
+FILLER = {"mm", "mmm", "hmm", "mm-hmm", "mhm", "uh", "uh-huh", "um", "huh", "oh", "ooh", "ah", "yes", "yeah", "yep",
+          "no", "nope", "nah", "ok", "okay", "and", "so", "but", "that", "the", "a", "it", "was", "is", "one", "this",
+          "thanks", "thank", "you", "right", "sure", "well", "hey", "hi", "cool", "nice", "great", "fine", "alright"}
+KEYWORD_SLOTS = ("theme", "app", "audio_out", "audio_in", "light_mode")   # the slots of the tools the tier has
+TOOL_SLOT = {"set_theme": "theme", "open_app": "app", "set_audio_output": "audio_out", "set_audio_input": "audio_in",
+             "lights": "light_mode"}
+NEAR_FLOOR = 0.40            # the router "put it near" an intent: in its top 3 at this score or more
+# colour words → hue in degrees, or "neutral" (silver / grey / white); a colour names a preset only when a preset's
+# primary colour is that colour
+COLOURS = {"red": 0, "crimson": 350, "scarlet": 5, "orange": 25, "amber": 40, "gold": 45, "golden": 45, "yellow": 55,
+           "lime": 90, "green": 120, "emerald": 140, "teal": 170, "turquoise": 175, "aqua": 180, "cyan": 188,
+           "blue": 220, "azure": 210, "navy": 230, "indigo": 250, "violet": 270, "purple": 275, "lavender": 265,
+           "magenta": 300, "pink": 330, "silver": "neutral", "grey": "neutral", "gray": "neutral", "white": "neutral"}
+_COLOURS_CACHE = (0.0, {})
+
+
 def words(t):
     return WORD.findall(t.lower())
+
+
+def preset_colours():
+    """{preset name: (hue°, saturation, value)} of every installed skin's presets and the custom ones, from the
+    skins' skin.json and settings.json (no HUD needed). Cached for a minute."""
+    global _COLOURS_CACHE
+    if time.monotonic() - _COLOURS_CACHE[0] < 60 and _COLOURS_CACHE[1]:
+        return _COLOURS_CACHE[1]
+    import colorsys
+    presets = []
+    for f in sorted((C.HOME / ".config/quickshell/skins").glob("*/skin.json")):
+        if f.parent.name.startswith("_"):
+            continue
+        try:
+            presets += json.loads(f.read_text()).get("presets") or []
+        except (OSError, ValueError):
+            pass
+    try:
+        presets += json.loads(C.HUD_SETTINGS.read_text()).get("customPresets") or []
+    except (OSError, ValueError):
+        pass
+    out = {}
+    for p in presets:
+        c = str(p.get("primary", ""))
+        if p.get("name") and re.fullmatch(r"#[0-9a-fA-F]{6}", c):
+            h, s, v = colorsys.rgb_to_hsv(*(int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)))
+            out[str(p["name"])] = (h * 360, s, v)
+    _COLOURS_CACHE = (time.monotonic(), out)
+    return out
+
+
+def colour_preset(text):
+    """The preset a colour word in text names ("purple" → LEAD), or "". A colour no preset has names none."""
+    for w in words(text):
+        want = COLOURS.get(w)
+        if want is None:
+            continue
+        for name, (h, s, v) in preset_colours().items():
+            if want == "neutral":
+                if s < 0.15 and v > 0.6:
+                    return name
+            elif s >= 0.2 and min(abs(h - want), 360 - abs(h - want)) <= 30:
+                return name
+    return ""
+
+
+def keywords(text):
+    """What in the words points at one of the tier's tools: {slot: value}. Only the slots of the tools the tier
+    has (other slots match junk: "that 4.7" is a uwcs host), plus a colour that is a preset's colour."""
+    from . import router_local as R
+    t = R.clean(text)
+    out = {}
+    for name in KEYWORD_SLOTS:
+        try:
+            v = R.SLOTS[name](t)
+        except Exception:
+            v = None
+        if v not in (None, "", "toggle"):
+            out[name] = v
+    if "theme" not in out and (c := colour_preset(text)):
+        out["theme"] = c
+    return out
+
+
+def family(intent):
+    """"llm.lights.mode" / "lights.power" → "lights": intents of one tool, router's and the tier's alike."""
+    return intent.removeprefix("llm.").split(".")[0]
+
+
+def near(d, intent, tool, text):
+    """Did the router put these words near the proposed intent? Its top 3 has one of that tool at NEAR_FLOOR or
+    more, or the words name something of that tool (an app, a theme, a device). Without a router: yes."""
+    if d is None:
+        return True
+    fam = family(intent or tool)
+    if any(family(n) == fam and s >= NEAR_FLOOR for n, s in (d.top3 or [])[:3]):
+        return True
+    slot = TOOL_SLOT.get(tool)
+    return bool(slot) and slot in keywords(text)
 
 
 def two_part(t):
@@ -279,6 +383,8 @@ class Proposal:
     args: dict = field(default_factory=dict)
     intent: str = ""
     escalate: str = ""                        # why it goes to Claude; "" = a checked plan
+    none: bool = False                        # the model said no_action: the words aren't a request
+    near: bool = True                         # the router put the words near this intent (else: off-router)
     raw: list = field(default_factory=list)   # [[tool, args]] as the model returned them
     ms: float = 0.0
     steps: list = None                        # fast-path steps, ready for Orrin.run_steps
@@ -287,11 +393,30 @@ class Proposal:
 
     @property
     def ok(self):
-        return not self.escalate and bool(self.steps)
+        return not self.escalate and self.near and bool(self.steps)    # off-router: never run locally
 
     def info(self):
         """For Orrin's outcome watch (same keys as router_local.Decision.info())."""
         return {"text": self.text, "intent": self.intent, "score": 0.0, "example": "", "tier": "llm"}
+
+
+def shadow_verdict(p, target, same=None):
+    """How a shadow proposal compares with what Claude did (target: [tool, args], ["none"] = no action, None =
+    unknown; same: the argument check, same_args by default). → (verdict, why). Only agree / disagree move an intent's streak (and only with p.intent set):
+    "both did nothing" agrees without one, off-router counts neither way."""
+    if target is None:
+        return "unknown", "Claude failed, was interrupted or did several things"
+    if p.none:
+        return ("agree", "both did nothing") if target[0] == "none" else ("escalated", "no_action, but Claude acted")
+    if p.escalate:
+        return "escalated", p.escalate
+    if not p.near:
+        return "off-router", f"the router never put these words near {p.intent or p.tool}"
+    if target[0] == "none":
+        return "disagree", "Claude didn't act"
+    if target[0] == p.tool and (same or same_args)(p.tool, p.args, target[1]):
+        return "agree", ""
+    return "disagree", f"Claude: {target[0]}"
 
 
 class LocalTier:
@@ -344,10 +469,11 @@ class LocalTier:
             return self._tools
 
     def allowed(self):
-        return {t["function"]["name"] for t in self.tools()} - {"escalate"}
+        return {t["function"]["name"] for t in self.tools()} - CONTROL_TOOLS
 
-    def eligible(self, text, d=None):
-        """→ (ok, why). d: the router's decision (None when the router is off)."""
+    def eligible(self, text, d=None, after_question=False):
+        """→ (ok, why). d: the router's decision (None when the router is off). after_question: Claude's last
+        reply asked something and these words may be the answer (Claude holds that context, so it keeps them)."""
         if not self.enabled():
             return False, "off"
         if d is not None and not d.path.startswith(ELIGIBLE):
@@ -364,6 +490,16 @@ class LocalTier:
             return False, "check"
         if two_part(t):
             return False, "two-part"
+        if REMIND.search(t):
+            return False, "reminder"
+        w = t.split()
+        if all(x in FILLER for x in w):
+            return False, "filler"
+        verb = bool(set(w) & VERBS)
+        if not verb and len(w) <= 3 and not keywords(text):
+            return False, "no command shape"
+        if after_question and not (verb and keywords(text)):
+            return False, "answers Claude's question"
         return True, ""
 
     # ── asking it ──
@@ -484,6 +620,9 @@ class LocalTier:
         if tool == "escalate":
             p.escalate = "model: " + str((args or {}).get("reason", ""))[:120]
             return p
+        if tool == "no_action":
+            p.none, p.escalate = True, "no action"
+            return p
         if tool not in self.allowed():
             p.escalate = f"not allowed: {tool}"
             return p
@@ -494,12 +633,16 @@ class LocalTier:
         if not ok:
             p.escalate = f"invalid: {why}"
             return p
+        if tool == "set_timer" and REMIND.search(p.text.lower()):
+            p.escalate = "reminder: not a timer"
+            return p
         why = numbers_said(tool, args, p.text)
         if why:
             p.escalate = f"numbers: {why}"
             return p
         p.tool, p.args = tool, args
         p.intent = intent_of(self.intents(), tool, args, d)
+        p.near = near(d, p.intent, tool, p.text)
         p.steps = [steps_for(self.intents(), p.intent, tool, args)]
         return p
 
@@ -536,16 +679,7 @@ class LocalTier:
         c_intent = ""
         if target and target[0] != "none":
             c_intent = intent_of(self.intents(), target[0], target[1], None)
-        if target is None:
-            verdict, why = "unknown", "Claude failed, was interrupted or did several things"
-        elif p.escalate:
-            verdict, why = "escalated", p.escalate
-        elif target[0] == "none":
-            verdict, why = "disagree", "Claude didn't act"
-        elif target[0] == p.tool and same_args(p.tool, p.args, target[1]):
-            verdict, why = "agree", ""
-        else:
-            verdict, why = "disagree", f"Claude: {target[0]}"
+        verdict, why = shadow_verdict(p, target)
         state = None
         if verdict in ("agree", "disagree"):
             state = _bump(p.intent, verdict, int(self.cfg["orrinLocalPromote"]), why)
@@ -672,7 +806,7 @@ def load_tools():
             out.append({"type": "function", "function": {"name": d["name"], "description": d.get("description") or "",
                                                           "parameters": d.get("inputSchema") or d.get("input_schema")}})
     out.sort(key=lambda x: ALLOW_TOOLS.index(x["function"]["name"]))   # a stable prompt: the cache depends on it
-    return out + [ESCALATE]
+    return out + [ESCALATE, NO_ACTION]
 
 
 def _num(v):
@@ -918,8 +1052,11 @@ def report(days=14):
         by.setdefault(r["verdict"], []).append(r)
     shadow = [r for r in rows if r["mode"] == "shadow" and r["verdict"] != "unknown"]
     agree = len(by.get("agree", []))
-    print(f"last {days} days: {len(rows)} eligible requests · shadow {len(shadow)} (agree {agree}, disagree "
-          f"{len(by.get('disagree', []))}, escalated {len(by.get('escalated', []))}) · live {len(by.get('live', []))}"
+    idle = sum(1 for r in by.get("agree", []) if r["why"] == "both did nothing")
+    print(f"last {days} days: {len(rows)} eligible requests · shadow {len(shadow)} (agree {agree}"
+          + (f", {idle} of them both did nothing" if idle else "") + f", disagree {len(by.get('disagree', []))}"
+          + (f", off-router {len(by['off-router'])}" if by.get("off-router") else "")
+          + f", escalated {len(by.get('escalated', []))}) · live {len(by.get('live', []))}"
           f" (failed {len(by.get('live-failed', []))})")
     ms = [r["ms"] for r in rows if r["ms"]]
     if ms:

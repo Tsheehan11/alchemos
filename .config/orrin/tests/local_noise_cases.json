@@ -1,0 +1,562 @@
+{
+ "_doc": "Made-up requests, one per real shadow comparison (2026-11-15 to 11-27: 35 compared + 6 unknown), each the same kind of case as the real one (filler, no command shape, an answer to Claude's question, off-router, a reminder, a real command) with the verdict logged then; no real transcript is kept. Replayed by tests/test_local_llm.py through the tier's noise rules against the built-in router. after_question: the words followed a Claude reply that asked something. local / claude: what each did ([] = nothing, null = unknown). before: the verdict logged at the time; after: what the rules make of it now (the argument check reuses the logged one, so connected devices don't matter).",
+ "cases": [
+  {
+   "text": "Is it gonna be chilly on the ride later?",
+   "after_question": false,
+   "local": [
+    "weather",
+    {}
+   ],
+   "local_intent": "weather.now",
+   "claude": [
+    "weather",
+    {}
+   ],
+   "before": "agree",
+   "after": "agree"
+  },
+  {
+   "text": "tell me what this tune is called",
+   "after_question": false,
+   "local": [
+    "what_is_playing",
+    {}
+   ],
+   "local_intent": "what_is_playing",
+   "claude": [
+    "what_is_playing",
+    {}
+   ],
+   "before": "agree",
+   "after": "agree"
+  },
+  {
+   "text": "Do I need gloves for the ride home tonight?",
+   "after_question": false,
+   "local": [
+    "weather",
+    {}
+   ],
+   "local_intent": "weather.tomorrow",
+   "claude": null,
+   "before": "unknown",
+   "after": "unknown"
+  },
+  {
+   "text": "who's doing the vocals right now",
+   "after_question": false,
+   "local": [
+    "what_is_playing",
+    {}
+   ],
+   "local_intent": "what_is_playing",
+   "claude": [
+    "what_is_playing",
+    {}
+   ],
+   "before": "agree",
+   "after": "agree"
+  },
+  {
+   "text": "My bike lock.",
+   "after_question": true,
+   "local": null,
+   "local_intent": "",
+   "claude": [],
+   "before": "escalated",
+   "after": "not sent: answers Claude's question"
+  },
+  {
+   "text": "So...",
+   "after_question": false,
+   "local": [
+    "lights",
+    {
+     "action": "mode",
+     "value": "off"
+    }
+   ],
+   "local_intent": "llm.lights.mode",
+   "claude": [],
+   "before": "disagree",
+   "after": "not sent: filler"
+  },
+  {
+   "text": "Hey, captain.",
+   "after_question": false,
+   "local": null,
+   "local_intent": "",
+   "claude": [],
+   "before": "escalated",
+   "after": "not sent: no command shape"
+  },
+  {
+   "text": "Remind me tonight to water the plants.",
+   "after_question": true,
+   "local": null,
+   "local_intent": "",
+   "claude": [],
+   "before": "escalated",
+   "after": "not sent: reminder"
+  },
+  {
+   "text": "Do that one after lunch.",
+   "after_question": true,
+   "local": [
+    "list_reminders",
+    {}
+   ],
+   "local_intent": "list_reminders",
+   "claude": [],
+   "before": "disagree",
+   "after": "not sent: answers Claude's question"
+  },
+  {
+   "text": "Brindle.",
+   "after_question": false,
+   "local": null,
+   "local_intent": "",
+   "claude": [],
+   "before": "escalated",
+   "after": "not sent: no command shape"
+  },
+  {
+   "text": "Crumbling.",
+   "after_question": true,
+   "local": [
+    "spotify_play",
+    {
+     "query": "Crumbling",
+     "kind": "track"
+    }
+   ],
+   "local_intent": "llm.spotify_play",
+   "claude": [],
+   "before": "disagree",
+   "after": "not sent: no command shape"
+  },
+  {
+   "text": "Uh, no, not the mail one.",
+   "after_question": false,
+   "local": [
+    "set_theme",
+    {
+     "preset": "MERCURY"
+    }
+   ],
+   "local_intent": "set_theme",
+   "claude": [],
+   "before": "disagree",
+   "after": "not sent: claude:claude-only"
+  },
+  {
+   "text": "Okay. Nope.",
+   "after_question": false,
+   "local": null,
+   "local_intent": "",
+   "claude": [],
+   "before": "escalated",
+   "after": "not sent: filler"
+  },
+  {
+   "text": "Aaron, G.",
+   "after_question": false,
+   "local": [
+    "set_theme",
+    {
+     "preset": "IRON"
+    }
+   ],
+   "local_intent": "set_theme",
+   "claude": [],
+   "before": "disagree",
+   "after": "not sent: no command shape"
+  },
+  {
+   "text": "It's a wrong screen.",
+   "after_question": true,
+   "local": null,
+   "local_intent": "",
+   "claude": [],
+   "before": "escalated",
+   "after": "not sent: claude:claude-only"
+  },
+  {
+   "text": "Oren, Celeste,",
+   "after_question": false,
+   "local": null,
+   "local_intent": "",
+   "claude": [],
+   "before": "escalated",
+   "after": "not sent: no command shape"
+  },
+  {
+   "text": "Gold scene.",
+   "after_question": true,
+   "local": [
+    "set_theme",
+    {
+     "preset": "AURUM"
+    }
+   ],
+   "local_intent": "set_theme",
+   "claude": [],
+   "before": "disagree",
+   "after": "not sent: answers Claude's question"
+  },
+  {
+   "text": "The gold one.",
+   "after_question": true,
+   "local": [
+    "set_theme",
+    {
+     "preset": "AURUM"
+    }
+   ],
+   "local_intent": "set_theme",
+   "claude": [
+    "set_theme",
+    {
+     "preset": "AURUM"
+    }
+   ],
+   "before": "agree",
+   "after": "not sent: answers Claude's question"
+  },
+  {
+   "text": "switch to Flip 5 output.",
+   "after_question": false,
+   "local": [
+    "set_audio_output",
+    {
+     "device": "Flip 5"
+    }
+   ],
+   "local_intent": "set_audio_output",
+   "claude": [
+    "set_audio_output",
+    {
+     "device": "Flip 5"
+    }
+   ],
+   "before": "agree",
+   "after": "agree"
+  },
+  {
+   "text": "Silver scene.",
+   "after_question": false,
+   "local": [
+    "set_theme",
+    {
+     "preset": "ARGENT"
+    }
+   ],
+   "local_intent": "set_theme",
+   "claude": [],
+   "before": "disagree",
+   "after": "disagree"
+  },
+  {
+   "text": "Switch theme to the silver one.",
+   "after_question": false,
+   "local": [
+    "set_theme",
+    {
+     "preset": "ARGENT"
+    }
+   ],
+   "local_intent": "set_theme",
+   "claude": [
+    "set_theme",
+    {
+     "preset": "ARGENT"
+    }
+   ],
+   "before": "agree",
+   "after": "agree"
+  },
+  {
+   "text": "No, the one before.",
+   "after_question": false,
+   "local": [
+    "spotify_player",
+    {
+     "action": "previous"
+    }
+   ],
+   "local_intent": "llm.spotify_player.previous",
+   "claude": [],
+   "before": "disagree",
+   "after": "off-router"
+  },
+  {
+   "text": "Cochineal alum.",
+   "after_question": true,
+   "local": [
+    "spotify_play",
+    {
+     "query": "Cochineal alum"
+    }
+   ],
+   "local_intent": "llm.spotify_play",
+   "claude": null,
+   "before": "unknown",
+   "after": "not sent: answers Claude's question"
+  },
+  {
+   "text": "So that is...",
+   "after_question": false,
+   "local": [
+    "what_is_playing",
+    {}
+   ],
+   "local_intent": "what_is_playing",
+   "claude": [],
+   "before": "disagree",
+   "after": "not sent: filler"
+  },
+  {
+   "text": "I'm going to be trimming the video.",
+   "after_question": false,
+   "local": [
+    "lights",
+    {
+     "action": "off"
+    }
+   ],
+   "local_intent": "lights.power",
+   "claude": [],
+   "before": "disagree",
+   "after": "off-router"
+  },
+  {
+   "text": "All of the boxes down.",
+   "after_question": false,
+   "local": [
+    "lights",
+    {
+     "action": "mode",
+     "value": "off"
+    }
+   ],
+   "local_intent": "llm.lights.mode",
+   "claude": [],
+   "before": "disagree",
+   "after": "off-router"
+  },
+  {
+   "text": "Uh-huh.",
+   "after_question": false,
+   "local": [
+    "lights",
+    {
+     "action": "mode",
+     "value": "theme"
+    }
+   ],
+   "local_intent": "lights.mode",
+   "claude": [],
+   "before": "disagree",
+   "after": "not sent: filler"
+  },
+  {
+   "text": "Set reminder to head out in 25 minutes.",
+   "after_question": false,
+   "local": [
+    "set_timer",
+    {
+     "minutes": 25
+    }
+   ],
+   "local_intent": "set_timer",
+   "claude": [
+    "set_reminder",
+    {
+     "when": "14:25",
+     "text": "Time to head out"
+    }
+   ],
+   "before": "disagree",
+   "after": "not sent: reminder"
+  },
+  {
+   "text": "Jog.",
+   "after_question": false,
+   "local": [
+    "dj_start",
+    {
+     "mood": "jogging"
+    }
+   ],
+   "local_intent": "dj.start",
+   "claude": [],
+   "before": "disagree",
+   "after": "not sent: no command shape"
+  },
+  {
+   "text": "So, I'm going to walk you through the setup.",
+   "after_question": false,
+   "local": [
+    "lights",
+    {
+     "action": "mode",
+     "value": "theme"
+    }
+   ],
+   "local_intent": "lights.mode",
+   "claude": [],
+   "before": "disagree",
+   "after": "off-router"
+  },
+  {
+   "text": "Open Steam workspace 2.",
+   "after_question": true,
+   "local": [
+    "open_app",
+    {
+     "name": "steam",
+     "workspace": 2
+    }
+   ],
+   "local_intent": "open_app",
+   "claude": [
+    "open_app",
+    {
+     "name": "steam",
+     "workspace": 2
+    }
+   ],
+   "before": "agree",
+   "after": "agree"
+  },
+  {
+   "text": "Silver scene.",
+   "after_question": false,
+   "local": [
+    "set_theme",
+    {
+     "preset": "ARGENT"
+    }
+   ],
+   "local_intent": "set_theme",
+   "claude": null,
+   "before": "unknown",
+   "after": "unknown"
+  },
+  {
+   "text": "I'm going to head up to the third level on it.",
+   "after_question": false,
+   "local": null,
+   "local_intent": "",
+   "claude": [],
+   "before": "escalated",
+   "after": "escalated"
+  },
+  {
+   "text": "I could have fixed it and been fine. It's not like",
+   "after_question": true,
+   "local": null,
+   "local_intent": "",
+   "claude": [],
+   "before": "escalated",
+   "after": "not sent: answers Claude's question"
+  },
+  {
+   "text": "That 4.7.",
+   "after_question": false,
+   "local": null,
+   "local_intent": "",
+   "claude": [],
+   "before": "escalated",
+   "after": "not sent: no command shape"
+  },
+  {
+   "text": "Marquee complete.",
+   "after_question": true,
+   "local": [
+    "lights",
+    {
+     "action": "mode",
+     "value": "off"
+    }
+   ],
+   "local_intent": "llm.lights.mode",
+   "claude": [],
+   "before": "disagree",
+   "after": "not sent: no command shape"
+  },
+  {
+   "text": "Yeah.",
+   "after_question": true,
+   "local": [
+    "lights",
+    {
+     "action": "mode",
+     "value": "off"
+    }
+   ],
+   "local_intent": "llm.lights.mode",
+   "claude": null,
+   "before": "unknown",
+   "after": "not sent: filler"
+  },
+  {
+   "text": "Mark worksheet C as finished.",
+   "after_question": false,
+   "local": null,
+   "local_intent": "",
+   "claude": [],
+   "before": "escalated",
+   "after": "escalated"
+  },
+  {
+   "text": "Okay, that one.",
+   "after_question": true,
+   "local": [
+    "spotify_like",
+    {
+     "remove": false
+    }
+   ],
+   "local_intent": "spotify.like",
+   "claude": null,
+   "before": "unknown",
+   "after": "not sent: filler"
+  },
+  {
+   "text": "Yep.",
+   "after_question": true,
+   "local": [
+    "lights",
+    {
+     "action": "mode",
+     "value": "auto"
+    }
+   ],
+   "local_intent": "lights.mode",
+   "claude": null,
+   "before": "unknown",
+   "after": "not sent: filler"
+  },
+  {
+   "text": "Bluetooth speaker as the output.",
+   "after_question": false,
+   "local": [
+    "set_audio_output",
+    {
+     "device": "speaker"
+    }
+   ],
+   "local_intent": "set_audio_output",
+   "claude": [
+    "set_audio_output",
+    {
+     "device": "speaker"
+    }
+   ],
+   "before": "agree",
+   "after": "agree"
+  }
+ ]
+}
