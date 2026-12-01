@@ -333,11 +333,14 @@ ShellRoot {
         function status(): string { return JSON.stringify(IPad.status()) }
     }
 
-    //   qs ipc call profiles status | recheck   (display profiles, see Profiles.qml)
+    //   qs ipc call profiles status | recheck | theme '…'   (display profiles, see Profiles.qml)
     IpcHandler {
         target: "profiles"
         function status(): string { return Profiles.key + " · " + Profiles.name + " · " + Theme.cfg.displayLayout }
         function recheck(): void { Profiles.recheck(true) }
+        // A profile's own theme (one quoted argument): 'get [profile]' | 'set <preset|follow> [profile]'
+        //   qs ipc call profiles theme 'set argent laptop'    qs ipc call profiles theme 'set follow desk'
+        function theme(args: string): string { return Profiles.ipcTheme(args) }
     }
     //   qs ipc call binds numpad on|off|status   (numpad → workspaces; Settings → SYSTEM, Numpad.qml)
     IpcHandler {

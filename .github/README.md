@@ -422,20 +422,31 @@ everything to the laptop and docking puts it back.
 ### Display profiles
 
 What's plugged in picks a profile; each keeps its own arrangement, layout mode
-(`extend | mirror | external | laptop`), Orrin, Govee and battery saver settings:
+(`extend | mirror | external | laptop`), Orrin, Govee, battery saver settings and theme:
 
-| Profile | When | Gets |
-| --- | --- | --- |
-| HOME DESK | the dock and both desk monitors | extend, three roles, Orrin on, strip on |
-| LAPTOP ONLY | no external monitor | Orrin off, strip off, battery saver |
-| anything else | keyed by the monitors' descriptions (e.g. a TV) | starts as extend; keeps what you save |
+| Profile | When | Gets | Theme |
+| --- | --- | --- | --- |
+| HOME DESK | the dock and both desk monitors | extend, three roles, Orrin on, strip on | follow |
+| LAPTOP ONLY | no external monitor | Orrin off, strip off, battery saver | follow |
+| anything else | keyed by the monitors' descriptions (e.g. a TV) | starts as extend; keeps what you save | follow |
+
+**Theme** is `follow` (the one global theme from APPEARANCE) or a preset that profile always shows.
+Pick it in Settings → DISPLAY → **DISPLAY THEME** (FOLLOW or a preset chip), by voice ("use argent on
+the laptop", "the desk should follow the theme") or with
+`qs ipc call profiles theme 'set argent laptop'` / `'set follow desk'` / `'get tv'` (one quoted
+argument). The name is looked up in the skin in use, so aliases (SOLAR = AURUM) and custom presets
+work; a preset the skin doesn't have falls back to follow and logs one line. A switch applies it once,
+after the screens have settled and the profile's own Hyprland reload has landed (a theme never reloads
+Hyprland), with a short tint instead of the ignite, and no animation at all in combat mode (the
+ATHANOR) or on battery saver. Picking a preset in APPEARANCE while such a profile is active updates
+that profile (APPEARANCE says so: "◆ HOME DESK IS BOUND TO AURUM"); RESET PROFILE puts it back to follow.
 
 Switching happens on Hyprland's `monitoradded` / `monitorremoved` (debounced 2.5 s) and after
 resume. Settings → DISPLAY: **APPLY + KEEP**, **SAVE CURRENT AS THIS PROFILE**, **RESET PROFILE**.
 `~/.config/hypr/alchemos/display-profile.lua` is generated from the active profile (a list of
 `hl.monitor` specs that `alchemos/monitors.lua` applies last). Hyprland doesn't watch that file, so
 only the HUD decides when to reload, through its 20 s reload-loop guard. From a shell:
-`qs ipc call profiles status | recheck`.
+`qs ipc call profiles status | recheck | theme '…'`.
 
 ### iPad as an extra screen
 
@@ -1081,8 +1092,6 @@ loop doesn't change.
 - [ ] **Remote:** Tailscale, so Orrin can check on the desk from the laptop
 - [ ] **Hardware:** ESP32 sensors and a physical sigil status light
 - [ ] Proactive briefings: morning summary on login, reminders spoken at the desk
-
-Also on the list: per-profile theme presets.
 
 ---
 

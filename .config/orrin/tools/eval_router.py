@@ -43,6 +43,13 @@ CASES = [
     ("Switch the HUD to Matrix.", ("set_theme", {"preset": "MATRIX"})),
     ("Go with the Mark 3 theme.", ("set_theme", {"preset": "MARK III"})),
     ("Arctic theme please.", ("set_theme", {"preset": "ARCTIC"})),
+    # a display profile's own theme (set_profile_theme), never the global one
+    ("Use Argent on the laptop.", ("profile.theme", {"preset": "ARGENT", "profile": "laptop"})),
+    ("The desk should follow the theme.", ("profile.theme", {"preset": "follow", "profile": "desk"})),
+    ("I want the desk in Aurum.", ("profile.theme", {"preset": "AURUM", "profile": "desk"})),
+    ("On the laptop, use Mercury.", ("profile.theme", {"preset": "MERCURY", "profile": "laptop"})),
+    ("Let the TV go back to following the theme.", ("profile.theme", {"preset": "follow", "profile": "tv"})),
+    ("Put Mark 3 on the TV.", CLAUDE),                      # unsure between the two: never the global theme
     ("Shut the lights off.", ("lights.power", {"action": "off"})),
     ("Turn my LED strip on.", ("lights.power", {"action": "on"})),
     ("Dim the lights to 20%.", ("lights.brightness", {"value": 20})),

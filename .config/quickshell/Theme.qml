@@ -138,18 +138,19 @@ Singleton {
     readonly property var presets: Skin.presets
     // Sets every colour field, so nothing from the previous preset survives.
     // presetApplied: Ignite.qml flares the new colour over the HUD ("ignite"); not for a skin switch,
-    // which plays its own transition.
-    signal presetApplied(var preset)
+    // which plays its own transition. style: "" = the ignite, "short" = a brief tint (a display profile's
+    // own theme coming in), "none" = no animation (Profiles.qml in combat mode / battery saver).
+    signal presetApplied(var preset, string style)
     property bool switchingSkin: false
     // force: ignite even when the name and primary stay (the theme editor's PREVIEW of an edited look)
-    function applyPreset(p, force) {
+    function applyPreset(p, force, style) {
         const changed = force === true || adapter.preset !== p.name || adapter.primary !== filled(p).primary;
         adapter.preset = p.name;
         const ex = extrasOf(p);
         p = filled(p);
         for (const k of presetFields) adapter[k] = p[k];
         if (JSON.stringify(adapter.themeExtras || {}) !== JSON.stringify(ex)) adapter.themeExtras = ex;
-        if (changed && !switchingSkin && loaded) presetApplied(p);
+        if (changed && !switchingSkin && loaded) presetApplied(p, style || "");
     }
     // A saved look put back exactly as it was (a theme preview's REVERT, a crash mid-preview): no ignite
     function restoreLook(r) {

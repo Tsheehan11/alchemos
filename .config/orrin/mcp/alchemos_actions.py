@@ -365,6 +365,72 @@ def set_theme(preset):
     return r
 
 
+# ── a display profile's own theme (quickshell/Profiles.qml) ──
+# What a profile is called when spoken → the HUD's word for it (ProfileLogic.profileKey takes these)
+PROFILE_WORDS = [
+    (r"(?:home )?desk|home|docked|(?:the )?dock|(?:the )?monitors|the desk setup", "desk"),
+    (r"laptop(?: only| screen)?|undocked|(?:the )?laptop on its own", "laptop"),
+    (r"tv|television|projector|(?:the )?external(?: (?:screen|monitor|display))?|(?:the )?big screen", "tv"),
+    (r"here|this|this (?:one|setup|profile)|current|(?:the )?current (?:one|setup|profile)", "current"),
+]
+PROFILE_SPOKEN = {"desk": "desk", "laptop": "laptop", "tv": "TV", "current": "display"}
+FOLLOW_WORDS = r"follow(?:s|ing)?(?: the)?(?: (?:global|main|normal|usual))?(?: theme| look)?|global|default|reset|the global theme"
+
+
+def norm_profile(spoken):
+    """'the TV' / 'my laptop' / 'home desk' / '' → desk | laptop | tv | current; None if it isn't a profile."""
+    t = _norm(spoken or "")
+    t = re.sub(r"^(?:on|for|at|to|in)\s+", "", t)
+    t = re.sub(r"^(?:the|my)\s+", "", t)
+    t = re.sub(r"\s+(?:profile|setup|display)$", "", t)
+    if t in ("", "-"):
+        return "current"
+    for pat, word in PROFILE_WORDS:
+        if re.fullmatch(pat, t):
+            return word
+    return None
+
+
+def norm_profile_theme(spoken, presets=None):
+    """'argent' / 'the arctic theme' / 'follow' → a preset name of the skin in use, or "follow"; None if neither."""
+    t = _norm(spoken or "")
+    t = re.sub(r"^(?:the|to)\s+", "", t)
+    if re.fullmatch(FOLLOW_WORDS, t):
+        return "follow"
+    t = re.sub(r"\s+(?:theme|look|preset|colou?rs?)$", "", t)
+    return match_preset(t, presets) if t else None
+
+
+@safe
+def set_profile_theme(preset, profile=""):
+    """Give a display profile its own theme preset, or "follow" to make it follow the global theme again.
+    profile: desk (home desk) | laptop (laptop only) | TV (the external screen's profile) | "" (the one in use).
+    The preset is looked up in the skin in use (aliases work: SOLAR = AURUM). It's applied at once if that
+    profile is the active one, otherwise the next time it is."""
+    k = norm_profile(profile)
+    if k is None:
+        raise Invalid(f'unknown display profile "{profile}" (desk, laptop, TV, or empty for this one)')
+    presets = theme_presets()
+    if not presets and not DRY_RUN:
+        return {"ok": False, "error": "the HUD isn't running, so display themes can't change"}
+    v = norm_profile_theme(preset, presets or sorted(set(PRESET_ALIASES)))
+    if not v:
+        raise Invalid(f"no theme preset \"{preset}\"; presets: {', '.join(presets)}, or follow")
+    said = PROFILE_SPOKEN[k]
+    if DRY_RUN:
+        return {"ok": True, "dry_run": True, "would": f"profiles theme set {v} {k}", "profile": said, "theme": v}
+    rc, out, err = _run(_qs("profiles", "theme", f"set {v} {k}"), timeout=4)
+    if rc != 0:
+        raise Invalid("the HUD isn't answering (display profiles need Quickshell running)")
+    try:
+        d = json.loads(out)
+    except ValueError:
+        raise Invalid(f"unexpected reply from the HUD: {out[:120]}")
+    if not d.get("ok"):
+        raise Invalid(d.get("error") or "the HUD refused")
+    return {"ok": True, "profile": said, "theme": d.get("theme") or v, "active": bool(d.get("active"))}
+
+
 # ── lights (Govee strip via alchemos-govee) ───────
 LIGHT_MODES = ["auto", "music", "theme", "off"]
 _ANIMS = None
@@ -1756,7 +1822,7 @@ TOOLS = {f.__name__: f for f in [
     open_app, close_focused_window, switch_workspace, move_window_to_workspace, set_theme, lights,
     media, what_is_playing, system_status, vpn, ipad_screen, combat, downloads, open_uwcs, lock_screen, power,
     set_timer, set_reminder, list_reminders, cancel_reminder, remember, recall, forget, open_in_browser, weather,
-    widget_add, widget_remove, widget_move, widget_reset, widget_list, set_screen_role, orrin_volume, orrin_persona, set_skin, start_task, screenshot,
+    widget_add, widget_remove, widget_move, widget_reset, widget_list, set_screen_role, set_profile_theme, orrin_volume, orrin_persona, set_skin, start_task, screenshot,
     set_audio_output, set_audio_input, list_audio_devices,
     spotify_player, spotify_play, spotify_queue, spotify_like, spotify_now_playing, spotify_devices, spotify_transfer,
     dj_start, dj_stop, dj_adjust, dj_keep, dj_chatter, dj_status, dj_save_mood, project_status,
@@ -1834,6 +1900,7 @@ def tool_label(tool, args):
         "widget_list": lambda: "WIDGETS → LIST",
         "widget_reset": lambda: "WIDGETS → RESET LAYOUT",
         "set_screen_role": lambda: f"SCREEN → {(norm_role_screen(a.get('screen')) or v('screen')).upper()} ⇢ {(norm_role(a.get('role')) or v('role')).upper()}",
+        "set_profile_theme": lambda: f"DISPLAY THEME → {PROFILE_SPOKEN.get(norm_profile(a.get('profile')) or '', v('profile')).upper()} ⇢ {(norm_profile_theme(a.get('preset')) or v('preset')).upper()}",
         "orrin_volume": lambda: f"VOICE → {v('percent') + '%' if a.get('action') == 'set' else v('action')}",
         "orrin_persona": lambda: f"PERSONA → {_persona_label(a.get('name'))}",
         "set_skin": lambda: f"SKIN → {v('name')}",

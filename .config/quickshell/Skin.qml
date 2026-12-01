@@ -71,6 +71,7 @@ Singleton {
             powerSub: "SAVING STATE // POWERING DOWN SYSTEMS", logoutSub: "SEE YOU SOON, {name}",
             cursorHint: "The busy cursor turns while apps load · off shows a still frame",
             transitionTitle: "", transitionSub: "",
+            profileTheme: "◆ {profile} keeps {preset}",     // Settings → APPEARANCE when the display profile keeps its own preset
             // combat (gaming) mode's wording: GameToast.qml, the bar's marker, CombatTelemetry.qml, the control
             // center tile. {screen} {n} {disk} are filled in. Its icons are the skin's combatOn / combatOff (Style.icons;
             // none = the Nerd-font crosshairs / gamepad).

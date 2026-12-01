@@ -106,8 +106,15 @@ Singleton {
         const now = Date.now();
         if (now - root.lastReload < 20000) { console.warn("Displays: skipped reload (loop guard)"); return; }
         root.lastReload = now;
+        root.reloadSent = true;
+        reloadLanded.restart();
         Quickshell.execDetached(["hyprctl", "reload"]);
     }
+    // A reload is queued (the loop guard is holding a profile's) or sent and not landed yet (configreloaded).
+    // Profiles.qml waits for it before putting a profile's theme on screen.
+    property bool reloadSent: false
+    readonly property bool reloadPending: deferredReload.running || reloadSent
+    Timer { id: reloadLanded; interval: 5000; onTriggered: root.reloadSent = false }   // the event never came
     // For profile switches: the same guard, but the reload is deferred, not dropped
     function reloadWhenAllowed() {
         const wait = 20000 - (Date.now() - root.lastReload);
@@ -126,6 +133,7 @@ Singleton {
             if (n === "monitoradded" || n === "monitoraddedv2" || n === "monitorremoved"
                 || n === "monitorremovedv2" || n === "configreloaded")
                 enforceSoon.restart();
+            if (n === "configreloaded") { root.reloadSent = false; reloadLanded.stop(); }
         }
     }
 

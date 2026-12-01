@@ -120,6 +120,7 @@
         "cursorHint": "The sigil turns while apps load · off shows a still frame",
         "transitionTitle": "TRANSMUTATION",
         "transitionSub": "ALCHEMOS // THE WORK BEGINS",
+        "profileTheme": "◆ {profile} IS BOUND TO {preset}",
         "combat": {
             "toastOn": "ATHANOR KINDLED", "toastOff": "ATHANOR BANKED",
             "subOff": "THE FIRE RESTS · THE WORK RESUMES", "subBattery": "ON BATTERY · A LOW FIRE · PLUG IN FOR FULL HEAT",

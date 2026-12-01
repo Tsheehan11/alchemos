@@ -284,6 +284,22 @@ def slot_role_screen(t):
     return ""
 
 
+def slot_profile_theme(t):
+    """set_profile_theme's preset: "follow" (follow the global theme again) or a preset of the skin in use."""
+    if re.search(r"\bfollow(?:s|ing)?\b|\bglobal (?:theme|look)\b|\bits own theme\b|\b(?:normal|usual|default) theme\b", t):
+        return "follow"
+    return slot_theme(t)
+
+
+def slot_display_profile(t):
+    """set_profile_theme's profile: desk | laptop | tv; "" = the one in use."""
+    for span in _spans(t.split(), 3):
+        k = A.norm_profile(span)
+        if k and k != "current":
+            return k
+    return ""
+
+
 def slot_screen_role(t):
     for span in _spans(t.split(), 3):
         r = A.norm_role(span)
@@ -395,6 +411,7 @@ SLOTS = {"app": slot_app, "theme": slot_theme, "percent": slot_percent, "workspa
          "tz": slot_tz, "place": slot_place, "onoff": slot_onoff, "light_mode": slot_light_mode, "mute": slot_mute,
          "vpn": slot_vpn, "power": slot_power, "uwcs_host": slot_uwcs_host,
          "role_screen": slot_role_screen, "screen_role": slot_screen_role,
+         "profile_theme": slot_profile_theme, "display_profile": slot_display_profile,
          "audio_out": slot_audio_out, "audio_in": slot_audio_in, "shuffle": slot_shuffle,
          "project": slot_project}
 # Slot types whose values are a closed set (used to map Claude's calls back to an intent)
@@ -441,6 +458,8 @@ RESULT_SAY = {   # "@name" in intents.json: replies built from the tool's result
                                if r.get("percent") != r.get("was") or r.get("dry_run") else
                                f"I'm already at {r['percent']} percent, sir."),
     "say": lambda r: r.get("say") or "Done, sir.",           # Spotify / DJ results carry their own line
+    "profile_theme": lambda r: (f"The {r.get('profile') or 'display'} follows the theme, sir." if r.get("theme") == "follow"
+                                else f"The {r.get('profile') or 'display'} keeps {fastpath._pretty(str(r.get('theme', '')))}, sir."),
     "audio_out": lambda r: A.audio_said(r),
     "audio_in": lambda r: A.audio_said(r, mic=True),
     "widgets": lambda r: (f"{len(r.get('widgets') or [])} widget{'s' if len(r.get('widgets') or []) != 1 else ''} up, sir."
@@ -458,6 +477,7 @@ def say_for(intent, args):
 # ── "Did you mean …?" ──
 DESCRIBE = {
     "open_app": "open {name}", "switch_workspace": "switch to workspace {n}", "set_theme": "switch the theme to {preset}",
+    "profile.theme": "give the {profile} display the {preset} theme",
     "lights.power": "turn the lights {action}", "lights.brightness": "set the lights to {value} percent",
     "lights.mode": "put the lights in {value} mode", "media.play": "play the music", "media.pause": "pause the music",
     "media.next": "skip to the next track", "media.previous": "go back a track", "media.volume_up": "turn the music up",

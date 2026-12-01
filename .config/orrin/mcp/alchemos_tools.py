@@ -204,6 +204,14 @@ def widget_list() -> str:
 
 
 @mcp.tool(structured_output=False)
+def set_profile_theme(preset: str, profile: str = "") -> str:
+    """Give a display profile its own HUD theme preset, kept whenever that profile is active (not the global
+    theme: use set_theme for that). preset: a preset name, or "follow" to follow the global theme again.
+    profile: "desk" (home desk) | "laptop" (laptop only) | "TV" (the external screen) | "" (the one in use)."""
+    return out(A.set_profile_theme(preset, profile))
+
+
+@mcp.tool(structured_output=False)
 def set_screen_role(screen: str = "", role: Literal["auto", "clock", "stats", "music", "none"] = "auto") -> str:
     """What a whole screen's HUD shows (not a widget): clock = the big clock, stats = diagnostics wall,
     music = audio deck + visualizer, none = grid only, auto = by position. screen: "TV" (any non-Dell,

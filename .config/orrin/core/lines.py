@@ -41,7 +41,8 @@ NIGHT = (0, 5)           # after midnight, before five
 
 # fields a template can hold; a value must match its pattern (and theme / mode a known name)
 FIELDS = {"theme": r"[A-Za-z][A-Za-z0-9 ]{1,24}?", "app": r"[^.,]{1,40}?", "time": r"\d{1,2}:\d{2}",
-          "n": r"\d{1,3}", "p": r"\d{1,3}", "mode": r"[A-Za-z]+", "device": r"[^,]{1,60}?"}
+          "n": r"\d{1,3}", "p": r"\d{1,3}", "mode": r"[A-Za-z]+", "device": r"[^,]{1,60}?",
+          "profile": r"desk|laptop|TV|display"}
 LIGHT_MODES = {"auto", "music", "theme"}
 BUILTIN_THEMES = {"AURUM", "ARGENT", "IRON", "VERDIGRIS", "MERCURY", "LEAD",
                   "SOLAR", "ARCTIC", "MARK III", "MATRIX", "STARK", "VIBRANIUM"}
@@ -60,6 +61,17 @@ GROUPS = [
     G("theme", "ack", ["{theme}, sir.", "{theme} theme engaged.", "Switching to {theme}."],
       ["{theme}, sir.", "{theme} it is.", "{theme} theme engaged.", "The {theme} theme."],
       ["{theme}.", "{theme}, then.", "Now {theme}."]),
+    # a display profile's own theme (set_profile_theme): "The laptop keeps Argent, sir." / "… follows the theme"
+    G("profile_theme", "ack", ["The {profile} keeps {theme}, sir."],
+      ["The {profile} keeps {theme}, sir.", "{theme} for the {profile}.", "The {profile} will wear {theme}."],
+      ["The {profile} keeps {theme}.", "{theme}, for the {profile}.", "The {profile} is {theme} now."],
+      {"alchemos": {"orrin": ["The {profile} is bound to {theme}, sir.", "{theme}, bound to the {profile}.", "The {profile} holds {theme} now."],
+                    "selene": ["The {profile} is bound to {theme}.", "{theme} holds the {profile}.", "Bound to {theme}, the {profile}."]}}),
+    G("profile_follow", "ack", ["The {profile} follows the theme, sir."],
+      ["The {profile} follows the theme, sir.", "The {profile} follows the theme again.", "The {profile} goes with the theme now."],
+      ["The {profile} follows the theme.", "The {profile} follows again.", "The {profile} goes with the theme."],
+      {"alchemos": {"orrin": ["The {profile} is unbound, sir. It follows the theme.", "Unbound. The {profile} follows the theme.", "The {profile} follows the work again."],
+                    "selene": ["The {profile} is unbound.", "Unbound. The {profile} follows.", "The {profile} follows the theme again."]}}),
     G("opening", "ack", ["Opening {app}."],
       ["Opening {app}.", "{app}, coming up.", "Opening {app}, sir.", "{app} is on its way."],
       ["{app}.", "Opening {app}.", "{app}, waking."]),

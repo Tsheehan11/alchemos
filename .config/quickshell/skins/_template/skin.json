@@ -40,6 +40,7 @@
         "powerSub": "SAVING STATE // POWERING DOWN SYSTEMS", "logoutSub": "SEE YOU SOON, {name}",
         "cursorHint": "The busy cursor turns while apps load · off shows a still frame",
         "transitionTitle": "", "transitionSub": "",
+        "profileTheme": "◆ {profile} keeps {preset}",
         "combat": {
             "toastOn": "COMBAT MODE ENGAGED", "toastOff": "COMBAT MODE DISENGAGED",
             "subOff": "SYSTEMS RESTORED · HUD ONLINE", "subBattery": "ON BATTERY · BALANCED PROFILE · PLUG IN FOR FULL POWER",

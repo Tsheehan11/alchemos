@@ -424,6 +424,13 @@ PanelWindow {
                     }
 
                     Text { text: "THEME"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
+                    // The display profile keeps its own preset (Settings → DISPLAY THEME): picking one here changes it
+                    Text {
+                        visible: Profiles.ownTheme
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: Profiles.themeNote
+                        color: Theme.secondary; font.family: Style.fonts.body; font.pixelSize: 12; font.letterSpacing: 1
+                    }
                     Grid {
                         columns: 3
                         columnSpacing: 12; rowSpacing: 12

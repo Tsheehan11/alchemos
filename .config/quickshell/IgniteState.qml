@@ -1,7 +1,8 @@
 pragma Singleton
 // Drives Ignite.qml on every screen: one animation at a time.
 //   skin(to)          the incoming skin's transition component (Skin.component("transition"))
-//   preset(p)         the ignite flare in the preset's colour, with its glyph
+//   preset(p, style)  the ignite flare in the preset's colour, with its glyph; style "short" = a brief tint
+//                     (a display profile's theme), "none" = nothing
 import QtQuick
 import Quickshell
 
@@ -19,8 +20,9 @@ Singleton {
     property string glyph: ""
     property string title: ""
     property string sub: ""
-    // 0 fps (battery saver at static, or locked): only a short tint
-    readonly property bool lite: Perf.fps === 0
+    // 0 fps (battery saver at static, or locked), or a brief one (preset(p, "short")): only a short tint
+    property bool brief: false
+    readonly property bool lite: Perf.fps === 0 || brief
 
     // to: the incoming skin. Its wording, by id (never Skin.text: that is still the outgoing skin's until
     // the incoming skin's file has been read)
@@ -28,6 +30,7 @@ Singleton {
         if (GameMode.quiet) return;
         const t = Skin.textOf(to || Skin.current);
         root.mode = "skin";
+        root.brief = false;
         root.color = Theme.primary;
         root.title = t.transitionTitle || "";
         root.sub = t.transitionSub || "";
@@ -35,13 +38,15 @@ Singleton {
         run.duration = root.lite ? 350 : 1900;
         root.arm();
     }
-    function preset(p) {
+    function preset(p, style) {
+        if (style === "none") return;
         if (GameMode.quiet || (run.running && root.mode !== "ignite")) return;   // a skin switch is showing
         root.mode = "ignite";
+        root.brief = style === "short";
         root.color = p.primary;
         root.glyph = p.glyph || "";
         root.title = ""; root.sub = "";
-        run.duration = root.lite ? 300 : 1000;
+        run.duration = root.brief ? 450 : root.lite ? 300 : 1000;
         root.arm();
     }
 
@@ -90,6 +95,6 @@ Singleton {
     Timer { id: landLate; interval: 1500; onTriggered: root.land() }     // the file never came: play anyway
     Connections {
         target: Theme
-        function onPresetApplied(p) { root.preset(p); }
+        function onPresetApplied(p, style) { root.preset(p, style); }
     }
 }

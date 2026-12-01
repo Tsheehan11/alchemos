@@ -130,6 +130,37 @@
         "mercury theme please",
         "change the hud to the lead theme",
         "go with the aurum look"
+      ],
+      "must_not": "\\b(?:desk|docked|undocked|laptop|tv|television|projector|external (?:screen|monitor|display)|display profile|profile)\\b"
+    },
+    "profile.theme": {
+      "tool": "set_profile_theme",
+      "slots": {
+        "preset": "profile_theme",
+        "profile": "display_profile?"
+      },
+      "say": "@profile_theme",
+      "must": "\\b(?:desk|docked|undocked|laptop|tv|television|projector|external|profile)\\b",
+      "must_not": "\\b(?:lights?|strip|leds?|govee|widgets?|panel|clock|stats|music|visuali[sz]er|audio|sound|wallpaper|brightness|mirror|extend|arrangement|resolution|scale)\\b",
+      "examples": [
+        "use argent on the laptop",
+        "the desk should follow the theme",
+        "make the tv aurum",
+        "keep iron on the desk",
+        "set the laptop theme to lead",
+        "give the tv the verdigris theme",
+        "the laptop should always be mercury",
+        "put the desk on solar",
+        "when undocked use the mercury theme",
+        "make the laptop follow the global theme",
+        "stop giving the tv its own theme",
+        "the desk keeps aurum",
+        "set the display profile theme to argent",
+        "laptop profile theme lead",
+        "the tv follows the theme again",
+        "when i'm docked use iron",
+        "have the tv always use the iron theme",
+        "give the desk the lead look"
       ]
     },
     "lights.power": {

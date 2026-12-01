@@ -311,6 +311,35 @@ Column {
             text: "Chosen by what's plugged in, and applied by itself when that changes. APPLY + KEEP below saves into this profile only."
         }
     }
+    // The profile's own theme: FOLLOW = the global one (APPEARANCE); a preset = this profile always shows it
+    Text { text: "DISPLAY THEME"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
+    Flow {
+        width: parent.width
+        spacing: 10
+        SmallButton {
+            text: "FOLLOW"
+            active: !Profiles.ownTheme          // also a saved preset this skin lacks (it follows)
+            onClicked: Profiles.setTheme(Profiles.key, "follow")
+        }
+        Repeater {
+            model: Theme.allPresets
+            delegate: SmallButton {
+                required property var modelData
+                text: (modelData.glyph ? modelData.glyph + " " : "") + modelData.name
+                active: Profiles.ownTheme && Profiles.themeInfo.preset.name === modelData.name
+                onClicked: Profiles.setTheme(Profiles.key, modelData.name)
+            }
+        }
+    }
+    Text {
+        width: parent.width; wrapMode: Text.WordWrap
+        color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 11
+        text: Profiles.ownTheme
+            ? Profiles.name + " always shows " + Profiles.themeInfo.preset.name + ". Picking a preset in APPEARANCE while it's active changes this one."
+            : Profiles.themeInfo.missing !== ""
+            ? Profiles.name + " keeps " + Profiles.themeInfo.missing + ", which this skin doesn't have: it follows the theme here."
+            : "Follows the theme picked in APPEARANCE."
+    }
     Row {
         spacing: 10
         SmallButton { text: "SAVE CURRENT AS THIS PROFILE"; onClicked: Profiles.saveCurrent() }
