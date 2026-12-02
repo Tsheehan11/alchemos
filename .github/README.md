@@ -482,7 +482,14 @@ tailscaled. Suspend turns it off.
 - Orrin / Selene: "use the iPad as a screen", "turn off the iPad screen", "is the iPad screen on?"
   (tool `ipad_screen`), and the iPad as a screen-role target: "put the clock on the iPad".
 - The tile and the bar show how it's connected (`IPAD · LAN`, `LINK`, `LINK · 2.4G`, `TAILNET`) and
-  the address to give Moonlight; a failed start shows the reason on the tile.
+  the address to give Moonlight.
+- Failures are short. Each gets a code and a one-line summary from `~/.config/alchemos-ipad/failures.json`
+  ("iPad screen: couldn't start the hotspot", "… Tailscale needs operator rights", "… no network path
+  (hotspot, Tailscale failed)"). The tile shows `FAILED · no hotspot` in red. A card (title + that line)
+  has a **Details** button that opens `alchemos-ipad last-error` in kitty: the code, a suggested fix
+  and the raw error. Orrin says only the summary, and the bar shows nothing extra. The raw error is
+  kept in the journal (`journalctl --user -u alchemos-ipad`), in `~/.local/state/alchemos-ipad/last-error.json`
+  and in `alchemos-ipad status --verbose`, never on the HUD.
 - **Settings → DISPLAY** shows IPAD while it's on, marked in the skin's second colour: drag it to any
   side of a screen (it snaps, never overlapping), and pick its resolution (2360x1640, 1770x1230,
   1180x820), orientation (landscape / portrait, a portrait mode rather than a rotation) and scale

@@ -718,9 +718,12 @@ def _ipad_state():
 
 
 def _ipad_summary(st):
+    # error: alchemos-ipad's one-line summary ("iPad screen: couldn't start the hotspot"); the raw error stays
+    # in `alchemos-ipad last-error`. An older state file's raw text is cut to its first line here.
+    err = str(st.get("error") or "").split("\n")[0].strip()
     return {"state": st.get("state", "off"), "path": st.get("path") or None, "label": st.get("label") or None,
             "via": IPAD_PATHS.get(st.get("path") or ""), "address": st.get("address") or None,
-            "error": st.get("error") or None}
+            "error": (err[:59] + "…" if len(err) > 60 else err) or None, "code": st.get("code") or None}
 
 
 @safe

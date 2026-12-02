@@ -138,7 +138,8 @@ PanelWindow {
                              : Theme.cfg.gameAuto ? "auto-detect" : "off",
                           act: () => GameMode.toggle() },
                         // the iPad as an extra screen (IPad.qml): "LAN · 192.168.…" / "LINK · 2.4G · 10.42.77.1" when on
-                        { label: "IPAD", icon: "ipad", on: IPad.on, sub: IPad.sub,
+                        // failed: "FAILED · no hotspot" in the error colour (the card's Details has the rest)
+                        { label: "IPAD", icon: "ipad", on: IPad.on, sub: IPad.sub, failed: IPad.failed,
                           act: () => IPad.toggle() },
                         // the Downloads sorter (Sort.qml): tap pauses / resumes it
                         { label: Skin.sortText("tile"), on: Sort.enabled && !Sort.paused,
@@ -171,8 +172,10 @@ PanelWindow {
                             spacing: 3
                             Text { text: modelData.label; color: modelData.on ? Theme.text : cc.dim; font.family: Style.fonts.label; font.pixelSize: 13; font.letterSpacing: 2 }
                             Text {
+                                // one line, always: a tile never grows past its 62 px
                                 text: modelData.sub; width: (body.width - 10) / 2 - 28 - (tileIcon.present ? tileIcon.size + 10 : 0); elide: Text.ElideRight
-                                color: modelData.on ? cc.cyan : Theme.faint; font.family: Style.fonts.body; font.pixelSize: 11
+                                maximumLineCount: 1; textFormat: Text.PlainText
+                                color: modelData.failed ? "#ff5f5f" : modelData.on ? cc.cyan : Theme.faint; font.family: Style.fonts.body; font.pixelSize: 11
                             }
                         }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: modelData.act() }

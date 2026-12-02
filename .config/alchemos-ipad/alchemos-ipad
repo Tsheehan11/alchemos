@@ -5,7 +5,8 @@ Usage:
   alchemos-ipad on [lan|link|tailnet]   turn the iPad screen on (path: chosen automatically if not given)
   alchemos-ipad off
   alchemos-ipad toggle
-  alchemos-ipad status                  state as JSON (the HUD reads the same file)
+  alchemos-ipad status [--verbose]      state as JSON (the HUD reads the same file); --verbose adds the last error in full
+  alchemos-ipad last-error [--json]     the last failure: its code, one-line summary, a fix if there's one, and the raw error
   alchemos-ipad mode full|saver         battery saver: same logical size at a lower resolution and 30 Hz
   alchemos-ipad layout get              resolution, orientation, scale and placement for this setup (JSON)
   alchemos-ipad layout set '<json>'     change them (Settings → Display); saved per setup (docked / laptop)
@@ -26,6 +27,10 @@ How a connection is chosen when the screen turns on:
 Everything stops when it's off: the output is removed, Sunshine, the hotspot and tailscaled stop.
 Root work (hotspot, firewall, tailscaled) goes through /usr/local/bin/alchemos-ipad-net, a fixed set
 of subcommands allowed by /etc/sudoers.d/alchemos-ipad. State: $XDG_RUNTIME_DIR/alchemos-ipad/state.json.
+
+A failure gets a code from failures.json and a one-line summary ("iPad screen: couldn't start the
+hotspot"): that's all the HUD card, the tile and Orrin show. The raw error goes to the journal and
+to ~/.local/state/alchemos-ipad/last-error.json (`alchemos-ipad last-error`, the card's Details).
 """
 import fcntl, json, os, secrets, signal, socket, ssl, struct, subprocess, sys, threading, time
 from pathlib import Path
@@ -39,6 +44,8 @@ MONITOR_LUA = RUNTIME / "monitor.lua"          # read by hypr/alchemos/monitors.
 PERSIST = Path(os.environ.get("ALCHEMOS_IPAD_STATE", HOME / ".local/state/alchemos-ipad"))
 BAND = PERSIST / "band.json"                    # survives logout: the temporary band change to undo
 WEBUI = PERSIST / "webui.json"                  # Sunshine web UI login (0600, never in the repo)
+LAST_ERROR = PERSIST / "last-error.json"        # the last failure in full (code, summary, raw error)
+FAILURES = CFG_DIR / "failures.json"            # failure code → summary, tile word, fix
 GOVEE_CONFIG = HOME / ".config/govee/config.json"
 HELPER = "/usr/local/bin/alchemos-ipad-net"
 UNIT, SUNSHINE_UNIT = "alchemos-ipad.service", "alchemos-sunshine.service"
@@ -115,6 +122,104 @@ def helper(cmd, timeout=30):
         return 127, f"{HELPER} not installed (see the sudo block in the README)"
     rc, out, err = run(["sudo", "-n", HELPER, cmd], timeout)
     return rc, (out + ("\n" + err if err else "")).strip()
+
+
+# ── failures: a short code and one line for people; the raw error stays in the journal and last-error ──
+SUMMARY_MAX, TILE_MAX = 60, 13
+PATH_WORDS = {"lan": "home", "link": "hotspot", "link24": "hotspot", "tailnet": "Tailscale"}
+STAGE_CODES = {"hyprland": "hyprland", "output": "output", "monitor": "monitor_rule", "nopath": "no_path",
+               "lan": "lan", "link": "hotspot", "link24": "band24", "tailnet": "tailnet",
+               "sunshine": "sunshine", "service": "service"}
+
+
+class Failed(str):
+    """An error text that also says where it happened (stage), for failure_code()."""
+    def __new__(cls, text, stage=""):
+        s = super().__new__(cls, text)
+        s.stage = stage
+        return s
+
+
+def failures():
+    """failures.json: code → {summary, tile, fix}; "unknown" always exists."""
+    table = {k: v for k, v in (read_json(FAILURES, {}) or {}).items() if not k.startswith("_") and isinstance(v, dict)}
+    table.setdefault("unknown", {"summary": "iPad screen: failed (see details)", "tile": "see details", "fix": ""})
+    return table
+
+
+def failure_code(stage, raw):
+    """Where it failed + the raw error text → a failures.json code."""
+    stage = getattr(raw, "stage", "") or stage
+    text = str(raw or "")
+    t = text.lower()
+    if stage == "tailnet":
+        if "operator" in t or "requires root" in t or "access denied" in t:
+            return "tailnet_operator"
+        if "login" in t:
+            return "tailnet_login"
+    if HELPER in text and "not installed" in t:
+        return "helper_missing"
+    if "password is required" in t or "sudo: " in t:
+        return "helper_denied"
+    if stage == "sunshine" and "visible" in t:
+        return "sunshine_output"
+    return STAGE_CODES.get(stage, "unknown")
+
+
+def failure(stage, raw="", tried=()):
+    """A failure as everything shows it: {code, summary, tile, fix, stage, raw, at}. tried: the network
+    paths tried, [(path, raw)]: one → that path's own code; several → all_paths, unless they all failed
+    the same way (e.g. the helper isn't installed)."""
+    table = failures()
+    if tried:
+        codes = [failure_code(p, r) for p, r in tried]
+        code = codes[0] if len(set(codes)) == 1 else "all_paths"
+        raw = "\n".join(f"{label(p)}: {r}" for p, r in tried)
+    else:
+        codes = [failure_code(stage, raw)]
+        code = codes[0]
+    f = dict(table.get(code) or table["unknown"])
+    if code == "all_paths":
+        words = list(dict.fromkeys(PATH_WORDS.get(p, p) for p, _ in tried))
+        s = "iPad screen: no network path (" + ", ".join(words) + (" all failed)" if len(words) > 2 else " failed)")
+        if len(s) <= SUMMARY_MAX:
+            f["summary"] = s
+        f["fix"] = next((table[c]["fix"] for c in codes if (table.get(c) or {}).get("fix")), f.get("fix", ""))
+    return {"code": code if code in table else "unknown", "summary": f.get("summary", ""), "tile": f.get("tile", ""),
+            "fix": f.get("fix", ""), "stage": stage, "raw": str(raw or ""), "at": time.time()}
+
+
+def toast_body(summary):
+    """The card's one line: the summary without "iPad screen: " (the card's title says it)."""
+    s = summary[len("iPad screen: "):] if summary.startswith("iPad screen: ") else summary
+    return s[:1].upper() + s[1:]
+
+
+def toast(f):
+    """A HUD card (title + the one line, a Details button that opens `alchemos-ipad last-error` in kitty).
+    Through systemd-run: it waits for the click and must outlive this service's cgroup."""
+    me = str(Path(__file__).absolute())
+    script = ('a=$(notify-send -a AlchemOS -i video-display -A details=Details --wait "$1" "$2"); '
+              '[ "$a" = details ] || exit 0; '
+              'exec kitty --class alchemos-ipad-error --title "iPad screen: last error" '
+              'sh -c \'"$0" last-error; printf "\\nEnter closes this window. "; read -r _\' "$3"')
+    run(["systemd-run", "--user", "--collect", "--quiet", "--", "sh", "-c", script, "sh",
+         "iPad screen", toast_body(f["summary"]), me], 10)
+
+
+def report(f, notify=True):
+    """Record a failure: the journal and last-error get the raw text; state.json, the card and Orrin
+    only the code and the one line. Returns the state fields."""
+    write_json(LAST_ERROR, f, 0o600)
+    log(f"failed [{f['code']}]: {f['summary']}")
+    for line in f["raw"].splitlines():
+        log(f"  {line}")
+    if notify:
+        toast(f)
+    return {"error": f["summary"], "code": f["code"], "tile": f["tile"], "fix": f["fix"]}
+
+
+NO_ERROR = {"error": "", "code": "", "tile": "", "fix": ""}
 
 
 # ── Wi-Fi: channel rules for an AP next to the station (Intel AX211: one channel for both) ──
@@ -568,15 +673,15 @@ def output_up(cfg, saver):
     name = cfg["output"]
     mons = hypr_monitors()
     if mons is None:
-        return False, "Hyprland isn't answering"
+        return False, Failed("Hyprland isn't answering", "hyprland")
     if not any(m.get("name") == name for m in mons):
         rc, out, err = run(["hyprctl", "output", "create", "headless", name], 5)
         if rc != 0 or "ok" not in out:
-            return False, f"couldn't create the {name} output: {out or err}"
+            return False, Failed(f"couldn't create the {name} output: {out or err}", "output")
         time.sleep(0.6)
     ok, spec, _ = apply_geometry(cfg, saver, force=True)
     if not ok:
-        return False, "Hyprland refused the monitor rule"
+        return False, Failed("Hyprland refused the monitor rule " + spec_lua(spec), "monitor")
     ws = int(cfg["workspace"])
     # its own workspace: bring it home if it's still on another screen from last time
     run(["hyprctl", "dispatch", f"hl.dsp.workspace.move({{ workspace = {ws}, monitor = {lua_str(name)} }})"], 5)
@@ -632,7 +737,7 @@ def sunshine_start(cfg, path):
     # Sunshine takes the connector name (its recommended form); the IPAD output must be visible
     # to Wayland clients first, or it would fall back to another screen
     if output_index(cfg["output"]) < 0:
-        return False, "the IPAD output isn't visible to Wayland clients"
+        return False, Failed("the IPAD output isn't visible to Wayland clients (wayland-info)", "sunshine")
     PERSIST.mkdir(parents=True, exist_ok=True)
     os.chmod(PERSIST, 0o700)
     conf = RUNTIME / "sunshine.conf"
@@ -642,7 +747,7 @@ def sunshine_start(cfg, path):
         run(["sunshine", str(conf), "--creds", w["user"], w["password"]], 20)
     rc, _, err = run(["systemctl", "--user", "restart", SUNSHINE_UNIT], 20)
     if rc != 0:
-        return False, f"Sunshine didn't start: {err}"
+        return False, Failed(f"Sunshine didn't start: {err}", "sunshine")
     return True, cfg["output"]
 
 
@@ -654,13 +759,13 @@ def sunshine_stop():
 def tailnet_up():
     rc, out = helper("tailnet-up", 30)
     if rc != 0:
-        return False, out or "tailscaled didn't start"
+        return False, Failed(out or "tailscaled didn't start", "tailnet")
     rc, o, e = run(["tailscale", "up", "--accept-dns=false", "--accept-routes=false", "--ssh=false",
                     "--exit-node=", "--advertise-exit-node=false", "--timeout=25s"], 35)
     if rc != 0:
         if "login" in (o + e).lower() or "needslogin" in (o + e).lower():
-            return False, "Tailscale needs a login: run alchemos-ipad tailnet-login"
-        return False, (e or o or "tailscale up failed")[-200:]
+            return False, Failed("Tailscale needs a login: run alchemos-ipad tailnet-login\n" + (e or o), "tailnet")
+        return False, Failed(e or o or "tailscale up failed", "tailnet")
     rc, ip, _ = run(["tailscale", "ip", "-4"], 10)
     return (True, ip.splitlines()[0]) if rc == 0 and ip else (False, "no tailnet address")
 
@@ -682,21 +787,21 @@ def net_up(path):
     """Bring one path up. (ok, address or error)."""
     if path == "lan":
         rc, out = helper("lan-open")
-        return (True, lan_address()) if rc == 0 else (False, out or "couldn't open the LAN ports")
+        return (True, lan_address()) if rc == 0 else (False, Failed(out or "couldn't open the LAN ports", "lan"))
     if path == "link":
         rc, out = helper("link-up", 40)
-        return (True, LINK_ADDR) if rc == 0 else (False, out or "the hotspot didn't start")
+        return (True, LINK_ADDR) if rc == 0 else (False, Failed(out or "the hotspot didn't start", "link"))
     if path == "link24":
         uuid, name = nm_connection()
         if not uuid:
-            return False, "no Wi-Fi connection to move to 2.4 GHz"
+            return False, Failed("no Wi-Fi connection to move to 2.4 GHz", "link24")
         ok, err = band_force_24(uuid, name)
         if not ok:
-            return False, err
+            return False, Failed(err, "link24")
         rc, out = helper("link-up", 40)
         if rc != 0:
             band_restore(reconnect=True)
-            return False, out or "the hotspot didn't start on 2.4 GHz"
+            return False, Failed(out or "the hotspot didn't start on 2.4 GHz", "link")
         return True, LINK_ADDR
     if path == "tailnet":
         return tailnet_up()
@@ -735,17 +840,18 @@ class Supervisor:
         tailnet_ok = bool(self.cfg.get("tailnet")) and Path("/usr/bin/tailscale").exists()
         order = choose_path(at_home(), wifi_link(), tailnet_ok, want)
         if not order:
-            return False, "no way to reach the iPad here (no home network, no Wi-Fi for the hotspot)"
-        errors = []
+            return False, failure("nopath", "no way to reach the iPad here (no home network, no Wi-Fi for the hotspot"
+                                  + ("" if tailnet_ok else ", Tailscale off or not installed") + ")")
+        tried = []
         for p in order:
             set_state(state="starting", step=f"trying {label(p)}")
             ok, info = net_up(p)
             if ok:
                 self.path = p
                 return True, info
-            errors.append(f"{label(p)}: {info}")
+            tried.append((p, info))
             log(f"{p} failed: {info}")
-        return False, "; ".join(errors)
+        return False, failure("net", tried=tried)
 
     def start(self):
         RUNTIME.mkdir(parents=True, exist_ok=True)
@@ -753,21 +859,20 @@ class Supervisor:
         set_state(_merge=False, state="starting", step="screen", mode="saver" if saver else "full", since=time.time())
         ok, info = output_up(self.cfg, saver)
         if not ok:
-            return self.fail(info)
+            return self.fail(failure("output", info))
         ok, addr = self.bring_net()
         if not ok:
             return self.fail(addr)
         ok, info = sunshine_start(self.cfg, "link" if self.path.startswith("link") else self.path)
         if not ok:
-            return self.fail(info)
+            return self.fail(failure("sunshine", info))
         set_state(state="on", step="", path=self.path, label=label(self.path), address=addr, port=PORT,
-                  band24=self.path == "link24", peer="", error="")
+                  band24=self.path == "link24", peer="", **NO_ERROR)
         log(f"on: {label(self.path)} at {addr}")
         return True
 
-    def fail(self, msg):
-        set_state(state="error", error=msg, step="")
-        log(f"failed: {msg}")
+    def fail(self, f):
+        set_state(state="error", step="", **report(f))
         return False
 
     def watch_sleep(self):
@@ -795,13 +900,13 @@ class Supervisor:
         self.path = ""
         ok, addr = self.bring_net()
         if not ok:
-            set_state(state="error", error=addr, path="", label="")
+            set_state(state="error", path="", label="", **report(addr))
             return
         if old.startswith("link") != self.path.startswith("link"):      # bitrate cap on or off
             sunshine_start(self.cfg, "link" if self.path.startswith("link") else self.path)
         self.freq = wifi_link()["freq"]
         set_state(state="on", path=self.path, label=label(self.path), address=addr,
-                  band24=self.path == "link24", error="")
+                  band24=self.path == "link24", **NO_ERROR)
 
     def relink(self):
         """Same path, new channel (roamed): restart the hotspot there."""
@@ -811,7 +916,7 @@ class Supervisor:
             self.rechoose("the hotspot didn't follow the new channel")
         else:
             log(f"hotspot moved to channel {channel_of(self.freq)}")
-            set_state(state="on", error="")
+            set_state(state="on", **NO_ERROR)
 
     def loop(self):
         name = self.cfg["output"]
@@ -899,7 +1004,10 @@ def cleanup(stale=False, reconnect=True):
             net_down(p, reconnect=False)
     band_restore(reconnect=reconnect and not stale)
     output_down(cfg)
-    set_state(_merge=False, state="off", error=s.get("error", "") if was == "error" else "")
+    # a failure stays shown until the next try: the supervisor's own cleanup sees "error", ExecStopPost's
+    # second run sees the "off" it left (a successful start cleared the fields already)
+    keep = was in ("error", "off")
+    set_state(_merge=False, state="off", **({k: s.get(k, "") for k in NO_ERROR} if keep else NO_ERROR))
     return 0
 
 
@@ -931,7 +1039,7 @@ def cmd_on(path="", saver=None):
         set_state(_merge=False, state="starting", step="starting")
         rc, _, err = run(["systemctl", "--user", "start", UNIT], 15)
         if rc != 0:
-            set_state(state="error", error=err)
+            set_state(state="error", **report(failure("service", err or f"systemctl start {UNIT} failed ({rc})")))
             return 1
         return 0
     return locked(go)
@@ -1047,10 +1155,31 @@ def cmd_pin(pin, name="iPad"):
     return 1
 
 
-def cmd_status():
+def cmd_status(verbose=False):
     s = state()
     s["active"] = unit_active()
+    if verbose:
+        s["last_error"] = read_json(LAST_ERROR)
     print(json.dumps(s))
+    return 0
+
+
+def cmd_last_error(as_json=False):
+    f = read_json(LAST_ERROR)
+    if as_json:
+        print(json.dumps(f))
+        return 0
+    if not f:
+        print("No failure recorded.")
+        return 0
+    when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(f.get("at") or 0))
+    print(f"{f.get('summary', '')}\n  code {f.get('code', '?')} · {when}")
+    if f.get("fix"):
+        print(f"\nFix: {f['fix']}")
+    print("\nDetails:")
+    for line in (f.get("raw") or "(none)").splitlines():
+        print(f"  {line}")
+    print("\nMore: journalctl --user -u alchemos-ipad -u alchemos-sunshine -n 80")
     return 0
 
 
@@ -1063,7 +1192,9 @@ def main(argv):
     if cmd == "toggle":
         return cmd_off() if unit_active() else cmd_on(args[0] if args else "")
     if cmd == "status":
-        return cmd_status()
+        return cmd_status("--verbose" in args or "-v" in args)
+    if cmd == "last-error":
+        return cmd_last_error("--json" in args)
     if cmd == "mode" and args:
         return cmd_mode(args[0])
     if cmd == "layout":

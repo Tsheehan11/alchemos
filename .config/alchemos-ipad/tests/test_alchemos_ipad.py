@@ -392,6 +392,156 @@ class Stale(unittest.TestCase):
         A.cleanup(stale=True)
         self.assertEqual(A.state()["state"], "on")
 
+# The raw stderr of a real failure (tailscale up without operator rights): two lines, a command line
+RAW_TAILNET = ("se 'sudo tailscale up --accept-dns=false --accept-routes=false --ssh=false --exit-node= "
+               "--advertise-exit-node=false --timeout=25s'.\nTo not require root, use 'sudo tailscale set --operator=$USER' once.")
+
+
+class Failures(unittest.TestCase):
+    """Every failure: a code from failures.json, a one-line summary (≤ 60), a tile word (≤ 13); the raw
+    error only in the journal and last-error, never in state.json, the card or what Orrin reads."""
+    def setUp(self):
+        A.set_state(_merge=False, state="off")
+        A.LAST_ERROR.unlink(missing_ok=True)
+
+    def test_table_is_short_and_one_line(self):
+        table = A.failures()
+        raw = json.loads((HERE / "failures.json").read_text())
+        self.assertEqual(set(table), {k for k in raw if not k.startswith("_")})
+        for code, f in table.items():
+            with self.subTest(code=code):
+                self.assertEqual(set(f), {"summary", "tile", "fix"})
+                self.assertTrue(f["summary"].startswith("iPad screen: "), f["summary"])
+                self.assertLessEqual(len(f["summary"]), A.SUMMARY_MAX)
+                self.assertLessEqual(len(f["tile"]), A.TILE_MAX)
+                self.assertGreater(len(f["tile"]), 0)
+                for v in f.values():
+                    self.assertNotIn("\n", v)
+        for stage, code in A.STAGE_CODES.items():          # every stage lands on a real code
+            self.assertIn(code, table, stage)
+
+    def test_codes(self):
+        cases = [
+            ("tailnet", RAW_TAILNET, "tailnet_operator"),
+            ("tailnet", "Tailscale needs a login: run alchemos-ipad tailnet-login\nNeedsLogin", "tailnet_login"),
+            ("tailnet", "context deadline exceeded", "tailnet"),
+            ("link", f"{A.HELPER} not installed (see the sudo block in the README)", "helper_missing"),
+            ("lan", "sudo: a password is required", "helper_denied"),
+            ("tailnet", "sudo: a password is required", "helper_denied"),
+            ("link", "hostapd: failed to start", "hotspot"),
+            ("link24", "the network has no 2.4 GHz access point here", "band24"),
+            ("lan", "iptables: no chain", "lan"),
+            ("nopath", "no way to reach the iPad here", "no_path"),
+            ("sunshine", "the IPAD output isn't visible to Wayland clients (wayland-info)", "sunshine_output"),
+            ("sunshine", "Sunshine didn't start: Job failed", "sunshine"),
+            ("hyprland", "Hyprland isn't answering", "hyprland"),
+            ("output", "couldn't create the IPAD output: error", "output"),
+            ("monitor", "Hyprland refused the monitor rule", "monitor_rule"),
+            ("service", "Unit alchemos-ipad.service not found.", "service"),
+            ("mystery", "boom", "unknown"),
+        ]
+        for stage, raw, code in cases:
+            with self.subTest(stage=stage, code=code):
+                self.assertEqual(A.failure_code(stage, raw), code)
+                f = A.failure(stage, raw)
+                self.assertEqual(f["code"], code)
+                self.assertEqual(f["summary"], A.failures()[code]["summary"])
+                self.assertEqual(f["raw"], raw)
+
+    def test_where_it_failed_wins(self):
+        # output_up() says "monitor" inside its text; the supervisor only knows it was the screen step
+        self.assertEqual(A.failure("output", A.Failed("Hyprland refused the monitor rule", "monitor"))["code"], "monitor_rule")
+        self.assertEqual(A.failure("net", tried=[("link24", A.Failed("hotspot down", "link"))])["code"], "hotspot")
+
+    def test_one_path_tried_keeps_its_own_code(self):
+        f = A.failure("net", tried=[("tailnet", A.Failed(RAW_TAILNET, "tailnet"))])
+        self.assertEqual((f["code"], f["summary"]), ("tailnet_operator", "iPad screen: Tailscale needs operator rights"))
+        self.assertIn("TAILNET: se 'sudo tailscale up", f["raw"])
+
+    def test_several_paths(self):
+        f = A.failure("net", tried=[("link", "hostapd: failed"), ("tailnet", RAW_TAILNET)])
+        self.assertEqual(f["code"], "all_paths")
+        self.assertEqual(f["summary"], "iPad screen: no network path (hotspot, Tailscale failed)")
+        self.assertEqual(f["fix"], A.failures()["hotspot"]["fix"])         # the first path's fix
+        self.assertEqual(f["raw"].splitlines()[0], "LINK: hostapd: failed")
+        f = A.failure("net", tried=[("lan", "x"), ("link", "y"), ("tailnet", "z")])
+        self.assertEqual(f["summary"], "iPad screen: no network path (every way failed)")   # 62 chars otherwise
+        self.assertLessEqual(len(f["summary"]), A.SUMMARY_MAX)
+        missing = f"{A.HELPER} not installed (see the sudo block in the README)"
+        f = A.failure("net", tried=[("link", missing), ("tailnet", missing)])
+        self.assertEqual(f["code"], "helper_missing")                       # the same cause everywhere
+
+    def test_toast_body(self):
+        self.assertEqual(A.toast_body("iPad screen: couldn't start the hotspot"), "Couldn't start the hotspot")
+        self.assertEqual(A.toast_body("odd"), "Odd")
+        for f in A.failures().values():
+            self.assertLessEqual(len(A.toast_body(f["summary"])), A.SUMMARY_MAX - len("iPad screen: "))
+
+    def test_supervisor_failure_shows_only_the_summary(self):
+        f = FakeRun()
+        A.run = f
+        sv = A.Supervisor.__new__(A.Supervisor)
+        sv.fail(A.failure("net", tried=[("tailnet", A.Failed(RAW_TAILNET, "tailnet"))]))
+        s = A.state()
+        self.assertEqual((s["state"], s["code"], s["error"], s["tile"]),
+                         ("error", "tailnet_operator", "iPad screen: Tailscale needs operator rights", "Tailscale"))
+        for k in A.NO_ERROR:
+            self.assertNotIn("\n", s[k], k)
+        self.assertNotIn("tailscale up", json.dumps(s))                     # the raw text isn't in state.json
+        self.assertIn("tailscale up", A.read_json(A.LAST_ERROR)["raw"])     # it is in last-error
+        toast = [c for c in f.calls if c[0] == "systemd-run"]
+        self.assertEqual(len(toast), 1)
+        self.assertIn("notify-send", toast[0][toast[0].index("-c") + 1])
+        self.assertIn("Tailscale needs operator rights", toast[0])
+        self.assertFalse(any("tailscale up" in a for a in toast[0]))       # nor in the card
+
+    def test_cleanup_keeps_the_failure(self):
+        A.run = FakeRun({("hyprctl", "monitors"): (0, "[]", "")})
+        A.set_state(_merge=False, state="error", **A.report(A.failure("link", "hostapd: failed"), notify=False))
+        A.cleanup()
+        s = A.state()
+        self.assertEqual((s["state"], s["code"], s["error"], s["tile"]), ("off", "hotspot", "iPad screen: couldn't start the hotspot", "no hotspot"))
+        A.cleanup()                     # ExecStopPost runs it again: still there
+        self.assertEqual((A.state()["state"], A.state()["code"]), ("off", "hotspot"))
+
+    def test_off_after_a_good_run_clears_it(self):
+        A.run = FakeRun({("hyprctl", "monitors"): (0, "[]", "")})
+        A.set_state(_merge=False, state="on", path="lan", **A.NO_ERROR)
+        A.cleanup()
+        self.assertEqual({k: A.state()[k] for k in A.NO_ERROR}, A.NO_ERROR)
+
+    def test_success_clears_it(self):
+        A.set_state(_merge=False, state="off", code="hotspot", error="x", tile="y", fix="z")
+        A.set_state(state="on", **A.NO_ERROR)
+        self.assertEqual({k: A.state()[k] for k in A.NO_ERROR}, A.NO_ERROR)
+
+    def test_service_start_failure(self):
+        A.run = FakeRun({("systemctl", "--user", "is-active"): (3, "inactive", ""),
+                         ("systemctl", "--user", "start"): (5, "", "Unit alchemos-ipad.service not found."),
+                         ("hyprctl", "monitors"): (0, "[]", "")})
+        self.assertEqual(A.cmd_on(), 1)
+        self.assertEqual((A.state()["code"], A.state()["error"]), ("service", "iPad screen: its service didn't start"))
+
+    def test_last_error_and_verbose_status(self):
+        import contextlib, io
+        A.run = FakeRun({("systemctl", "--user", "is-active"): (3, "inactive", "")})
+        A.report(A.failure("tailnet", A.Failed(RAW_TAILNET, "tailnet")), notify=False)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            A.cmd_last_error()
+        out = buf.getvalue()
+        self.assertTrue(out.startswith("iPad screen: Tailscale needs operator rights"))
+        self.assertIn("Fix: Run once: sudo tailscale set --operator=$USER", out)
+        self.assertIn("--advertise-exit-node=false", out)                   # the raw error, in full
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            A.cmd_status(verbose=True)
+        self.assertEqual(json.loads(buf.getvalue())["last_error"]["code"], "tailnet_operator")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            A.cmd_status()
+        self.assertNotIn("last_error", json.loads(buf.getvalue()))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

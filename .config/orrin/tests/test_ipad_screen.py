@@ -43,7 +43,17 @@ st = A.ipad_screen("status")
 check("status fields", (st["ok"], st["state"], st["label"], st["address"]), (True, "on", "LINK · 2.4G", "10.42.77.1"))
 check("status said", F._ipad_status(st), "The iPad screen is on, over the laptop's hotspot, on 2.4 gigahertz, sir.")
 check("status off", F._ipad_status({"state": "off"}), "The iPad screen is off, sir.")
-check("status failed", F._ipad_status({"state": "off", "error": "no Wi-Fi"}), "The iPad screen is off. Last try failed: no Wi-Fi")
+check("status failed", F._ipad_status({"state": "off", "error": "iPad screen: couldn't start the hotspot"}),
+      "The iPad screen is off. Last try failed: couldn't start the hotspot.")
+# only the one line reaches Orrin, even from an old state file that still holds a raw, multi-line error
+A._ipad_state = lambda: {"state": "off", "code": "tailnet_operator", "error": "iPad screen: Tailscale needs operator rights"}
+st = A.ipad_screen("status")
+check("status failure fields", (st["error"], st["code"]), ("iPad screen: Tailscale needs operator rights", "tailnet_operator"))
+check("status failure said", F._ipad_status(st), "The iPad screen is off. Last try failed: Tailscale needs operator rights.")
+A._ipad_state = lambda: {"state": "off", "error": "TAILNET: se 'sudo tailscale up --accept-dns=false --accept-routes=false "
+                         "--ssh=false --exit-node= --advertise-exit-node=false'.\nTo not require root, use it once."}
+st = A.ipad_screen("status")
+check("raw error cut to one short line", ("\n" not in st["error"], len(st["error"]) <= 60), (True, True))
 check("status said via the router", R.RESULT_SAY["ipad_status"]({"state": "on", "via": "the home network"}),
       "The iPad screen is on, over the home network, sir.")
 

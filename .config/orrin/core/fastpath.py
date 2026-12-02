@@ -116,8 +116,9 @@ def _ipad_status(r):
         return f"The iPad screen is on, over {r.get('via') or 'its connection'}, sir."
     if r.get("state") in ("starting", "stopping"):
         return f"The iPad screen is {r['state']}, sir."
-    if r.get("error"):
-        return f"The iPad screen is off. Last try failed: {r['error']}"
+    if r.get("error"):                  # the one-line summary, without its "iPad screen: "
+        why = str(r["error"]).split("\n")[0].removeprefix("iPad screen: ")
+        return f"The iPad screen is off. Last try failed: {why}."
     return "The iPad screen is off, sir."
 
 

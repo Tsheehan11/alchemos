@@ -1,0 +1,20 @@
+{
+ "_doc": "alchemos-ipad failure codes: what people see when the iPad screen fails. summary: one line (max 60 characters, starts with 'iPad screen: '), the HUD card's text and what Orrin says; tile: max 13 characters, the Control Center tile's 'FAILED · …'; fix: a suggestion, shown only by `alchemos-ipad last-error` (empty when there's no obvious one). The raw error stays in the journal and in last-error, never in the HUD. tests/test_alchemos_ipad.py and the skin check read this file.",
+ "hyprland": {"summary": "iPad screen: Hyprland isn't answering", "tile": "no Hyprland", "fix": ""},
+ "output": {"summary": "iPad screen: couldn't create the IPAD output", "tile": "no output", "fix": "hyprctl output create headless IPAD shows why"},
+ "monitor_rule": {"summary": "iPad screen: Hyprland refused the screen mode", "tile": "mode refused", "fix": "Pick another resolution or scale in Settings → Display"},
+ "no_path": {"summary": "iPad screen: no way to reach the iPad here", "tile": "no network", "fix": "Join a Wi-Fi network (for the hotspot) or allow Tailscale (tailnet in config.json)"},
+ "all_paths": {"summary": "iPad screen: no network path (every way failed)", "tile": "no network", "fix": ""},
+ "lan": {"summary": "iPad screen: couldn't open the home network ports", "tile": "LAN ports", "fix": "sudo -n /usr/local/bin/alchemos-ipad-net status"},
+ "hotspot": {"summary": "iPad screen: couldn't start the hotspot", "tile": "no hotspot", "fix": "sudo -n /usr/local/bin/alchemos-ipad-net status"},
+ "band24": {"summary": "iPad screen: couldn't move Wi-Fi to 2.4 GHz", "tile": "no 2.4 GHz", "fix": "This network may have no 2.4 GHz access point; try alchemos-ipad on tailnet"},
+ "tailnet": {"summary": "iPad screen: Tailscale didn't connect", "tile": "Tailscale", "fix": "tailscale status shows why"},
+ "tailnet_login": {"summary": "iPad screen: Tailscale needs a login", "tile": "Tailscale", "fix": "Run once: alchemos-ipad tailnet-login"},
+ "tailnet_operator": {"summary": "iPad screen: Tailscale needs operator rights", "tile": "Tailscale", "fix": "Run once: sudo tailscale set --operator=$USER"},
+ "helper_missing": {"summary": "iPad screen: the network helper isn't installed", "tile": "no helper", "fix": "Run: fish ~/.config/hypr/ipad-install.fish"},
+ "helper_denied": {"summary": "iPad screen: sudo refused the network helper", "tile": "no helper", "fix": "Reinstall the sudoers rule: fish ~/.config/hypr/ipad-install.fish"},
+ "sunshine_output": {"summary": "iPad screen: Sunshine can't see the IPAD output", "tile": "Sunshine", "fix": "Turn it off and on again; wayland-info should list IPAD"},
+ "sunshine": {"summary": "iPad screen: Sunshine didn't start", "tile": "Sunshine", "fix": "journalctl --user -u alchemos-sunshine -n 50"},
+ "service": {"summary": "iPad screen: its service didn't start", "tile": "service", "fix": "journalctl --user -u alchemos-ipad -n 50"},
+ "unknown": {"summary": "iPad screen: failed (see details)", "tile": "see details", "fix": "journalctl --user -u alchemos-ipad -n 50"}
+}

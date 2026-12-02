@@ -4,6 +4,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Io
 
 ShellRoot {
     id: root
@@ -45,6 +46,12 @@ ShellRoot {
         ["shot-seal", 900, 560, shotFx, { t: 0.8 }],
         ["shot-calm", 900, 560, shotFx, { t: 0.5, calm: true }],
         ["control", 900, 1000, "ControlCenter.qml", { modelData: root.screenOf(900, 1000), wifiOn: true, ssid: "HOME-5G", btOn: true, brightness: 0.7, powerProfile: "balanced" }, { arm: () => LauncherState.controlOpen = true }],
+        // the iPad screen failing: the tile (one red line) and its card for every code in failures.json, none
+        // taller than a normal card (summary, two lines of body, one button)
+        ["ipad-failed-control", 900, 1000, "ControlCenter.qml", { modelData: root.screenOf(900, 1000), wifiOn: true, ssid: "HOME-5G", btOn: true, brightness: 0.7, powerProfile: "balanced" },
+            { pre: () => IPad.s = { state: "error", code: "tailnet_operator", tile: "Tailscale", error: "iPad screen: Tailscale needs operator rights" },
+              arm: () => LauncherState.controlOpen = true }],
+        ["ipad-failed-toast", 400, 900, ipadToasts, {}],
         // Seasons: the WINTER pack on (mocks/Season.qml forced for every "season-" render), in this skin's look
         // combat mode: the toast (on / off), the bar's marker and the telemetry wall, in this skin's wording
         ["combat-toast", 520, 92, "GameToast.qml", { modelData: root.screenOf(520, 92) },
@@ -77,7 +84,7 @@ ShellRoot {
     function disarm() {
         Perf.liveAll = false; Perf.time = 0; Theme.presetIndex = 0;
         PowerMode.saver = false; Peek.active = false; GameMode.active = false; HyprFix.pending = false; HyprFix.label = "";
-        IPad.on = false; IPad.title = "IPAD"; IPad.label = ""; VPN.blocked = false; Roles.many = false;
+        IPad.on = false; IPad.title = "IPAD"; IPad.label = ""; IPad.s = { state: "off" }; VPN.blocked = false; Roles.many = false;
         GameMode.showing = false; GameMode.batteryWarn = false;
         Telemetry.cpuThrottling = false; Telemetry.gpuThrottling = false; Telemetry.gpuReasons = [];
         Telemetry.fans = [{ label: "CPU", rpm: 4120 }, { label: "GPU", rpm: 3870 }];
@@ -288,6 +295,67 @@ ShellRoot {
                     width: nc.width - nc.leftPadding - nc.rightPadding
                     source: Skin.component("notifCard")
                     onLoaded: { item.animated = false; item.calm = Qt.binding(() => nc.calm); item.n = modelData; }
+                }
+            }
+        }
+    }
+    // alchemos-ipad's failure cards as NotifPopups shows them (376 px wide): title "iPad screen", the one line
+    // (alchemos-ipad toast_body()), a Details button. Each must fit a normal card: the reference below.
+    Component {
+        id: ipadToasts
+        Column {
+            id: it
+            padding: 12; spacing: 10
+            readonly property int cardW: 376
+            FileView {
+                id: table
+                path: Quickshell.env("HOME") + "/.config/alchemos-ipad/failures.json"
+                blockLoading: true
+            }
+            readonly property var bodies: {
+                let f = {};
+                try { f = JSON.parse(table.text()); } catch (e) { console.log("SKINCHECK FAIL ipad-failed-toast: can't read failures.json"); }
+                const out = Object.keys(f).filter(k => k[0] !== "_").map(k => {
+                    const s = String(f[k].summary || "").replace(/^iPad screen: /, "");
+                    return { code: k, body: s.charAt(0).toUpperCase() + s.slice(1) };
+                });
+                // the summary built for several failed paths (failure() in alchemos-ipad)
+                out.push({ code: "all_paths (hotspot, Tailscale)", body: "No network path (hotspot, Tailscale failed)" });
+                return out.sort((a, b) => b.body.length - a.body.length);
+            }
+            readonly property var details: [{ id: "details", text: "Details" }]
+            Loader {
+                id: ref
+                width: it.cardW
+                source: Skin.component("notifCard")
+                onLoaded: { item.animated = false; item.n = { nid: 90, app: "Orrin", summary: "Task finished",
+                            body: "Your week is summarized.<br>The tracker is up to date.", urgency: "normal",
+                            actions: [{ id: "open", text: "Open" }], count: 1, persona: "" }; }
+            }
+            Repeater {
+                id: cards
+                model: it.bodies
+                delegate: Loader {
+                    required property var modelData
+                    required property int index
+                    width: it.cardW
+                    visible: index < 4                     // the longest few are enough to look at
+                    source: Skin.component("notifCard")
+                    onLoaded: { item.animated = false; item.n = { nid: 100 + index, app: "AlchemOS", summary: "iPad screen",
+                                body: modelData.body, urgency: "normal", actions: it.details, count: 1, persona: "" }; }
+                }
+            }
+            Timer {
+                running: true; interval: 300
+                onTriggered: {
+                    const max = ref.item ? ref.item.implicitHeight : 0;
+                    let bad = 0;
+                    for (let i = 0; i < cards.count; i++) {
+                        const c = cards.itemAt(i), h = c && c.item ? c.item.implicitHeight : 1e9;
+                        if (!(h <= max)) { bad++; console.log("SKINCHECK FAIL ipad-failed-toast: " + it.bodies[i].code + " card " + h + " px, a normal card is " + max + " px"); }
+                    }
+                    if (!max || cards.count < 10) console.log("SKINCHECK FAIL ipad-failed-toast: measured " + cards.count + " cards against " + max + " px");
+                    else if (!bad) console.log("SKINCHECK ok ipad-failed-toast: " + cards.count + " cards, all ≤ " + max + " px");
                 }
             }
         }
