@@ -57,6 +57,10 @@ done
 if [[ -z $baseline && -x $hud/tools/seasons/test_snowballs.sh ]]; then
     "$hud/tools/seasons/test_snowballs.sh" ${quiet:+-q} || fail+=("snowballs")
 fi
+# lock-screen snow is docked-only (doors, pictures, the dock-change swap): tools/seasons/test_lock_docked.sh
+if [[ -z $baseline && -x $hud/tools/seasons/test_lock_docked.sh ]]; then
+    "$hud/tools/seasons/test_lock_docked.sh" ${quiet:+-q} || fail+=("lock-docked")
+fi
 ((${#fail[@]})) && { echo "RED: skins ${fail[*]}"; exit 1; }
 [[ -n $quiet ]] && echo "skins ok"
 exit 0
