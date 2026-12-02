@@ -17,7 +17,10 @@ Item {
     property real ignite: 0
     property real flare: 0
     property real dim: 0
+    // the season's touch: docked only (LockState.seasonLock()); the offscreen lock pictures set it themselves
+    property bool season: LockState.seasonLock()
     readonly property bool painted: loader.item ? loader.item.painted === true : false
+    readonly property bool seasonShown: seasonFx.status === Loader.Ready
 
     Loader {
         id: loader
@@ -28,11 +31,11 @@ Item {
                 if (k in item) item[k] = Qt.binding(() => wrap[k]);
         }
     }
-    // a season's touch on the lock scene (Season.qml): on the live doors and in the captured lock pictures
+    // a season's touch on the lock scene (Season.qml): on the live doors and in the season's lock pictures
     Loader {
         id: seasonFx
         anchors.fill: parent
-        active: Season.on && Season.effect("lock") !== ""
+        active: wrap.season && Season.on && Season.effect("lock") !== ""
         source: active ? Season.effect("lock") : ""
         onLoaded: if ("doorP" in item) item.doorP = Qt.binding(() => wrap.doorP)
     }

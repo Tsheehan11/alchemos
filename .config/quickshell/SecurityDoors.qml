@@ -39,94 +39,119 @@ PanelWindow {
         dim: LockState.crt
     }
 
-    // ── This screen's lock screen background ──
-    // A picture of these doors, shut (LockState.bgPath). The stamp next to it records the key it
-    // was drawn with; when the theme, size or role changes (or it's stale at startup) the doors
-    // are redrawn offscreen, without showing them. (The window is unmapped while the doors are
-    // open, so the size comes from the screen.)
+    // ── This screen's lock screen backgrounds ──
+    // Pictures of these doors, shut (LockState.bgPath): the plain one, always, and while a season's
+    // lock touch is on and docked (LockState.seasonLock()) the season's too, so a dock change only swaps
+    // which one hyprlock.conf names. The stamp next to each records the key it was drawn with; when the
+    // theme, size or role changes (or it's stale at startup) it's redrawn offscreen, without showing
+    // it. (The window is unmapped while the doors are open, so the size comes from the screen.)
     readonly property int screenW: dw.modelData.width
     readonly property int screenH: dw.modelData.height
-    readonly property string bgPath: LockState.bgPath(dw.modelData.name)
-    readonly property string bgKey: LockState.bgKey(screenW + "x" + screenH, dw.isMain)
-    readonly property string savedKey: savedKeyOverride !== "" ? savedKeyOverride : stamp.text().trim()
-    property string savedKeyOverride: ""
-    FileView { id: stamp; path: dw.bgPath + ".key"; blockLoading: true; printErrors: false }
-    onBgPathChanged: savedKeyOverride = ""
+    readonly property int screenIndex: Quickshell.screens.indexOf(dw.modelData)
 
-    // Live captures write straight to the file (hyprlock starts right after);
-    // offscreen renders go through a temp file so a lock never reads half a PNG.
-    function saveBg(result, key, atomic) {
-        const target = atomic ? dw.bgPath + ".tmp.png" : dw.bgPath;
-        if (!result.saveToFile(target)) { console.warn("lock bg: could not save " + target); return; }
-        dw.savedKeyOverride = key;
-        Quickshell.execDetached(["sh", "-c", (atomic ? 'mv -f "$1" "$2" && ' : "") + 'printf "%s\\n" "$3" > "$2.key"',
-            "sh", target, dw.bgPath, key]);
+    Repeater {
+        id: pictures
+        model: [false, true]        // [plain, season]
+        delegate: Item {
+            id: pic
+            required property bool modelData
+            readonly property bool season: modelData
+            readonly property bool wanted: !pic.season || LockState.seasonLock()
+            onWantedChanged: { if (pic.season) Theme.syncLockConf(); checkBg(); }     // docked ↔ laptop: hyprlock.conf swaps pictures
+            readonly property string bgPath: LockState.bgPath(dw.modelData.name, pic.season)
+            readonly property string bgKey: LockState.bgKey(dw.screenW + "x" + dw.screenH, dw.isMain, pic.season)
+            readonly property string savedKey: savedKeyOverride !== "" ? savedKeyOverride : stamp.text().trim()
+            property string savedKeyOverride: ""
+            FileView { id: stamp; path: pic.bgPath + ".key"; blockLoading: true; printErrors: false }
+            onBgPathChanged: savedKeyOverride = ""
+
+            // the season's picture exists: hyprlock.conf may name it (LockState.lockPicture)
+            readonly property bool ready: pic.season && pic.wanted && pic.savedKey !== ""
+            onReadyChanged: LockState.setSeasonReady(dw.modelData.name, pic.ready)
+            Component.onDestruction: if (pic.season) LockState.setSeasonReady(dw.modelData.name, false)
+
+            // Live captures write straight to the file (hyprlock starts right after);
+            // offscreen renders go through a temp file so a lock never reads half a PNG.
+            function saveBg(result, key, atomic) {
+                const target = atomic ? pic.bgPath + ".tmp.png" : pic.bgPath;
+                if (!result.saveToFile(target)) { console.warn("lock bg: could not save " + target); return; }
+                pic.savedKeyOverride = key;
+                Quickshell.execDetached(["sh", "-c", (atomic ? 'mv -f "$1" "$2" && ' : "") + 'printf "%s\\n" "$3" > "$2.key"',
+                    "sh", target, pic.bgPath, key]);
+            }
+            // Super+L: capture the live doors into this picture if it's stale
+            function capture() {
+                const key = pic.bgKey;
+                if (key === pic.savedKey) { LockState.captureDone(); return; }
+                if (!scene.grabToImage(function(result) { pic.saveBg(result, key, false); LockState.captureDone(); }))
+                    LockState.captureDone();
+            }
+
+            function checkBg() {
+                if (pic.wanted && dw.screenW > 0 && Theme.loaded && pic.bgKey !== pic.savedKey) bgCheck.restart();
+            }
+            onBgKeyChanged: checkBg()
+            onSavedKeyChanged: checkBg()
+            Connections { target: Theme; function onLoadedChanged() { pic.checkBg(); } }
+            Component.onCompleted: { checkBg(); if (pic.ready) LockState.setSeasonReady(dw.modelData.name, true); }
+            // Redraws never run during an animation (saving the PNG blocks the UI thread for a moment), and the
+            // pictures take turns: each screen waits its index × 1.5 s after things are quiet, its season
+            // picture 0.75 s after its plain one.
+            Timer {
+                id: bgCheck
+                interval: 2000 + Math.max(0, dw.screenIndex) * 1500 + (pic.season ? 750 : 0)   // let a burst of colour / monitor changes settle
+                onTriggered: {
+                    if (IgniteState.busy || LockState.doors !== "open" && LockState.doors !== "closed") { restart(); return; }
+                    if (pic.wanted && pic.bgKey !== pic.savedKey) bgRender.active = true;
+                }
+            }
+            // The window is 1×1 and the scene sits just outside it, so nothing reaches the screen;
+            // grabToImage renders the whole scene regardless.
+            LazyLoader {
+                id: bgRender
+                active: false
+                PanelWindow {
+                    screen: dw.modelData
+                    WlrLayershell.layer: WlrLayer.Background
+                    WlrLayershell.namespace: "alchemos-lock-render"
+                    exclusionMode: ExclusionMode.Ignore
+                    anchors { top: true; left: true }
+                    implicitWidth: 1; implicitHeight: 1
+                    mask: Region {}
+                    color: "transparent"
+
+                    SkinScene {
+                        id: still
+                        x: 1     // outside the 1×1 window
+                        width: dw.screenW; height: dw.screenH
+                        isMain: dw.isMain
+                        season: pic.season
+                    }
+                    Timer {
+                        interval: 150; running: still.painted   // a few frames after the canvases paint
+                        onTriggered: {
+                            const key = pic.bgKey;
+                            still.grabToImage(function(result) {
+                                pic.saveBg(result, key, true);
+                                bgRender.active = false;
+                                pic.checkBg();     // changed mid-render? go again
+                            });
+                        }
+                    }
+                }
+            }
+        }
     }
 
-    // Super+L: the doors are shut on every screen right now. A picture that's still stale
-    // (e.g. the theme changed a moment ago) is captured from them as they are; current ones
-    // are left alone, since rewriting a picture just before hyprlock starts made it show
-    // the lock screen's widgets on a blank background for a few frames.
+    // Super+L: the doors are shut on every screen right now. The picture they match (the season's while
+    // the live doors show it, else the plain one) is captured from them if it's still stale (e.g. the
+    // theme changed a moment ago); current ones are left alone, since rewriting a picture just before
+    // hyprlock starts made it show the lock screen's widgets on a blank background for a few frames.
     Connections {
         target: LockState
         function onCaptureRequested() {
-            const key = dw.bgKey;
-            if (key === dw.savedKey) { LockState.captureDone(); return; }
-            if (!scene.grabToImage(function(result) { dw.saveBg(result, key, false); LockState.captureDone(); }))
-                LockState.captureDone();
-        }
-    }
-
-    function checkBg() {
-        if (dw.screenW > 0 && Theme.loaded && dw.bgKey !== dw.savedKey) bgCheck.restart();
-    }
-    onBgKeyChanged: checkBg()
-    onSavedKeyChanged: checkBg()
-    Connections { target: Theme; function onLoadedChanged() { dw.checkBg(); } }
-    Component.onCompleted: checkBg()
-    // Redraws never run during an animation (saving the PNG blocks the UI thread for a moment), and the
-    // screens take turns: each waits its index × 1.5 s after things are quiet.
-    readonly property int screenIndex: Quickshell.screens.indexOf(dw.modelData)
-    Timer {
-        id: bgCheck
-        interval: 2000 + Math.max(0, dw.screenIndex) * 1500     // let a burst of colour / monitor changes settle
-        onTriggered: {
-            if (IgniteState.busy || LockState.doors !== "open" && LockState.doors !== "closed") { restart(); return; }
-            if (dw.bgKey !== dw.savedKey) bgRender.active = true;
-        }
-    }
-    // The window is 1×1 and the scene sits just outside it, so nothing reaches the screen;
-    // grabToImage renders the whole scene regardless.
-    LazyLoader {
-        id: bgRender
-        active: false
-        PanelWindow {
-            screen: dw.modelData
-            WlrLayershell.layer: WlrLayer.Background
-            WlrLayershell.namespace: "alchemos-lock-render"
-            exclusionMode: ExclusionMode.Ignore
-            anchors { top: true; left: true }
-            implicitWidth: 1; implicitHeight: 1
-            mask: Region {}
-            color: "transparent"
-
-            SkinScene {
-                id: still
-                x: 1     // outside the 1×1 window
-                width: dw.screenW; height: dw.screenH
-                isMain: dw.isMain
-            }
-            Timer {
-                interval: 150; running: still.painted   // a few frames after the canvases paint
-                onTriggered: {
-                    const key = dw.bgKey;
-                    still.grabToImage(function(result) {
-                        dw.saveBg(result, key, true);
-                        bgRender.active = false;
-                        dw.checkBg();     // changed mid-render? go again
-                    });
-                }
-            }
+            const pic = pictures.itemAt(scene.seasonShown ? 1 : 0);
+            if (pic) pic.capture(); else LockState.captureDone();
         }
     }
 

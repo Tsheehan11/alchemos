@@ -70,13 +70,33 @@ Singleton {
     // one background block per monitor in hyprlock.conf, written by Theme). Lid / idle locks don't
     // capture, so SecurityDoors redraws each picture offscreen whenever it goes stale (colours,
     // size or role; recorded in a .key stamp next to it). Super+L also captures the live doors.
-    function bgPath(screenName) {
-        return Quickshell.env("HOME") + "/.config/hypr/alchemos-lock-bg-" + screenName + ".png";
+    //
+    // A season's lock touch (SkinScene: WINTER's snow) is docked-only. In laptop mode (Roles.docked
+    // false) the doors move without it and hyprlock shows the plain picture. Both are kept: the plain
+    // one always, alchemos-lock-bg-<NAME>-season.png while seasonLock(), so a dock change only swaps
+    // the path in hyprlock.conf (Theme.syncLockConf, from SecurityDoors) and a lock never waits on a render.
+    // (Functions, not bindings: a binding here would build Season and Roles while the singletons are still
+    // being created at startup, and that ordering left other singletons half-built.)
+    function seasonLock() { return Season.on && Season.effect("lock") !== "" && Roles.docked; }
+    property var seasonReady: ({})       // screen name → true: its season picture exists (SecurityDoors)
+    function setSeasonReady(screenName, ok) {
+        if ((root.seasonReady[screenName] === true) === ok) return;
+        const r = Object.assign({}, root.seasonReady);
+        if (ok) r[screenName] = true; else delete r[screenName];
+        root.seasonReady = r;
+        Theme.syncLockConf();
     }
-    function bgKey(size, main) {
+    function bgPath(screenName, season) {
+        return Quickshell.env("HOME") + "/.config/hypr/alchemos-lock-bg-" + screenName + (season ? "-season" : "") + ".png";
+    }
+    function bgKey(size, main, season) {
         const k = ["v5", Skin.current, Theme.hex(Theme.primary), Theme.hex(Theme.secondary), Theme.hex(Theme.bg), size, main ? "main" : "other"];
-        if (Season.on && Season.effect("lock") !== "") k.push("season:" + Season.activeId);   // a season's lock touch (SkinScene)
+        if (season) k.push("season:" + Season.activeId);   // a season's lock touch (SkinScene)
         return k.join(" ");
+    }
+    // The picture hyprlock shows on a screen: the season's while docked once it exists, else the plain one
+    function lockPicture(screenName) {
+        return root.bgPath(screenName, root.seasonLock() && root.seasonReady[screenName] === true);
     }
 
     // Snapshot every screen's shut doors, then start the lock screen

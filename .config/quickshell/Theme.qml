@@ -561,11 +561,12 @@ Singleton {
 
     // ── Lock screen ─────────────────────────────
     // hyprlock.conf = hyprlock.template.conf with the theme colours, one background block per
-    // monitor (that screen's picture of its shut doors, LockState.bgPath) and the clock /
+    // monitor (that screen's picture of its shut doors, LockState.lockPicture) and the clock /
     // password on the main screen. Rewritten when the colours or the monitors change.
     FileView { id: lockTemplate; path: Quickshell.env("HOME") + "/.config/hypr/hyprlock.template.conf"; watchChanges: true; onFileChanged: { reload(); hyprSync.restart(); } }
     readonly property string lockMonitors: Quickshell.screens.map(s => s.name + ":" + Roles.role(s) + ":" + s.height).join(" ") + " " + Skin.current
     onLockMonitorsChanged: hyprSync.restart()
+    function syncLockConf() { hyprSync.restart(); }     // a screen's picture changed (LockState.lockPicture: a dock change swaps them)
     function lockConf() {
         const t = lockTemplate.text();
         if (!t) return "";
@@ -574,7 +575,7 @@ Singleton {
         let main = "", mainH = 0;
         for (const s of Quickshell.screens) {
             if (Roles.role(s) === "main") { main = s.name; mainH = s.height; }
-            blocks.push("background {\n    monitor = " + s.name + "\n    path = " + LockState.bgPath(s.name) +
+            blocks.push("background {\n    monitor = " + s.name + "\n    path = " + LockState.lockPicture(s.name) +
                         "\n    color = " + back + "\n}");
         }
         // One pass, so a colour that's swapped in (SOLAR's primary is STARK's secondary)

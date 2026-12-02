@@ -35,6 +35,7 @@ Singleton {
         return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
     }
     function hex(c) { return c.toString().replace("#", "").slice(-6); }
+    function syncLockConf() {}          // LockState asks for a hyprlock.conf rewrite (no pushes here)
     // one saved custom preset with a sign, in use in the "custom" render (presetIndex -1)
     readonly property var customs: [{ name: "BISMUTH", glyph: "🜾", primary: "#ff6bd6", secondary: "#7fe0ff", background: "#06080b", custom: true }]
     readonly property var customSigns: (Skin.glyphs.ring || []).length ? ["🜾"] : []
