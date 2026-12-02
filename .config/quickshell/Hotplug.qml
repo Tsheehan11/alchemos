@@ -18,6 +18,10 @@
 // lid.sh wait for it (2.5 s at most), and Orrin and the Overview capture nothing.
 // Journal (tag alchemos-hud, `journalctl --user -t alchemos-hud`): every re-home, with the
 // windows' classes and the screen their workspace was last seen on.
+//
+// park(name) (`qs ipc call hotplug park IPAD`, from alchemos-ipad when Moonlight disconnects): the
+// same settle and re-home for a screen that's still there but can't be seen: its workspaces with
+// windows go where an unplugged screen's would. alchemos-ipad moves them back itself on reconnect.
 pragma Singleton
 import QtQuick
 import Quickshell
@@ -38,9 +42,17 @@ Singleton {
     property int rounds: 0          // re-home attempts in this settle
     property string why: ""         // the first event of this settle
     property double since: 0        // when it began
+    property string parking: ""     // a screen being parked (park()): its windows count as orphans
     signal settled()
 
     function log(msg) { Quickshell.execDetached(["logger", "-t", "alchemos-hud", msg]); }
+
+    function park(name) {
+        if (!name) return "no screen";
+        root.parking = String(name);
+        root.begin("park " + name);
+        return "ok";
+    }
 
     function begin(ev) {
         if (!root.settling) {
@@ -97,11 +109,13 @@ Singleton {
             if (root.settling) { root.log("settle: couldn't read hyprctl; ending the settle anyway"); root.finish(null, "?"); }
             return;
         }
-        const live = mons.filter(m => !m.disabled).map(m => m.id);
-        // Workspaces to move: any with a window whose monitor is gone
+        const parked = mons.filter(m => m.name === root.parking).map(m => m.id);
+        const live = mons.filter(m => !m.disabled && parked.indexOf(m.id) < 0).map(m => m.id);
+        // Workspaces to move: any with a window whose monitor is gone (or being parked; not its special ones)
         const orphans = {};
         for (const c of wins) {
             if (c.mapped === false || live.indexOf(c.monitor) >= 0) continue;
+            if (parked.indexOf(c.monitor) >= 0 && c.workspace && String(c.workspace.name).startsWith("special:")) continue;
             const ws = c.workspace && c.workspace.name;
             if (!ws) continue;
             (orphans[ws] = orphans[ws] || []).push((c.class || c.initialClass || "?") + " (monitor " + c.monitor + ")");
@@ -111,7 +125,7 @@ Singleton {
         if (names.length === 0) { root.finish(wss, screens); return; }
 
         // Never onto a mirror: the laptop screen if it's a real one, else the first real screen
-        const real = mons.filter(m => !m.disabled && (!m.mirrorOf || m.mirrorOf === "none"));
+        const real = mons.filter(m => !m.disabled && (!m.mirrorOf || m.mirrorOf === "none") && m.name !== root.parking);
         const to = real.find(m => m.name === root.laptop) || real.find(m => !Logic.isVirtual(m)) || real[0];
         const ctx = (root.settling ? "after " + root.why : "no screen change seen")
                   + (root.removed.length ? ", removed " + root.removed.join(" ") : "")
@@ -150,6 +164,7 @@ Singleton {
                      + (root.rounds ? ", " + root.rounds + " re-home round(s)" : "")
                      + "; settled in " + ((Date.now() - root.since) / 1000).toFixed(1) + " s; screens now: " + screens);
         root.settling = false;
+        root.parking = "";
         root.removed = [];
         root.why = "";
         Quickshell.execDetached(["rm", "-f", root.flag]);

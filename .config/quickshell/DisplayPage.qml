@@ -22,14 +22,15 @@ Column {
     property string status: ""
     property string loadedRules: ""   // rules() as loaded, so APPLY knows whether the monitors changed
 
-    // The iPad screen (alchemos-ipad): shown here only while it's on. It's not part of the
-    // profile's arrangement or layout mode: it sits against a side of one of these screens
-    // (drag it there), and alchemos-ipad saves its resolution, orientation, scale and place
-    // per setup (docked / laptop only).
+    // The iPad screen (alchemos-ipad): always shown, greyed while it's off (its saved place, resolution,
+    // orientation and scale stay editable, with an ON button). It's not part of the profile's
+    // arrangement or layout mode: it sits against a side of one of these screens (drag it there), and
+    // alchemos-ipad saves its resolution, orientation, scale and place per setup (docked / laptop only).
     readonly property string ipadName: "IPAD"
     property var ipadMon: null       // its hyprctl entry while it's on
-    property var ipad: null          // `alchemos-ipad layout get`
+    property var ipad: null          // `alchemos-ipad layout get` (works while it's off too)
     property var ipadEdit: null      // { resolution, orientation, scale, anchor, side, offset }
+    readonly property bool ipadShown: ipadEdit !== null
     readonly property bool ipadOn: ipadMon !== null && ipadEdit !== null
     readonly property bool ipadSel: selName === ipadName
 
@@ -44,6 +45,11 @@ Column {
     onVisibleChanged: if (visible) refresh()
     function refresh() { poll.running = true; }
 
+    // The iPad screen turning on or off: re-read (its box lights up or greys out)
+    Connections {
+        target: IPad
+        function onOnChanged() { later.restart(); }
+    }
     // Re-read after any change settles (revert, keep, plug/unplug)
     Connections {
         target: Displays
@@ -94,8 +100,7 @@ Column {
 
     function load(list) {
         dp.ipadMon = list.find(m => Logic.isVirtual(m)) || null;
-        if (dp.ipadMon) ipadPoll.running = true;
-        else { dp.ipad = null; dp.ipadEdit = null; }
+        ipadPoll.running = true;           // on or off: its saved layout for this setup
         list = Logic.real(list);    // the iPad screen keeps its own place (below), never in the profile
         dp.mons = list;
         const e = {};
@@ -112,7 +117,7 @@ Column {
         dp.edits = e;
         dp.order = list.slice().sort((a, b) => a.x - b.x).map(m => m.name);
         dp.layout = Displays.active;
-        if (!dp.sel && !(dp.ipadSel && dp.ipadMon)) dp.selName = dp.order[0] || "";
+        if (!dp.sel && !dp.ipadSel) dp.selName = dp.order[0] || "";
         dp.loadedRules = JSON.stringify(dp.rules());
     }
 
@@ -196,7 +201,8 @@ Column {
     }
     function setIpad(patch) { dp.ipadEdit = Object.assign({}, dp.ipadEdit, patch); }
     function ipadScales(res) { return dp.ipad && dp.ipad.scales ? (dp.ipad.scales[res] || []) : []; }
-    function ipadIsDirty() { return dp.ipadOn && dp.ipad !== null && JSON.stringify(dp.ipadEdit) !== JSON.stringify(dp.ipad.layout); }
+    // off too: alchemos-ipad saves it for the next time it turns on
+    function ipadIsDirty() { return dp.ipadShown && dp.ipad !== null && JSON.stringify(dp.ipadEdit) !== JSON.stringify(dp.ipad.layout); }
     // A new resolution keeps the scale when it gives whole pixels there, else the one whose logical size is
     // closest to today's (2360x1640 at 1.6 → 1770x1230 at 1.2: the same 1475x1025, so nothing moves)
     function ipadSetRes(res) {
@@ -385,7 +391,7 @@ Column {
         readonly property var on: dp.order.filter(n => dp.isOn(n))
         readonly property bool mirror: dp.layout === "mirror"
         // the iPad screen, where it sits (not in mirror mode: it isn't mirrored)
-        readonly property var ipadR: dp.ipadOn && !mirror ? dp.ipadRect() : null
+        readonly property var ipadR: dp.ipadShown && !mirror ? dp.ipadRect() : null
         readonly property real minX: ipadR ? Math.min(0, ipadR[0]) : 0
         readonly property real minY: ipadR ? Math.min(0, ipadR[1]) : 0
         readonly property real totalW: Math.max(1, ...on.map(n => (mirror ? 0 : (pos[n] ? pos[n][0] : 0)) + dp.sizeOf(n)[0]), ipadR ? ipadR[0] + ipadR[2] : 0) - minX
@@ -433,16 +439,16 @@ Column {
             y: preview.oy + (r[1] - preview.minY) * preview.k
             width: Math.max(10, r[2] * preview.k - 4); height: Math.max(10, r[3] * preview.k - 4)
             color: dp.ipadSel ? Theme.s(0.2) : Theme.d(0.92)
-            border.color: Theme.secondary
+            border.color: dp.ipadOn ? Theme.secondary : Theme.faint
             border.width: dp.ipadSel ? 2 : 1
-            opacity: ipadDrag.drag.active ? 0.35 : 1
+            opacity: ipadDrag.drag.active ? 0.35 : dp.ipadOn ? 1 : 0.55     // greyed while it's off
             Behavior on x { enabled: !ipadDrag.drag.active; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
             Behavior on y { enabled: !ipadDrag.drag.active; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
             Column {
                 anchors.centerIn: parent
                 spacing: 2
                 SkinIcon { anchors.horizontalCenter: parent.horizontalCenter; visible: present && ipadBox.height > 60; name: "ipad"; size: 14; color: Theme.secondary }
-                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "IPAD"; color: Theme.secondary; font.family: Style.fonts.body; font.pixelSize: 12; font.letterSpacing: 2 }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: dp.ipadOn ? "IPAD" : "IPAD · OFF"; color: dp.ipadOn ? Theme.secondary : Theme.dim; font.family: Style.fonts.body; font.pixelSize: 12; font.letterSpacing: 2 }
                 Text { anchors.horizontalCenter: parent.horizontalCenter; visible: ipadBox.height > 44; text: dp.ipadEdit ? dp.ipadRes().join("x") : ""; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 10 }
                 Text { anchors.horizontalCenter: parent.horizontalCenter; visible: ipadBox.height > 58; text: dp.roleLabel(dp.ipadName); color: Theme.secondary; font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 2 }
             }
@@ -466,7 +472,7 @@ Column {
         }
         Text {
             anchors.bottom: parent.bottom; anchors.right: parent.right; anchors.margins: 8
-            text: dp.ipadOn && !preview.mirror ? "CLICK A SCREEN TO EDIT IT  ·  DRAG THE IPAD TO ANY SIDE" : "CLICK A SCREEN TO EDIT IT"; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 2
+            text: dp.ipadShown && !preview.mirror ? "CLICK A SCREEN TO EDIT IT  ·  DRAG THE IPAD TO ANY SIDE" : "CLICK A SCREEN TO EDIT IT"; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 2
         }
     }
 
@@ -561,12 +567,27 @@ Column {
     Column {
         width: parent.width
         spacing: 10
-        visible: dp.ipadSel && dp.ipadOn
+        visible: dp.ipadSel && dp.ipadShown
 
         Text {
             width: parent.width; elide: Text.ElideRight
-            text: "IPAD SCREEN  ·  " + dp.ipadName + "  ·  SAVED FOR " + (dp.ipad && dp.ipad.setup === "docked" ? "DOCKED" : "LAPTOP ONLY")
-            color: Theme.secondary; font.family: Style.fonts.body; font.pixelSize: 13; font.letterSpacing: 2
+            text: "IPAD SCREEN  ·  " + (dp.ipadOn ? dp.ipadName : "OFF") + "  ·  SAVED FOR " + (dp.ipad && dp.ipad.setup === "docked" ? "DOCKED" : "LAPTOP ONLY")
+            color: dp.ipadOn ? Theme.secondary : Theme.dim; font.family: Style.fonts.body; font.pixelSize: 13; font.letterSpacing: 2
+        }
+        // on / off from here too (the control center tile does the same)
+        Row {
+            spacing: 10
+            SmallButton {
+                text: IPad.busy ? "…" : IPad.on ? "TURN OFF" : "TURN ON"
+                active: !IPad.on && !IPad.busy
+                onClicked: if (!IPad.busy) IPad.toggle()
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: IPad.sub; color: IPad.failed ? "#ff5f5f" : IPad.on ? Theme.secondary : Theme.faint
+                font.family: Style.fonts.body; font.pixelSize: 11; elide: Text.ElideRight; maximumLineCount: 1
+                width: dp.width - 200
+            }
         }
         Text { text: "HUD ON THIS SCREEN  ·  APPLIES NOW"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
         Row {
@@ -608,7 +629,8 @@ Column {
         Text {
             width: parent.width; wrapMode: Text.WordWrap
             color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 11
-            text: (preview.mirror ? "Mirror mode leaves the iPad screen out; it keeps its own place. " : "Drag it to any side of a screen. ")
+            text: (dp.ipadOn ? "" : "It's off: APPLY saves these for the next time it turns on. ")
+                + (preview.mirror ? "Mirror mode leaves the iPad screen out; it keeps its own place. " : "Drag it to any side of a screen. ")
                 + "Set Moonlight's resolution to " + dp.ipadRes().join(" × ") + " (custom) to fill the iPad. "
                 + "On battery saver it keeps this size at a lower resolution and 30 Hz. "
                 + "APPLY changes it at once (no keep / revert); it never changes the display profile."

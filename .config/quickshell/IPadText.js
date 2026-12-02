@@ -6,6 +6,10 @@
 
 function state(s) { return (s && s.state) || "off"; }
 
+// on, but Moonlight went away (alchemos-ipad follows Sunshine's log): its workspaces are parked on a
+// screen you can see after a short grace, and come back when it reconnects
+function disconnected(s) { return state(s) === "on" && s.link === "disconnected"; }
+
 // a start that failed ends "off" with the reason kept, until the next try
 function failed(s) { const st = state(s); return st === "error" || st === "off" && !!(s && s.error); }
 
@@ -21,6 +25,7 @@ function sub(s) {
     if (failed(s)) return "FAILED · " + (s.tile ? oneLine(s.tile, 13) : "see details");
     if (st === "starting") return oneLine(s.step || "starting…", 40);
     if (st === "stopping") return "stopping…";
+    if (disconnected(s)) return "DISCONNECTED";        // Moonlight keeps the host: nothing to type again
     if (st === "on") return [s.label, s.path === "tailnet" && s.peer ? s.peer : "", s.address].filter(x => x).join(" · ");
     return "off";
 }

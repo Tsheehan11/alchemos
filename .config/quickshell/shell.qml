@@ -333,6 +333,14 @@ ShellRoot {
         function status(): string { return JSON.stringify(IPad.status()) }
     }
 
+    //   qs ipc call hotplug park <screen>   (Hotplug.qml: its workspaces to a visible screen, through the settle gate;
+    //   alchemos-ipad calls it for IPAD when Moonlight disconnects)
+    IpcHandler {
+        target: "hotplug"
+        function park(name: string): string { return Hotplug.park(name) }
+        function status(): string { return JSON.stringify({ settling: Hotplug.settling, parking: Hotplug.parking }) }
+    }
+
     //   qs ipc call profiles status | recheck | theme '…'   (display profiles, see Profiles.qml)
     IpcHandler {
         target: "profiles"

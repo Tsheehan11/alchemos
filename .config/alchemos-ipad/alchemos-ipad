@@ -25,6 +25,12 @@ How a connection is chosen when the screen turns on:
   TAILNET  Tailscale (tailscaled runs only while the screen is on). Usually relayed on eduroam.
 
 Everything stops when it's off: the output is removed, Sunshine, the hotspot and tailscaled stop.
+
+When Moonlight isn't connected (the iPad slept, the Wi-Fi dropped, the app closed; seen in Sunshine's
+log), IPAD's workspaces move to a screen you can see after disconnect_grace_s (10 s), through the HUD's
+settle gate, and workspace 10's rule is switched off so Super + 0 opens it on a visible screen. The
+output and Sunshine keep running: when the iPad connects again, those workspaces (and 10) move back.
+After idle_off_min (10) minutes with no client the screen turns off, with a short card.
 Root work (hotspot, firewall, tailscaled) goes through /usr/local/bin/alchemos-ipad-net, a fixed set
 of subcommands allowed by /etc/sudoers.d/alchemos-ipad. State: $XDG_RUNTIME_DIR/alchemos-ipad/state.json.
 
@@ -41,6 +47,7 @@ CONFIG = CFG_DIR / "config.json"
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "alchemos-ipad"
 STATE, REQUEST, LOCK = RUNTIME / "state.json", RUNTIME / "request.json", RUNTIME / "lock"
 MONITOR_LUA = RUNTIME / "monitor.lua"          # read by hypr/alchemos/monitors.lua, so a reload keeps the mode
+SUNSHINE_LOG = RUNTIME / "sunshine.log"        # sunshine.conf.in's log_path: CLIENT CONNECTED / DISCONNECTED
 PERSIST = Path(os.environ.get("ALCHEMOS_IPAD_STATE", HOME / ".local/state/alchemos-ipad"))
 BAND = PERSIST / "band.json"                    # survives logout: the temporary band change to undo
 WEBUI = PERSIST / "webui.json"                  # Sunshine web UI login (0600, never in the repo)
@@ -58,9 +65,11 @@ DEFAULTS = {"output": "IPAD", "workspace": 10,
             "resolution": "2360x1640", "orientation": "landscape", "scale": 1.6, "refresh": 60,
             "resolutions": ["2360x1640", "1770x1230", "1180x820"],
             "saver_scale": [1.5, 1.2], "saver_refresh": 30,
-            "link_max_bitrate_kbps": 20000, "tailnet": True, "sunshine_log_level": "info"}
+            "link_max_bitrate_kbps": 20000, "tailnet": True, "sunshine_log_level": "info",
+            "disconnect_grace_s": 10, "idle_off_min": 10}
 LAYOUT = PERSIST / "layout.json"                # Settings → Display choices, per setup (docked / laptop)
 LAPTOP = "eDP-1"
+VIRTUAL = ("IPAD",)                             # ProfileLogic.js VIRTUAL: screens that aren't monitors
 SCALES = (1, 1.2, 1.25, 1.5, 1.6, 2)    # multiples of 1/120 (wp_fractional_scale), as Hyprland needs
 SIDES = ("right", "left", "top", "bottom")
 ORIENTATIONS = ("landscape", "portrait")
@@ -621,21 +630,27 @@ def spec_lua(spec):
             % (lua_str(spec["output"]), lua_str(spec["mode"]), lua_str(spec["position"]), spec["scale"]))
 
 
-def write_monitor_lua(spec=None, devices=None):
+def write_monitor_lua(spec=None, devices=None, parked=None):
     """$XDG_RUNTIME_DIR/alchemos-ipad/monitor.lua, applied by hypr/alchemos/monitors.lua on every
-    reload: the IPAD mode and the Sunshine touch/pen devices pinned to it."""
+    reload: the IPAD mode, the Sunshine touch/pen devices pinned to it, and whether its workspaces
+    are parked (no client: workspace 10's rule stays off)."""
     RUNTIME.mkdir(parents=True, exist_ok=True)
     cur = read_json(RUNTIME / "monitor.json", {}) or {}
     if spec is not None:
         cur["monitor"] = spec
     if devices is not None:
         cur["devices"] = devices
+    if parked is not None:
+        cur["parked"] = bool(parked)
     write_json(RUNTIME / "monitor.json", cur)
     devs = ", ".join("{ name = %s, output = %s }" % (lua_str(d["name"]), lua_str(d["output"])) for d in cur.get("devices", []))
     text = "-- written by alchemos-ipad while the iPad screen is on\nreturn {\n"
     if cur.get("monitor"):
         text += "    monitor = " + spec_lua(cur["monitor"]) + ",\n"
-    text += "    devices = { " + devs + " },\n}\n"
+    text += "    devices = { " + devs + " },\n"
+    if cur.get("parked"):
+        text += "    parked = true,\n"
+    text += "}\n"
     MONITOR_LUA.write_text(text)
 
 
@@ -683,6 +698,7 @@ def output_up(cfg, saver):
     if not ok:
         return False, Failed("Hyprland refused the monitor rule " + spec_lua(spec), "monitor")
     ws = int(cfg["workspace"])
+    ws10_rule(True)                                 # in case a crash left it off (parked)
     # its own workspace: bring it home if it's still on another screen from last time
     run(["hyprctl", "dispatch", f"hl.dsp.workspace.move({{ workspace = {ws}, monitor = {lua_str(name)} }})"], 5)
     return True, spec["position"]
@@ -691,6 +707,7 @@ def output_up(cfg, saver):
 def output_down(cfg):
     MONITOR_LUA.unlink(missing_ok=True)
     (RUNTIME / "monitor.json").unlink(missing_ok=True)
+    ws10_rule(True)                                 # parked or not, 10 belongs to IPAD again next time
     mons = hypr_monitors()
     if mons is not None and any(m.get("name") == cfg["output"] for m in mons):
         run(["hyprctl", "output", "remove", cfg["output"]], 5)
@@ -710,6 +727,136 @@ def output_index(name):
         elif inside and line.strip().startswith("name:") and line.strip()[5:].strip().strip("'") == name:
             return idx
     return -1
+
+
+# ── Moonlight connected or not (Sunshine's log), and parking IPAD's workspaces meanwhile ──
+class LogFollower:
+    """New lines of Sunshine's log since the last look. Sunshine starts a new file on every start
+    (the old one becomes sunshine.log.1): a new file (inode) or a shorter one = read from its start,
+    and `restarted` says so (any client is gone with the old Sunshine)."""
+    def __init__(self, path):
+        self.path, self.ino, self.pos, self.restarted = Path(path), None, 0, False
+
+    def lines(self):
+        self.restarted = False
+        try:
+            st = self.path.stat()
+        except OSError:
+            return []
+        if st.st_ino != self.ino or st.st_size < self.pos:
+            self.restarted = self.ino is not None
+            self.ino, self.pos = st.st_ino, 0
+        try:
+            with open(self.path, "rb") as f:
+                f.seek(self.pos)
+                data = f.read()
+        except OSError:
+            return []
+        end = data.rfind(b"\n") + 1                # a line still being written waits for the next look
+        self.pos += end
+        return data[:end].decode(errors="replace").splitlines()
+
+
+def client_events(lines):
+    """Sunshine log lines → "connected" / "disconnected", in order."""
+    out = []
+    for line in lines:
+        if "CLIENT CONNECTED" in line:
+            out.append("connected")
+        elif "CLIENT DISCONNECTED" in line or "Terminate handler called" in line:
+            out.append("disconnected")
+    return out
+
+
+class ClientLink:
+    """What to do about the client: "park" IPAD's workspaces grace s after it went (or after the start, if
+    none came), "restore" them when it's back, "off" after idle s with none. idle 0 = never off."""
+    def __init__(self, grace, idle, now):
+        self.grace, self.idle = max(0.0, float(grace)), max(0.0, float(idle))
+        self.client = self.ever = self.parked = False
+        self.since = now                            # no client since
+
+    def event(self, kind, now):
+        if kind == "connected":
+            self.client = self.ever = True
+        elif kind == "disconnected" and self.client:
+            self.client, self.since = False, now
+
+    @property
+    def state(self):
+        """waiting (none yet) | connected | disconnected"""
+        return "connected" if self.client else "disconnected" if self.ever else "waiting"
+
+    def due(self, now):
+        if self.client:
+            return "restore" if self.parked else ""
+        if self.idle and now - self.since >= self.idle:
+            return "off"
+        if not self.parked and now - self.since >= self.grace:
+            return "park"
+        return ""
+
+
+def hypr_workspaces():
+    rc, out, _ = run(["hyprctl", "workspaces", "-j"], 5)
+    try:
+        return json.loads(out) if rc == 0 else None
+    except ValueError:
+        return None
+
+
+def home_screen(mons, name):
+    """Where parked workspaces go: the laptop screen if it's a real one, else the first real screen
+    (the settle gate's rule, Hotplug.qml)."""
+    real = [m for m in mons or [] if is_real(m, name) and m.get("name") not in VIRTUAL]
+    m = next((m for m in real if m.get("name") == LAPTOP), None) or (real[0] if real else None)
+    return m.get("name") if m else ""
+
+
+def on_output(wss, name):
+    """Normal workspaces on `name` that have windows."""
+    return [str(w["name"]) for w in wss or [] if w.get("monitor") == name and w.get("windows", 0) > 0
+            and not str(w.get("name", "")).startswith("special:")]
+
+
+def move_workspaces(names, to):
+    if names and to:
+        run(["hyprctl", "eval", " ".join("hl.dispatch(hl.dsp.workspace.move({ workspace = %s, monitor = %s }))"
+                                         % (lua_str(n), lua_str(to)) for n in names)], 5)
+
+
+def ws10_rule(on):
+    """Workspace 10's rule (hypr/alchemos/monitors.lua keeps its handle in alchemos_ws10): off while
+    parked, so Super + 0 opens 10 on the screen you're on rather than on the invisible IPAD."""
+    run(["hyprctl", "eval", "if alchemos_ws10 then alchemos_ws10:set_enabled(%s) end" % ("true" if on else "false")], 5)
+
+
+def park(cfg, mons):
+    """No client: IPAD's workspaces with windows → a visible screen, through the HUD's settle gate
+    (`qs ipc call hotplug park IPAD`; it logs the re-home and holds captures meanwhile), or directly
+    if the HUD doesn't answer. Returns (names, screen)."""
+    name = cfg["output"]
+    names = on_output(hypr_workspaces(), name)
+    to = home_screen(mons, name)
+    ws10_rule(False)
+    write_monitor_lua(parked=True)
+    if names and to:
+        rc, out, _ = run(["qs", "ipc", "call", "hotplug", "park", name], 5)
+        if rc != 0 or "ok" not in out:
+            move_workspaces(names, to)
+    return names, to
+
+
+def unpark(cfg, names):
+    """The client is back: the parked workspaces (only those, and 10, IPAD's own) move back."""
+    name, ws = cfg["output"], str(cfg["workspace"])
+    wss = hypr_workspaces() or []
+    where = {str(w.get("name")): w.get("monitor") for w in wss}
+    back = [n for n in dict.fromkeys(list(names) + [ws]) if n in where and where[n] != name]
+    ws10_rule(True)
+    write_monitor_lua(parked=False)
+    move_workspaces(back, name)
+    return back
 
 
 # ── Sunshine ──
@@ -834,6 +981,12 @@ class Supervisor:
         self.sleeping = threading.Event()
         self.inhibit = None
         self.lan_checked = time.time()
+        self.idle_off = False
+        self.parked = []                           # workspaces moved off IPAD while no client
+        self.log = LogFollower(SUNSHINE_LOG)
+        self.link = ClientLink(self.cfg.get("disconnect_grace_s", 10), 60 * float(self.cfg.get("idle_off_min", 10) or 0), time.time())
+        # Sunshine logs CLIENT CONNECTED / DISCONNECTED at info and below only
+        self.watching = str(self.cfg.get("sunshine_log_level") or "info") in ("verbose", "debug", "info")
 
     def bring_net(self):
         want = self.req.get("path", "")
@@ -856,7 +1009,8 @@ class Supervisor:
     def start(self):
         RUNTIME.mkdir(parents=True, exist_ok=True)
         saver = bool(self.req.get("saver"))
-        set_state(_merge=False, state="starting", step="screen", mode="saver" if saver else "full", since=time.time())
+        set_state(_merge=False, state="starting", step="screen", mode="saver" if saver else "full", since=time.time(),
+                  link="waiting", parked=[])
         ok, info = output_up(self.cfg, saver)
         if not ok:
             return self.fail(failure("output", info))
@@ -918,6 +1072,38 @@ class Supervisor:
             log(f"hotspot moved to channel {channel_of(self.freq)}")
             set_state(state="on", **NO_ERROR)
 
+    def follow_client(self, mons, now=None):
+        """Sunshine's log → ClientLink → park / restore / off. Called every 4 s from loop()."""
+        if not self.watching:
+            return
+        now = time.time() if now is None else now
+        lines = self.log.lines()
+        if self.log.restarted:                      # a new Sunshine: the old one's client is gone
+            self.link.event("disconnected", now)
+        for ev in client_events(lines):
+            self.link.event(ev, now)
+            log(f"Moonlight {ev}")
+        if self.parked and mons is not None:        # the HUD's park didn't happen: move them directly
+            left = [n for n in self.parked if n in on_output(hypr_workspaces(), self.cfg["output"])]
+            if left and self.link.parked and not self.link.client:
+                move_workspaces(left, home_screen(mons, self.cfg["output"]))
+        act = self.link.due(now)
+        if act == "park" and mons is not None:
+            names, to = park(self.cfg, mons)
+            self.parked, self.link.parked = names, True
+            log(f"no client for {self.link.grace:g} s: " + (f"workspaces {', '.join(names)} parked on {to}" if names else "nothing to park")
+                + "; Super + 0 opens 10 on a visible screen")
+        elif act == "restore":
+            back = unpark(self.cfg, self.parked)
+            log("client back: " + (f"workspaces {', '.join(back)} back on {self.cfg['output']}" if back else "nothing to move back"))
+            self.parked, self.link.parked = [], False
+        elif act == "off":
+            log(f"no client for {self.link.idle / 60:g} min: turning the iPad screen off")
+            self.idle_off = True
+            self.stop.set()
+        if state().get("link") != self.link.state or state().get("parked") != self.parked:
+            set_state(link=self.link.state, parked=self.parked)
+
     def loop(self):
         name = self.cfg["output"]
         self.freq = wifi_link()["freq"]
@@ -933,6 +1119,9 @@ class Supervisor:
                 log(f"the {name} output was removed: stopping")
                 return
             pin_devices(name)                       # Sunshine makes its devices when the iPad connects
+            self.follow_client(mons)
+            if self.stop.is_set():
+                return
             if mons is not None:                    # its neighbour moved (Settings → Display, a reload): follow
                 apply_geometry(self.cfg, bool((read_json(REQUEST, {}) or {}).get("saver")), mons)
             if self.path == "lan":
@@ -974,6 +1163,9 @@ class Supervisor:
             # tear down here, while the suspend delay lock is still held; ExecStopPost runs
             # cleanup again as a safety net (it's idempotent)
             cleanup(reconnect=not self.sleeping.is_set())
+            if self.idle_off:
+                run(["notify-send", "-a", "AlchemOS", "-i", "video-display", "iPad screen off",
+                     f"No connection for {self.link.idle / 60:g} min"], 5)
             if self.inhibit:
                 self.inhibit.terminate()
         return 0

@@ -7,6 +7,7 @@ Singleton {
     property var s: ({ state: "off" })
     property bool on: false; property bool busy: false
     readonly property bool failed: Txt.failed(s)
+    readonly property bool disconnected: Txt.disconnected(s)
     readonly property string state: Txt.state(s)
     property string path: ""; property string label: ""; property string address: ""
     property string title: "IPAD"

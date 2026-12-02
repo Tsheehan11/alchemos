@@ -461,6 +461,18 @@ part of any display profile or layout mode: it never counts as "docked". Turning
 output (its windows go to another screen through the settle gate), stops Sunshine, the hotspot and
 tailscaled. Suspend turns it off.
 
+- **Moonlight disconnects** (the iPad sleeps, the Wi-Fi drops, the app closes; `alchemos-ipad` follows
+  Sunshine's `CLIENT CONNECTED / DISCONNECTED` log lines): after `disconnect_grace_s` (10 s) IPAD's
+  workspaces with windows move to the laptop screen (else the first real screen) through the HUD's
+  settle gate (`qs ipc call hotplug park IPAD`, logged under `alchemos-hud`). The output and Sunshine
+  keep running. Workspace 10's rule is switched off meanwhile (Lua global `alchemos_ws10`, kept off
+  across a reload), so `Super + 0` always reaches workspace 10 on a screen you can see. When the iPad
+  reconnects, the workspaces that came from IPAD (and 10) move back. The tile and the bar say
+  `DISCONNECTED` until then. This also covers a start where no client ever connects. After
+  `idle_off_min` (10) minutes with no client the screen turns itself off, with a short card
+  ("iPad screen off"). Both settings live in `~/.config/alchemos-ipad/config.json` (`idle_off_min: 0` =
+  never). Sunshine's log level must stay `info` or `debug` for this.
+
 | Path | When | Moonlight connects to |
 | --- | --- | --- |
 | **LAN** | the default gateway is a home router (the Govee gate's `home_gateways`) | the laptop's LAN address |
@@ -490,7 +502,8 @@ tailscaled. Suspend turns it off.
   and the raw error. Orrin says only the summary, and the bar shows nothing extra. The raw error is
   kept in the journal (`journalctl --user -u alchemos-ipad`), in `~/.local/state/alchemos-ipad/last-error.json`
   and in `alchemos-ipad status --verbose`, never on the HUD.
-- **Settings → DISPLAY** shows IPAD while it's on, marked in the skin's second colour: drag it to any
+- **Settings → DISPLAY** always shows IPAD, marked in the skin's second colour (greyed and `IPAD · OFF`
+  while it's off, with a TURN ON button; edits made then are saved for the next start): drag it to any
   side of a screen (it snaps, never overlapping), and pick its resolution (2360x1640, 1770x1230,
   1180x820), orientation (landscape / portrait, a portrait mode rather than a rotation) and scale
   (only those giving whole pixels at Hyprland's 1/120 steps: 1, 1.25, 1.6, 2 at 2360x1640). APPLY sets it at once, without the monitors' keep / revert, and
@@ -518,7 +531,7 @@ Hyprland 0.56 reads `~/.config/hypr/hyprland.lua`, which only loads the modules 
 
 | Module | What's in it |
 | --- | --- |
-| `monitors.lua` | desk monitors by `desc:`, workspace homes (1–3 left, 4–6 middle, 7–9 laptop), then the HUD's `display-profile.lua` |
+| `monitors.lua` | desk monitors by `desc:`, workspace homes (1–3 left, 4–6 middle, 7–9 laptop), workspace 10 on the iPad screen (rule handle in the Lua global `alchemos_ws10`, off while the iPad is disconnected), then the HUD's `display-profile.lua` |
 | `theme.lua` | cursor env (rewritten by `alchemos-cursor/build.sh`) and the start-up border / shadow / background colours |
 | `looks.lua` | gaps, blur, shadows, animations, dwindle, input, misc (`anr_missed_pings`, lock restore) |
 | `binds.lua` | every keybind. The numpad workspace binds keep their handles in the Lua global `alchemos_numpad`; `alchemos_numpad.set("pref"\|"combat", bool)` switches them live (from `Numpad.qml` and `alchemos-game`), and a reload rereads both from `settings.json` and the combat state file |

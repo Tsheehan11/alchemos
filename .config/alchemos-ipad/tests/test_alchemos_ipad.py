@@ -542,6 +542,225 @@ class Failures(unittest.TestCase):
             A.cmd_status()
         self.assertNotIn("last_error", json.loads(buf.getvalue()))
 
+def ws_json(*rows):
+    """hyprctl workspaces -j rows: (name, monitor, windows)."""
+    return json.dumps([{"name": n, "monitor": m, "windows": w, **({} if n.startswith("special:") else {"id": int(n)})}
+                       for n, m, w in rows])
+
+
+MONS = json.dumps([{"name": "eDP-1", "description": "", "x": 0, "y": 0, "width": 1920, "height": 1200, "scale": 1},
+                   {"name": "IPAD", "description": "", "x": 1920, "y": 0, "width": 2360, "height": 1640, "scale": 1.6}])
+
+
+class ClientLinkRules(unittest.TestCase):
+    """Moonlight gone → park after the grace, back → restore, none for long → off."""
+    def test_disconnect_park_reconnect_restore(self):
+        L = A.ClientLink(10, 600, now=0)
+        self.assertEqual((L.state, L.due(5)), ("waiting", ""))
+        L.event("connected", 20)
+        self.assertEqual((L.state, L.due(30)), ("connected", ""))
+        L.event("disconnected", 100)
+        self.assertEqual((L.state, L.due(105), L.due(110)), ("disconnected", "", "park"))
+        L.parked = True
+        self.assertEqual(L.due(200), "")                       # parked: wait
+        L.event("connected", 210)
+        self.assertEqual(L.due(211), "restore")
+        L.parked = False
+        self.assertEqual(L.due(212), "")
+
+    def test_no_client_at_all_parks_then_turns_off(self):
+        L = A.ClientLink(10, 600, now=0)
+        self.assertEqual(L.due(10), "park")                    # nothing stranded before the first connect either
+        L.parked = True
+        self.assertEqual((L.due(599), L.due(600)), ("", "off"))
+
+    def test_idle_counts_from_the_last_disconnect(self):
+        L = A.ClientLink(10, 600, now=0)
+        L.event("connected", 500)
+        self.assertEqual(L.due(5000), "")                      # connected: never idle
+        L.event("disconnected", 5000)
+        L.parked = True
+        self.assertEqual((L.due(5599), L.due(5600)), ("", "off"))
+
+    def test_idle_zero_never_turns_off(self):
+        L = A.ClientLink(10, 0, now=0)
+        L.parked = True
+        self.assertEqual(L.due(10 ** 6), "")
+
+    def test_a_second_disconnect_doesnt_restart_the_clock(self):
+        L = A.ClientLink(10, 600, now=0)
+        L.event("connected", 1)
+        L.event("disconnected", 2)
+        L.event("disconnected", 300)                          # Sunshine restarting, say
+        self.assertEqual(L.since, 2)
+
+    def test_log_lines(self):
+        lines = ["[2026-12-01 19:01:32.127]: Info: New streaming session started [active sessions: 1]",
+                 "[2026-12-01 19:01:32.177]: Info: CLIENT CONNECTED",
+                 "[2026-12-01 19:09:10.219]: Warning: sendmsg() failed: 101",
+                 "[2026-12-01 19:09:13.642]: Info: CLIENT DISCONNECTED",
+                 "[2026-12-01 19:09:19.851]: Info: Terminate handler called"]
+        self.assertEqual(A.client_events(lines), ["connected", "disconnected", "disconnected"])
+
+    def test_log_follower_reads_new_lines_and_new_files(self):
+        log = Path(TMP) / "follow.log"
+        log.write_text("a\nCLIENT CONNECTED\npart")
+        f = A.LogFollower(log)
+        self.assertEqual(f.lines(), ["a", "CLIENT CONNECTED"])     # "part" isn't finished yet
+        self.assertFalse(f.restarted)
+        with open(log, "a") as fh:
+            fh.write("ial\nCLIENT DISCONNECTED\n")
+        self.assertEqual(f.lines(), ["partial", "CLIENT DISCONNECTED"])
+        self.assertEqual(f.lines(), [])
+        log.rename(log.with_suffix(".log.1"))                      # Sunshine restarted: a new file
+        log.write_text("CLIENT CONNECTED\n")
+        self.assertEqual(f.lines(), ["CLIENT CONNECTED"])
+        self.assertTrue(f.restarted)
+
+
+class Parking(unittest.TestCase):
+    """park() / unpark() / the supervisor's follow_client(), against a fake Hyprland."""
+    def setUp(self):
+        A.set_state(_merge=False, state="on")
+        A.SUNSHINE_LOG.parent.mkdir(parents=True, exist_ok=True)
+        A.SUNSHINE_LOG.write_text("")
+        self.wss = [("10", "IPAD", 2), ("4", "IPAD", 1), ("11", "IPAD", 0), ("special:music", "IPAD", 1), ("1", "eDP-1", 3)]
+
+    def tearDown(self):                            # park() writes monitor.lua: no leftovers for the other tests
+        A.MONITOR_LUA.unlink(missing_ok=True)
+        (A.RUNTIME / "monitor.json").unlink(missing_ok=True)
+        A.set_state(_merge=False, state="off")
+
+    def fake(self, hud_ok=True):
+        def ws(cmd):
+            return 0, ws_json(*self.wss), ""
+        def ev(cmd):                                 # moves happen: the fake Hyprland follows them
+            for n, to in re.findall(r'workspace = "([^"]+)", monitor = "([^"]+)"', cmd[2]):
+                self.wss = [(a, to if a == n else m, w) for a, m, w in self.wss]
+            return 0, "ok", ""
+        def hud(cmd):
+            if not hud_ok:
+                return 1, "", "No running instances"
+            return ev(["hyprctl", "eval", " ".join(f'workspace = "{n}", monitor = "eDP-1"' for n in A.on_output(json.loads(ws_json(*self.wss)), "IPAD"))])[0], "ok", ""
+        return FakeRun({("hyprctl", "workspaces"): ws, ("hyprctl", "monitors"): (0, MONS, ""),
+                        ("hyprctl", "eval"): ev, ("qs", "ipc", "call", "hotplug"): hud})
+
+    def where(self):
+        return {n: m for n, m, _ in self.wss}
+
+    def test_home_screen(self):
+        mons = json.loads(MONS)
+        self.assertEqual(A.home_screen(mons, "IPAD"), "eDP-1")
+        self.assertEqual(A.home_screen([m for m in mons if m["name"] == "IPAD"], "IPAD"), "")   # nowhere to go
+
+    def test_park_through_the_hud_then_restore_only_those(self):
+        f = self.fake()
+        A.run = f
+        cfg = A.config()
+        names, to = A.park(cfg, json.loads(MONS))
+        self.assertEqual((names, to), (["10", "4"], "eDP-1"))       # not the empty one, not the special one
+        self.assertIn(["qs", "ipc", "call", "hotplug", "park", "IPAD"], f.calls)
+        self.assertIn(["hyprctl", "eval", "if alchemos_ws10 then alchemos_ws10:set_enabled(false) end"], f.calls)
+        self.assertIn("parked = true", A.MONITOR_LUA.read_text())
+        self.assertEqual(self.where(), {"10": "eDP-1", "4": "eDP-1", "11": "IPAD", "special:music": "IPAD", "1": "eDP-1"})
+        back = A.unpark(cfg, names)
+        self.assertEqual(back, ["10", "4"])
+        self.assertEqual(self.where()["1"], "eDP-1")               # never one that didn't come from IPAD
+        self.assertEqual((self.where()["10"], self.where()["4"]), ("IPAD", "IPAD"))
+        self.assertIn(["hyprctl", "eval", "if alchemos_ws10 then alchemos_ws10:set_enabled(true) end"], f.calls)
+        self.assertNotIn("parked", A.MONITOR_LUA.read_text())
+
+    def test_park_without_the_hud_moves_directly(self):
+        A.run = self.fake(hud_ok=False)
+        A.park(A.config(), json.loads(MONS))
+        self.assertEqual((self.where()["10"], self.where()["4"]), ("eDP-1", "eDP-1"))
+
+    def test_workspace_10_comes_back_even_if_it_was_made_elsewhere(self):
+        A.run = self.fake()
+        self.wss = [("10", "eDP-1", 1), ("1", "eDP-1", 3)]          # Super + 0 while parked: 10 made on the laptop
+        self.assertEqual(A.unpark(A.config(), []), ["10"])
+        self.assertEqual(self.where(), {"10": "IPAD", "1": "eDP-1"})
+
+    def supervisor(self, now):
+        sv = A.Supervisor.__new__(A.Supervisor)
+        sv.cfg, sv.stop, sv.parked, sv.idle_off, sv.watching = A.config(), A.threading.Event(), [], False, True
+        sv.log = A.LogFollower(A.SUNSHINE_LOG)
+        sv.link = A.ClientLink(10, 600, now)
+        return sv
+
+    def say(self, *lines):
+        with open(A.SUNSHINE_LOG, "a") as fh:
+            fh.write("".join(f"[2026-12-01 19:00:00.000]: Info: {l}\n" for l in lines))
+
+    def test_disconnect_rehome_reconnect_restore_idle_off(self):
+        f = self.fake()
+        A.run = f
+        mons = json.loads(MONS)
+        sv = self.supervisor(0)
+        self.say("CLIENT CONNECTED")
+        sv.follow_client(mons, now=1)
+        self.assertEqual((A.state()["link"], self.where()["10"]), ("connected", "IPAD"))
+        self.say("CLIENT DISCONNECTED")
+        sv.follow_client(mons, now=100)
+        self.assertEqual((A.state()["link"], self.where()["10"]), ("disconnected", "IPAD"))    # within the grace
+        sv.follow_client(mons, now=110)
+        self.assertEqual((self.where()["10"], self.where()["4"]), ("eDP-1", "eDP-1"))          # re-homed
+        self.assertEqual(A.state()["parked"], ["10", "4"])
+        self.assertFalse(sv.stop.is_set())                          # the output and Sunshine keep running
+        self.say("CLIENT CONNECTED")
+        sv.follow_client(mons, now=150)
+        self.assertEqual((A.state()["link"], A.state()["parked"]), ("connected", []))
+        self.assertEqual((self.where()["10"], self.where()["4"], self.where()["1"]), ("IPAD", "IPAD", "eDP-1"))
+        self.say("CLIENT DISCONNECTED")
+        sv.follow_client(mons, now=200)
+        sv.follow_client(mons, now=210)
+        self.assertEqual(self.where()["10"], "eDP-1")
+        sv.follow_client(mons, now=799)
+        self.assertFalse(sv.stop.is_set())
+        sv.follow_client(mons, now=800)                             # 10 min with no client
+        self.assertTrue(sv.stop.is_set() and sv.idle_off)
+
+    def test_sunshine_restart_counts_as_a_disconnect(self):
+        A.run = self.fake()
+        sv = self.supervisor(0)
+        self.say("CLIENT CONNECTED")
+        sv.follow_client(json.loads(MONS), now=1)
+        A.SUNSHINE_LOG.rename(A.SUNSHINE_LOG.with_suffix(".log.1"))
+        A.SUNSHINE_LOG.write_text("[x]: Info: Sunshine version: 2026.1127\n")
+        sv.follow_client(json.loads(MONS), now=50)
+        self.assertEqual(A.state()["link"], "disconnected")
+
+    def test_quiet_log_level_watches_nothing(self):
+        A.run = self.fake()
+        sv = self.supervisor(0)
+        sv.watching = False
+        sv.follow_client(json.loads(MONS), now=10 ** 6)
+        self.assertEqual((sv.stop.is_set(), self.where()["10"]), (False, "IPAD"))
+
+    def test_settings_have_defaults(self):
+        self.assertEqual((A.DEFAULTS["disconnect_grace_s"], A.DEFAULTS["idle_off_min"]), (10, 10))
+        cfg = json.loads((HERE / "config.json").read_text())
+        self.assertEqual((cfg["disconnect_grace_s"], cfg["idle_off_min"]), (10, 10))
+
+class LayoutWhileOff(unittest.TestCase):
+    """Settings → Display edits IPAD while it's off: `layout get` / `layout set` save for next time and
+    never touch the (missing) output."""
+    def test_set_while_off_saves_without_applying(self):
+        import contextlib, io
+        A.set_state(_merge=False, state="off")
+        A.LAYOUT.unlink(missing_ok=True)
+        f = FakeRun({("hyprctl", "monitors"): (0, json.dumps([{"name": "eDP-1", "description": "", "x": 0, "y": 0,
+                                                                  "width": 1920, "height": 1200, "scale": 1}]), "")})
+        A.run = f
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = A.cmd_layout(["set", json.dumps({"orientation": "portrait", "scale": 2})])
+        out = json.loads(buf.getvalue())
+        self.assertEqual((rc, out["ok"], out["on"], out["layout"]["orientation"], out["layout"]["scale"]), (0, True, False, "portrait", 2))
+        self.assertEqual(A.read_json(A.LAYOUT)["laptop"]["orientation"], "portrait")
+        self.assertFalse([c for c in f.calls if c[:2] == ["hyprctl", "eval"]])     # nothing applied
+        A.LAYOUT.unlink(missing_ok=True)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

@@ -66,7 +66,10 @@ end
 -- Its mode (full / battery saver) and the Sunshine touch / pen devices pinned to it come from
 -- $XDG_RUNTIME_DIR/alchemos-ipad/monitor.lua, written by alchemos-ipad, so a reload keeps them.
 -- It isn't part of any display profile.
-hl.workspace_rule({ workspace = "10", monitor = "IPAD", default = true })
+-- Workspace 10's rule keeps its handle in the Lua global alchemos_ws10: alchemos-ipad switches it off
+-- while Moonlight is disconnected (IPAD's workspaces parked on a screen you can see), so Super + 0
+-- opens 10 there instead of on the invisible IPAD, and on again when it reconnects.
+alchemos_ws10 = hl.workspace_rule({ workspace = "10", monitor = "IPAD", default = true })
 local runtime = os.getenv("XDG_RUNTIME_DIR")
 local ipadChunk = runtime and loadfile(runtime .. "/alchemos-ipad/monitor.lua")
 local okIpad, ipad = pcall(ipadChunk or function() return nil end)
@@ -75,4 +78,5 @@ if okIpad and type(ipad) == "table" then
     for _, dev in ipairs(type(ipad.devices) == "table" and ipad.devices or {}) do
         if type(dev) == "table" then pcall(hl.device, dev) end
     end
+    if ipad.parked == true then pcall(function() alchemos_ws10:set_enabled(false) end) end
 end

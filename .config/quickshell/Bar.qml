@@ -271,13 +271,14 @@ PanelWindow {
                     color: parent.tone; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2
                 }
             }
-            // The iPad screen (IPad.qml): "IPAD · LAN / LINK / LINK · 2.4G / TAILNET" while it's on
+            // The iPad screen (IPad.qml): "IPAD · LAN / LINK / LINK · 2.4G / TAILNET" while it's on,
+            // "IPAD · DISCONNECTED" in the second colour while Moonlight isn't connected
             Text {
                 id: ipadTxt
                 readonly property bool want: (IPad.on || IPad.busy) && !Style.hasIcon("ipad")
                 visible: want && bar.fits("ipad")
                 text: IPad.busy ? "IPAD…" : IPad.title
-                color: IPad.busy ? Theme.secondary : bar.cyan
+                color: IPad.busy || IPad.disconnected ? Theme.secondary : bar.cyan
                 font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2
             }
             Row {
@@ -285,11 +286,11 @@ PanelWindow {
                 readonly property bool want: (IPad.on || IPad.busy) && Style.hasIcon("ipad")
                 visible: want && bar.fits("ipad")
                 spacing: 5
-                readonly property color tone: IPad.busy ? Theme.secondary : bar.cyan
+                readonly property color tone: IPad.busy || IPad.disconnected ? Theme.secondary : bar.cyan
                 SkinIcon { anchors.verticalCenter: parent.verticalCenter; name: "ipad"; color: parent.tone; size: 15 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: IPad.busy ? "…" : (IPad.label || "IPAD")
+                    text: IPad.busy ? "…" : IPad.disconnected ? "DISCONNECTED" : (IPad.label || "IPAD")
                     color: parent.tone; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2
                 }
             }

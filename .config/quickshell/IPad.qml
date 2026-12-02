@@ -20,6 +20,8 @@ Singleton {
     readonly property string state: Txt.state(s)        // off | starting | on | stopping | error
     readonly property bool on: state === "on"
     readonly property bool busy: state === "starting" || state === "stopping"
+    // on, but no Moonlight client (alchemos-ipad parks its workspaces after disconnect_grace_s)
+    readonly property bool disconnected: Txt.disconnected(s)
     // a start that failed ends "off" with the reason kept, until the next try
     readonly property bool failed: Txt.failed(s)
     readonly property string path: s.path || ""           // lan | link | link24 | tailnet
@@ -27,8 +29,8 @@ Singleton {
     readonly property string address: s.address || ""     // what Moonlight connects to
     readonly property string error: Txt.oneLine(s.error, 60)   // the one-line summary
     readonly property string code: s.code || ""                 // failures.json code
-    // "IPAD · LAN" for the bar
-    readonly property string title: "IPAD" + (on && label ? " · " + label : "")
+    // "IPAD · LAN" for the bar, "IPAD · DISCONNECTED" while no client is connected
+    readonly property string title: "IPAD" + (disconnected ? " · DISCONNECTED" : on && label ? " · " + label : "")
     // The tile's second line: "FAILED · no hotspot" (failures.json's tile word)
     readonly property string sub: Txt.sub(s)
 
@@ -46,7 +48,8 @@ Singleton {
     function toggle() { if (root.on || root.busy) turnOff(); else turnOn(""); }
     function status() {
         return { ok: true, state: root.state, path: root.path, label: root.label, address: root.address,
-                 port: s.port || 47989, mode: s.mode || "", peer: s.peer || "", error: root.error, code: root.code };
+                 port: s.port || 47989, mode: s.mode || "", peer: s.peer || "", error: root.error, code: root.code,
+                 link: s.link || "", parked: s.parked || [] };
     }
 
     Connections {

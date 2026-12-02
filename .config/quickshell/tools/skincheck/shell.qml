@@ -52,6 +52,13 @@ ShellRoot {
             { pre: () => IPad.s = { state: "error", code: "tailnet_operator", tile: "Tailscale", error: "iPad screen: Tailscale needs operator rights" },
               arm: () => LauncherState.controlOpen = true }],
         ["ipad-failed-toast", 400, 900, ipadToasts, {}],
+        // on but Moonlight gone: the tile and the bar say DISCONNECTED (workspaces parked meanwhile)
+        ["ipad-disconnected-control", 900, 1000, "ControlCenter.qml", { modelData: root.screenOf(900, 1000), wifiOn: true, ssid: "HOME-5G", btOn: true, brightness: 0.7, powerProfile: "balanced" },
+            { pre: () => { IPad.on = true; IPad.s = { state: "on", path: "lan", label: "LAN", address: "192.168.1.20", link: "disconnected", parked: ["10"] }; },
+              arm: () => LauncherState.controlOpen = true }],
+        ["ipad-disconnected-bar", 1600, 34, "Bar.qml", { modelData: root.screenOf(1600, 34) },
+            { pre: () => { IPad.on = true; IPad.title = "IPAD · DISCONNECTED"; IPad.label = "LAN";
+                           IPad.s = { state: "on", path: "lan", label: "LAN", address: "192.168.1.20", link: "disconnected" }; } }],
         // Seasons: the WINTER pack on (mocks/Season.qml forced for every "season-" render), in this skin's look
         // combat mode: the toast (on / off), the bar's marker and the telemetry wall, in this skin's wording
         ["combat-toast", 520, 92, "GameToast.qml", { modelData: root.screenOf(520, 92) },
