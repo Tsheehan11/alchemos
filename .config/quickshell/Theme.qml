@@ -110,6 +110,10 @@ Singleton {
             property bool numpadWorkspaces: true        // numpad 1–9 / 0 switch workspaces, Shift sends the window (Numpad.qml, binds.lua)
             property var launcherApps: []               // radial launcher (LauncherApps.qml); seeded on first run
             property string vpnProvider: "proton"       // VPN the tile / Settings act on (VPN.qml, alchemos-vpn providers.json)
+            // Control center (ControlCenter.qml, ControlTiles.js): the pinned controls, in pin order (null = ccPinnedDefault;
+            // right-click a control or its ☆ to change), and whether MORE is folded open
+            property var ccPinned: null
+            property bool ccMoreOpen: false
             // Skins (Skin.qml): the look only, never behaviour
             property string skin: "alchemos"            // alchemos | legacy (needs the private skins/legacy overlay)
             property bool skinUnlocked: false           // the SKIN row shows in Settings → APPEARANCE
@@ -131,6 +135,11 @@ Singleton {
         }
     }
     property bool loaded: false   // settings.json has been read at least once
+    // the control center's pinned controls until someone pins or unpins one (ids: ControlTiles.js)
+    readonly property var ccPinnedDefault: ["wifi", "bluetooth", "mute", "orrin", "ipad", "vpn", "volume", "brightness"]
+    function setCcPinned(list) { adapter.ccPinned = list.slice(); }      // a new array → saved
+    function setCcMoreOpen(open) { adapter.ccMoreOpen = open; }
+    function resetControlCenter() { adapter.ccPinned = null; adapter.ccMoreOpen = false; }   // Settings → HUD
     Timer { id: saveTimer; interval: 50; onTriggered: file.writeAdapter() }
 
     // ── Presets ─────────────────────────────────

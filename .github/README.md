@@ -320,6 +320,27 @@ qs ipc call settings open appearance     # open a Settings tab
 | VPN providers | NETWORK → VPN | `alchemos-vpn/providers.json` |
 | Downloads sorter | SYSTEM → DOWNLOADS · control center | `~/.config/alchemos/sort.json` over `alchemos-sort/defaults.json` |
 | Seasons (once unlocked) | APPEARANCE → SEASONS | `season*` keys · `qs ipc call season …` · `quickshell/seasons/<pack>/` |
+| Control center pins, MORE open / shut | right-click in the control center · HUD → RESET CONTROL CENTER | `ccPinned`, `ccMoreOpen` |
+
+### Control center
+
+`Super + C` (or CONTROL in the launcher) opens it on the focused screen. Lock, sleep and the power menu
+sit on top as three icon buttons (the name shows on hover). Below them are the **pinned** controls, and
+everything else folds into **MORE**, which opens in place and stays as you left it.
+
+- Pinned by default: Wi-Fi, Bluetooth, Mute, Orrin, iPad, VPN (with its provider chips), the volume and
+  brightness sliders. In MORE: ambient lights, combat mode, Downloads sorter, skin (once there is a
+  choice), screenshot (with its chips), power profiles, and the OPEN links to Settings pages.
+- Right-click any control to pin or unpin it; a control in MORE also has a ☆ that pins it. Pinned
+  controls keep their order and a new pin goes last. Two-column tiles come first, then the full-width rows.
+- A control works the same wherever it sits, and IPC still drives it (`qs ipc call ipad toggle`, `vpn`,
+  `sort`, `game`…): the tiles follow the same state either way.
+- Saved in `settings.json` as `ccPinned` (pinned ids in order; `null` = the default set in `Theme.qml`)
+  and `ccMoreOpen`. Unknown ids are ignored, and a control added later starts in MORE. Ids:
+  `wifi bluetooth mute orrin ipad lights combat downloads skin vpn screenshot volume brightness power open`
+  (`quickshell/ControlTiles.js`). Settings → HUD → **RESET CONTROL CENTER** puts back the defaults.
+- With MORE open on a short screen the panel scrolls instead of running off the bottom. With MORE shut
+  and the default pins it stays under 600 px tall (the skin check tests it).
 
 ### Themes and custom presets
 

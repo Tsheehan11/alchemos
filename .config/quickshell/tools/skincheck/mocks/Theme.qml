@@ -7,7 +7,8 @@ Singleton {
     id: root
     property bool loaded: true
     property var cfg: ({ skin: Quickshell.env("SKINCHECK_SKIN") || "alchemos", preset: "", reactorScale: 1.0, clock24: true,
-                         greetName: "TREVOR", panelOpacity: 0.85, skinUnlocked: true, customPresets: [], orrinPersona: "orrin", showGrid: true })
+                         greetName: "TREVOR", panelOpacity: 0.85, skinUnlocked: true, customPresets: [], orrinPersona: "orrin", showGrid: true,
+                         ccPinned: null, ccMoreOpen: false })
     property int presetIndex: 0         // the gallery picks another preset for a render or two
     readonly property var preset: presetIndex < 0 ? customs[0] : (Skin.presets && Skin.presets.length > presetIndex) ? Skin.presets[presetIndex] : ({ primary: "#4fd8ff", secondary: "#ffb347", background: "#05090f" })
     readonly property color primary: preset.primary
@@ -41,5 +42,10 @@ Singleton {
     readonly property string activeSign: presetIndex < 0 ? "🜾" : (preset.glyph || "")
     function signFor(n) { return n === "BISMUTH" ? "🜾" : Skin.glyphFor(n); }
     function switchSkin(from, to) { cfg = Object.assign({}, cfg, { skin: to }); }     // the gallery's switch check
+    // the control center's pins (the real Theme's API; cfg is a plain object here, so set it anew)
+    readonly property var ccPinnedDefault: ["wifi", "bluetooth", "mute", "orrin", "ipad", "vpn", "volume", "brightness"]
+    function setCcPinned(list) { cfg = Object.assign({}, cfg, { ccPinned: list.slice() }); }
+    function setCcMoreOpen(open) { cfg = Object.assign({}, cfg, { ccMoreOpen: open }); }
+    function resetControlCenter() { cfg = Object.assign({}, cfg, { ccPinned: null, ccMoreOpen: false }); }
     signal presetApplied(var preset)
 }

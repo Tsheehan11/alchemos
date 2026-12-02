@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Io
+import "ControlTiles.js" as CT
 
 ShellRoot {
     id: root
@@ -45,7 +46,14 @@ ShellRoot {
         ["shot-sweep", 900, 560, shotFx, { t: 0.55 }],
         ["shot-seal", 900, 560, shotFx, { t: 0.8 }],
         ["shot-calm", 900, 560, shotFx, { t: 0.5, calm: true }],
-        ["control", 900, 1000, "ControlCenter.qml", { modelData: root.screenOf(900, 1000), wifiOn: true, ssid: "HOME-5G", btOn: true, brightness: 0.7, powerProfile: "balanced" }, { arm: () => LauncherState.controlOpen = true }],
+        // the control center: the default pins with MORE closed (must fit in 600 px), MORE open, a custom pin set
+        // (with an unknown id, which is dropped)
+        ["control", 900, 1000, "ControlCenter.qml", { modelData: root.screenOf(900, 1000), wifiOn: true, ssid: "HOME-5G", btOn: true, brightness: 0.7, powerProfile: "balanced" },
+            { arm: () => LauncherState.controlOpen = true, fit: 600 }],
+        ["control-more", 900, 1500, "ControlCenter.qml", { modelData: root.screenOf(900, 1500), wifiOn: true, ssid: "HOME-5G", btOn: true, brightness: 0.7, powerProfile: "balanced" },
+            { pre: () => Theme.setCcMoreOpen(true), arm: () => LauncherState.controlOpen = true }],
+        ["control-custom", 900, 1000, "ControlCenter.qml", { modelData: root.screenOf(900, 1000), wifiOn: true, ssid: "HOME-5G", btOn: true, brightness: 0.7, powerProfile: "balanced" },
+            { pre: () => Theme.setCcPinned(["lights", "vpn", "gone-control", "screenshot", "wifi", "combat", "power"]), arm: () => LauncherState.controlOpen = true }],
         // the iPad screen failing: the tile (one red line) and its card for every code in failures.json, none
         // taller than a normal card (summary, two lines of body, one button)
         ["ipad-failed-control", 900, 1000, "ControlCenter.qml", { modelData: root.screenOf(900, 1000), wifiOn: true, ssid: "HOME-5G", btOn: true, brightness: 0.7, powerProfile: "balanced" },
@@ -97,12 +105,13 @@ ShellRoot {
         Telemetry.fans = [{ label: "CPU", rpm: 4120 }, { label: "GPU", rpm: 3870 }];
         if (typeof Season !== "undefined" && "forced" in Season) Season.forced = root.loading.indexOf("season-") === 0;
         LauncherState.open = false; LauncherState.overviewOpen = false; LauncherState.controlOpen = false;
+        if (typeof Theme.resetControlCenter === "function") Theme.resetControlCenter();
     }
     property int i: -1
     property string loading: ""
     function next() {
         i++;
-        if (i >= gallery.length) { root.checkNamer(); root.checkSwitch(() => { console.log("SKINCHECK done"); Qt.quit(); }); return; }
+        if (i >= gallery.length) { root.checkNamer(); root.checkPins(); root.checkSwitch(() => { console.log("SKINCHECK done"); Qt.quit(); }); return; }
         const g = gallery[i];
         if (!g[3] || (Quickshell.env("SKINCHECK_SKIP") || "").split(",").indexOf(g[0]) >= 0) { console.log("SKINCHECK skip " + g[0]); next(); return; }
         root.loading = g[0];
@@ -155,6 +164,23 @@ ShellRoot {
             }
         }
     }
+    // the control center's pin rules (ControlTiles.js): unknown ids and repeats dropped, null = the default,
+    // a new pin goes last, an unpin keeps the rest in order, a control nobody pinned is in MORE
+    function checkPins() {
+        const def = Theme.ccPinnedDefault, eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        const cases = [
+            ["null → default", CT.pinned(null, def), def],
+            ["unknown + repeat dropped", CT.pinned(["wifi", "nope", "vpn", "wifi", 3], def), ["wifi", "vpn"]],
+            ["pin goes last", CT.toggle(["vpn", "wifi"], def, "lights"), ["vpn", "wifi", "lights"]],
+            ["unpin keeps order", CT.toggle(["vpn", "wifi", "mute"], def, "wifi"), ["vpn", "mute"]],
+            ["unknown pin ignored", CT.toggle(["vpn"], def, "nope"), ["vpn"]],
+            ["everything else in MORE", CT.more(["vpn"], def).length, CT.ALL.length - 1],
+            ["default pins known", CT.pinned(def, []).length, def.length]
+        ];
+        const bad = cases.filter(c => !eq(c[1], c[2]));
+        if (bad.length) console.log("SKINCHECK FAIL pins: " + bad.map(c => c[0] + " → " + JSON.stringify(c[1])).join("; "));
+        else console.log("SKINCHECK ok pins");
+    }
     // the skin's preset namer: a suggestion for every colour, ≤ 14 characters, never a taken name
     function checkNamer() {
         if (typeof Namer === "undefined") return;
@@ -171,6 +197,10 @@ ShellRoot {
         onTriggered: {
             if (ld.status === Loader.Error || !ld.item) { console.log("SKINCHECK FAIL " + root.loading + ": did not load"); root.next(); return; }
             const g = root.gallery[root.i];
+            if (g[5] && g[5].fit) {
+                if (!(ld.item.panelHeight <= g[5].fit)) console.log("SKINCHECK FAIL " + root.loading + ": the panel is " + ld.item.panelHeight + " px tall, must fit in " + g[5].fit);
+                else console.log("SKINCHECK ok " + root.loading + " fits: " + ld.item.panelHeight + " px ≤ " + g[5].fit);
+            }
             if (g[5] && g[5].check && ld.item.crowded !== false)
                 console.log("SKINCHECK FAIL " + root.loading + ": the bar reaches into the clock's room (crowded " + ld.item.crowded + ")");
             stage.grabToImage(r => { r.saveToFile(root.out + "/" + root.loading + ".png"); console.log("SKINCHECK ok " + root.loading); root.next(); });

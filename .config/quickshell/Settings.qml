@@ -773,6 +773,8 @@ PanelWindow {
                         ConfirmButton { label: "RESET LAYOUT"; onConfirmed: Widgets.reset() }
                     }
                     Text { width: parent.width; wrapMode: Text.Wrap; text: "RESET LAYOUT puts the widgets on connected monitors back in their default spots (sizes kept) · drag a widget anywhere, Shift = no snap, corner handle = size"; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 11 }
+                    ConfirmButton { label: "RESET CONTROL CENTER"; onConfirmed: Theme.resetControlCenter() }
+                    Text { width: parent.width; wrapMode: Text.Wrap; text: "Puts the control center's pinned controls back to the defaults and folds MORE shut · right-click a control there to pin or unpin it"; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 11 }
                 }
 
                 // ════════ WIDGETS ════════

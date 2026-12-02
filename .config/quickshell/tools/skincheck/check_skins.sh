@@ -39,6 +39,8 @@ for s in $skins; do
            | grep -v -E 'textinput|Socket' | head -8)
     echo "$log" | grep -q 'SKINCHECK done' || errs+=$'\n'"never finished"
     [[ -n $baseline ]] || echo "$log" | grep -q 'SKINCHECK ok namer' || errs+=$'\n'"the preset namer didn't run"
+    [[ -n $baseline ]] || echo "$log" | grep -q 'SKINCHECK ok pins' || errs+=$'\n'"the control center's pin check didn't run"
+    [[ -n $baseline ]] || echo "$log" | grep -q 'SKINCHECK ok control fits' || errs+=$'\n'"the control center's fit check didn't run"
     n=$(ls "$out"/*.png 2>/dev/null | wc -l)
     if [[ -n $errs ]]; then fail+=("$s"); echo "FAIL skin $s ($n renders)"; echo "$errs" | sed 's/^/    /'; continue; fi
     if [[ -n $baseline ]]; then

@@ -31,7 +31,7 @@ Installed now:
 4. Run the check: `~/.config/quickshell/tools/skincheck/check_skins.sh` (also part of `check_all.sh`
    and the pre-commit hook). It renders the skin's clock, lock scene, transition, the shared
    primitives and the HUD's own windows (background still and live, bar, launcher in two presets,
-   carousel, OSD, control center) offscreen and fails on any QML error or a missing file.
+   carousel, OSD, control center with MORE shut, open and a custom pin set) offscreen and fails on any QML error or a missing file.
    `SKINCHECK_KEEP=<dir>` keeps the PNGs. The windows render as plain Items with fixed state:
    `tools/skincheck/pin.py` rewrites them in the check's temp copy (`PanelWindow` → `WinStub`,
    Hyprland and the state singletons → `mocks/`, `Math.random()` → a fixed value per call site,
@@ -71,6 +71,7 @@ Installed now:
 | `barCompactBelow` | `1500` | a bar narrower than this (logical px; the iPad screen) is compact: short clock, status items by priority, the rest behind one "+N" mark. Wider bars are unchanged |
 | `barCompactClock` | `{ "h12": "h:mm AP", "h24": "hh:mm" }` | the compact bar's clock formats (Qt date format) |
 | `barPriority` | `["orrin", "battery", "wifi", "vpn", "mic", "combat", "ipad", "saver", "volume", "hyprfix", "cpu", "ram", "gpu", "bell", "bluetooth", "peek"]` | which status items a compact bar keeps longest, first to last (unlisted ones last); the left end then drops the preset's name, then the screen's |
+| `controlCenter` | `{ "width": 420, "tile": 62, "gap": 10, "section": 16, "pin": "☆", "fold": ["▸", "▾"] }` | the control center's panel width, tile height, gap between tiles, space between sections, the pin mark on a control in MORE, MORE's fold mark (closed, open); keys left out keep the base value |
 | `tabular` | false | the numeric face has proportional figures: `NumText` reserves the widest width so numbers don't shift |
 | `frame` | `holo` | `holo` corner brackets · `engraved` double line with notched corners |
 | `texture` | `holo` | `holo` scanlines / grid · `grain` · `none` |

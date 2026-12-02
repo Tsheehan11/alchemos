@@ -85,6 +85,12 @@ Singleton {
     readonly property var barPriority: pick("barPriority", ["orrin", "battery", "wifi", "vpn", "mic", "combat", "ipad", "saver",
                                                             "volume", "hyprfix", "cpu", "ram", "gpu", "bell", "bluetooth", "peek"])
 
+    // ── Control center ──
+    // ControlCenter.qml's sizes and marks: panel width, tile height, the gap between tiles, the space between
+    // sections, the pin mark on a control in MORE and MORE's fold mark (closed, open).
+    readonly property var controlCenter: Object.assign({ width: 420, tile: 62, gap: 10, section: 16,
+                                                         pin: "☆", fold: ["▸", "▾"] }, pick("controlCenter", {}))
+
     // ── Lock screen ──
     // The default lock scene's great circle (VaultScene) on a screen h px tall; its outermost ring is
     // sealRim px further out. hyprlock's text keeps clear of it through lockLayout.
