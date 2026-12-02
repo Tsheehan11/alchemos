@@ -12,9 +12,17 @@ var KIND = {
 };
 var ALL = Object.keys(KIND);
 
+// a list as a JS array, or null. A list read back from settings.json (JsonAdapter) is a QML sequence,
+// not an Array: Array.isArray() is false for it, which made the pins fall back to the default after a restart.
+function asList(v) {
+    if (Array.isArray(v)) return v;
+    if (v && typeof v === "object" && typeof v.length === "number") return Array.prototype.slice.call(v);
+    return null;
+}
+
 // the pinned ids: list (or the default when list isn't one) without unknown ids or repeats
 function pinned(list, fallback) {
-    var src = Array.isArray(list) ? list : (Array.isArray(fallback) ? fallback : []);
+    var src = asList(list) || asList(fallback) || [];
     var out = [];
     for (var i = 0; i < src.length; i++) {
         var id = src[i];

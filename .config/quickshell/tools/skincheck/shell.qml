@@ -170,6 +170,7 @@ ShellRoot {
         const def = Theme.ccPinnedDefault, eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
         const cases = [
             ["null → default", CT.pinned(null, def), def],
+            ["a saved list (array-like, as settings.json gives it back)", CT.pinned({ length: 2, 0: "vpn", 1: "lights" }, def), ["vpn", "lights"]],
             ["unknown + repeat dropped", CT.pinned(["wifi", "nope", "vpn", "wifi", 3], def), ["wifi", "vpn"]],
             ["pin goes last", CT.toggle(["vpn", "wifi"], def, "lights"), ["vpn", "wifi", "lights"]],
             ["unpin keeps order", CT.toggle(["vpn", "wifi", "mute"], def, "wifi"), ["vpn", "mute"]],
