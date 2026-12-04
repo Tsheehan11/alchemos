@@ -3,7 +3,8 @@
 > *Solve et coagula*: dissolve, then bind.
 
 An alchemy-of-metals desktop for **Hyprland** on Arch / CachyOS: a HUD of glowing, etched sigils built
-with **Quickshell**, and a local voice assistant that runs everything through **Claude**.
+with **Quickshell**, and **ORRIN**, a local-first voice assistant. It hears, understands and speaks
+on the laptop itself, and only calls on **Claude** when a request needs real reasoning.
 
 The old alchemists worked in two motions. *Solve*: break a thing down to what it is made of.
 *Coagula*: bind it back together, purified. This desktop follows that rule. Every colour, screen,
@@ -21,20 +22,114 @@ light and voice can be taken apart and changed, and every piece can drive every 
   </tr>
 </table>
 
-## What you get
+---
 
-- **The look:** an alchemical-circle clock, six metal themes (☉ Aurum ☽ Argent ♂ Iron ♀ Verdigris ☿ Mercury
-  ♄ Lead) plus your own from a theme editor, and a sealed-vault lock screen. One theme change recolours
-  everything: HUD, borders, lock screen, kitty, VS Code, the cursor and the room's LED strip.
-- **The desk:** a radial app launcher, a 3D workspace overview, a control center, a diagnostics wall and an
-  audio deck with a visualizer, each on the screen that suits it. Dock or undock and everything moves
-  to the right place, with each setup remembering its own layout and theme.
-- **The assistant:** say **"Hey Orrin"** ☉ (a dry, well-read butler) or **"Hey Selene"** ☽ (calm, brief, a
-  little cryptic). One assistant with two voices: it runs the desk, music, lights and calendar, with
-  everyday commands handled locally and the rest by Claude.
-- **The extras:** desktop widgets, Govee light sync, a VPN switch, the ATHANOR (a gaming mode that clears
-  the decks when a game starts), a Downloads folder that sorts itself, numpad workspace keys and the iPad
-  as an extra screen.
+## ORRIN ☉ · SELENE ☽
+
+One assistant with two voices, named for the two great metals of the work. **ORRIN**, the sun and gold,
+is a dry, well-read butler who answers by default. **SELENE**, the moon and silver, is calm, brief and a
+little cryptic. Same brain, tools and memory; "Hey Orrin" or "Hey Selene" wakes the one you call.
+
+Most of what you ask never leaves the laptop. Each request goes down a ladder and stops at the first
+step that can handle it:
+
+```mermaid
+flowchart LR
+    W["'Hey Orrin'<br/>custom wake word"] --> S["speech to text<br/>faster-whisper, local"]
+    S --> F{"fast path<br/>regex · 5–40 ms"}
+    F -- no match --> R{"router<br/>local embeddings<br/>learns from you"}
+    R -- unsure --> L{"local model<br/>Qwen3.5-9B on the iGPU<br/>optional"}
+    L -- needs reasoning --> C["Claude<br/>Haiku / Sonnet"]
+    F & R & L & C --> T["51 typed tools<br/>desk · music · lights · calendar"]
+    T --> V["Pocket TTS<br/>original voices, local"]
+```
+
+- **Wake words trained from scratch.** "Hey Orrin" and "Hey Selene" are custom openWakeWord models,
+  trained on about 200,000 generated clips. No one's real voice is in them.
+- **Original voices.** Both were designed from written descriptions, then run locally with Pocket TTS.
+  The voice effect follows the output: headphones, the laptop's speakers and a Bluetooth speaker each
+  get their own.
+- **A router that gets better with use.** Everyday phrasings ("give the music a rest", "louder voice
+  please") are matched by meaning, on the laptop. When you correct a miss, it learns; when it isn't
+  sure, it asks "Did you mean…?" instead of guessing.
+- **A local model that earns its place.** The optional Qwen3.5-9B tier starts in shadow: it proposes,
+  Claude acts, and the two are compared. Only the kinds of request where it keeps agreeing get handed over.
+- **Claude for the hard part.** Through the Agent SDK on your own Pro / Max login (no API key): Haiku by
+  default, Sonnet for planning and explaining. About 0.6–1 s from the end of your sentence to a reply on
+  the fast path, 2–3 s through Claude.
+- **It does real things.** Themes, screens, widgets, windows and workspaces; Spotify, with a DJ mode that
+  builds sets from your listening; the Govee lights; the VPN; Google Calendar, Gmail and a university
+  Outlook feed; a coursework tracker it can read and update.
+
+→ [Everything Orrin can do](docs/ORRIN.md)
+
+---
+
+## The desktop
+
+### One theme, everywhere
+
+Six built-in metals (☉ Aurum ☽ Argent ♂ Iron ♀ Verdigris ☿ Mercury ♄ Lead) and as many of your own as you
+like. Choosing one *ignites* it: the metal's sign flares across the HUD, and the change spreads to
+**seven places at once**: the HUD, Hyprland's borders, a lock-screen picture for each monitor, every open
+kitty window, VS Code, a cursor theme rebuilt in the new colour, and a Govee LED strip that wipes to it
+segment by segment.
+
+The **CRUCIBLE** theme editor goes further: every derived colour, the terminal's 16 ANSI colours, per-target
+overrides, a WCAG contrast check, and a live preview with a 15-second keep-or-revert, like a display change.
+
+### A desk that rearranges itself
+
+Screens get a job by position, not port name: an alchemical-circle clock, a diagnostics wall and an audio
+deck with a visualizer. Dock or undock and everything moves to the right screen. Each setup (home desk,
+laptop alone, a TV) remembers its own layout, mode and **theme**, so the laptop can be silver on the road
+and gold at the desk. Windows never get stranded on a screen that's gone: a settle gate re-homes them
+first. An **iPad** works as a wireless extra screen through Sunshine and Moonlight, over home Wi-Fi, a
+hotspot the laptop makes, or Tailscale.
+
+### The ATHANOR: gaming mode
+
+The alchemist's furnace that keeps a steady fire. When a game window opens (Steam, or Epic through Heroic,
+including games installed on the Windows side), the desk clears for it: blur and animations off, the
+performance power profile, the HUD paused, the wake word paused, do-not-disturb on, and a telemetry wall
+(load, clocks, temperatures, fans, power) on a screen the game isn't using. It all comes back when the
+game closes.
+
+### The small things
+
+A radial launcher and a 3D workspace carousel · desktop widgets you drag anywhere (calendar agenda,
+coursework due, timers, weather, now playing, Claude usage) · a **Downloads** folder that sorts itself
+and clears installers once they're installed · **Peek** to see the desktop without leaving a workspace ·
+numpad workspace keys · a screenshot tool with annotation · a sealed-vault lock with fingerprint unlock ·
+an optional seasonal layer: in winter, snow piles on your windows and you can roll it into snowmen.
+
+→ [Make it yours](docs/CUSTOMIZE.md)
+
+---
+
+## Under the hood
+
+| | |
+| --- | --- |
+| **Size** | 250+ commits · about 25,000 lines of QML and 35,000 of Python |
+| **Backbone** | Keybinds, scripts and Orrin all go through the same `qs ipc` calls, so nothing has a private side door |
+| **Skins** | The whole look is a swappable folder. A second, hidden skin is kept pixel-identical by render tests on every commit |
+| **Safety net** | 32 test suites, a router evaluation (zero wrong actions allowed) and the skin renders run in a pre-commit hook |
+| **Installer** | One script, tested end to end in a fresh Arch container: dry-run, backups and an exact uninstall |
+| **Hyprland** | The newer Lua config, split into modules, with a rescue path from a TTY if one breaks |
+
+```mermaid
+flowchart LR
+    You["Keys · voice · mouse"] --> IPC{{"qs ipc"}}
+    Orrin["ORRIN<br/>MCP tools"] --> IPC
+    IPC --> HUD["Quickshell HUD<br/>Theme · Roles · Profiles · Widgets"]
+    HUD --> Sinks["Hyprland · lock screens · kitty<br/>VS Code · cursor · Govee strip"]
+    Daemons["alchemos-govee · vpn · game · sort"] <--> IPC
+```
+
+→ [How the pieces talk, and how to add your own](docs/HOW-IT-WORKS.md)
+
+---
 
 ## Install
 
@@ -45,13 +140,14 @@ curl -fsSLo alchemos-install.sh https://raw.githubusercontent.com/Tsheehan11/alc
 less alchemos-install.sh && bash alchemos-install.sh
 ```
 
-It asks before every optional part and every `sudo`, backs up anything it would replace, and
-`alchemos-install --uninstall` puts it all back. Then log in to the **Hyprland** session (not the uwsm one).
+It asks before every optional part (Orrin, the local model, lights, iPad, fingerprint…) and before every
+`sudo`, backs up anything it would replace, and `alchemos-install --uninstall` puts it all back. Then log
+in to the **Hyprland** session (not the uwsm one).
 
-**Needs:** Hyprland 0.56+ (Lua config), Quickshell 0.3, PipeWire. Orrin's Claude side is optional and uses
-your `claude` CLI login (Pro / Max), with no API key.
+**Needs:** Hyprland 0.56+, Quickshell 0.3, PipeWire. Claude is optional: without a `claude` login, Orrin
+still does everything local.
 
-→ **[Full install guide](docs/INSTALL.md)**: every flag and component, what it changes, and the manual steps.
+→ [Full install guide](docs/INSTALL.md): every flag and component, what it changes, and the manual steps.
 
 ## First five minutes
 
@@ -60,13 +156,13 @@ your `claude` CLI login (Pro / Max), with no API key.
 | `Super + Space` | The radial launcher (type to search) |
 | `Super + C` | Control center: Wi-Fi, Bluetooth, VPN, lights, Orrin… |
 | `Super + ,` | Settings: nearly everything is a toggle here |
-| `Super + Tab` | Workspace overview |
+| `Super + Tab` | Workspace carousel |
 | `Super + Return` | Terminal (kitty) |
 | `Super + 1…9` | Workspaces (the numpad works too, no modifier) |
 | `Super + L` | Lock: the vault seals |
-| "Hey Orrin…" | Try *"set the theme to Iron"*, *"timer for 10 minutes"*, *"DJ for me"* |
+| "Hey Orrin…" | Try *"set the theme to Iron"*, *"timer for 10 minutes on the second monitor"*, *"DJ for me"* |
 
-Something off? `alchemos-rescue status` (works from a TTY too) or the [troubleshooting guide](docs/TROUBLESHOOTING.md).
+Something off? `alchemos-rescue status` (works from a TTY too) or [Troubleshooting](docs/TROUBLESHOOTING.md).
 
 ## Guides
 
@@ -75,16 +171,18 @@ Something off? `alchemos-rescue status` (works from a TTY too) or the [troublesh
 | [Install](docs/INSTALL.md) | install, uninstall, or set it up by hand |
 | [Keybinds](docs/KEYBINDS.md) | see every shortcut |
 | [Make it yours](docs/CUSTOMIZE.md) | change themes, screens, the launcher, widgets, lights, the iPad screen, seasons, the Downloads sorter |
-| [The assistant](docs/ORRIN.md) | learn what Orrin and Selene can do, their voices, Spotify and DJ mode |
+| [The assistant](docs/ORRIN.md) | see what Orrin and Selene can do, their voices, Spotify and DJ mode |
 | [How it works](docs/HOW-IT-WORKS.md) | read the code, script it over IPC, or add a tool, widget or theme |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | fix the config, the lock screen, the fingerprint reader, the lid |
 | [Skins](../.config/quickshell/docs/SKINS.md) · [Seasons](../.config/quickshell/docs/SEASONS.md) | make a new look, or a seasonal layer |
 
-## Safety, briefly
+## Safety
 
-Orrin never gets a shell. Claude only sees typed tools, and asks for a spoken yes before anything you
-can't undo (power, closing windows, deleting, sending a message). Secrets live in the system keyring,
-never in the repo. The installer never runs `sudo` without showing you the command first.
+Orrin never gets a shell. Every model, local or Claude, only sees typed tools, and Orrin itself (not the
+model) requires a spoken yes before anything you can't undo: power, closing windows, deleting, sending a
+message. Tool output is treated as data, never as instructions. Secrets live in the system keyring, and
+the local model only listens on the laptop itself, behind a key. The installer never runs `sudo` without
+showing you the command first.
 
 ## Roadmap
 

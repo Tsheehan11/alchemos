@@ -127,7 +127,7 @@ Govee push waits for a drag to settle and the cursor build waits for KEEP / SAVE
 ## Orrin ↔ everything
 
 Orrin never gets a shell. Claude sees only MCP tools: the local **alchemos** server
-(`orrin/mcp/alchemos_tools.py`, 26 typed tools, with the logic and validation in `alchemos_actions.py`)
+(`orrin/mcp/alchemos_tools.py`, 51 typed tools, with the logic and validation in `alchemos_actions.py`)
 plus whatever you add to `servers.json`. Those tools act through the same doors as you do:
 `qs ipc call` for themes, widgets, VPN and lock; `hyprctl` for apps, windows and workspaces;
 `alchemos-govee` for lights; `playerctl` / `wpctl` for media. Orrin reports its own state back with

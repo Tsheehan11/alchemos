@@ -9,8 +9,11 @@ one assistant (the same brain, tools and memory) with two names, voices and mann
 ORRIN ☉ answers by default and SELENE ☽ is the second persona: one assistant, two names, voices and
 manners ("switch to Selene"). **"Hey Orrin"** / **"hey Selene"** (custom openWakeWord models, `tools/wakeword/`;
 openWakeWord's built-in "hey Jarvis" stays loaded as a fallback for both) → faster-whisper `base.en` → a regex **fast path** for everyday
-commands (media, lights, workspaces, VPN, themes, timers, weather: 5–40 ms, no AI) → otherwise
-**Claude** through the Agent SDK: Haiku by default, Sonnet for longer or "explain / plan" requests.
+commands (media, lights, workspaces, VPN, themes, timers, weather: 5–40 ms, no AI) → a local
+**router** that matches by meaning (embeddings, `core/router_local.py`; it learns from corrections,
+`core/router_learn.py`) → the optional **local model** (Qwen3.5-9B through llama.cpp on the iGPU,
+`core/local_llm.py`; in shadow by default, `orrin brain report`) → only then **Claude** through the
+Agent SDK: Haiku by default, Sonnet for longer or "explain / plan" requests.
 Replies are spoken sentence by sentence as they stream. About 0.6–1 s from the end of your sentence
 to his voice on the fast path, 2–3 s through Claude.
 
