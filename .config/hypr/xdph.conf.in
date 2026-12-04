@@ -1,6 +1,6 @@
 # xdg-desktop-portal-hyprland — screen sharing (Discord, browsers, …)
 # Template: the install step writes xdph.conf from this with your home path in place of @HOME@
-# (xdph runs the picker without a shell, so ~ and $HOME are not expanded). README → Install → step 2.
+# (xdph runs the picker without a shell, so ~ and $HOME are not expanded). .github/docs/INSTALL.md → step 2.
 screencopy {
     custom_picker_binary = @HOME@/.config/hypr/alchemos-share-picker.sh
 }

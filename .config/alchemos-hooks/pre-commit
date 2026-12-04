@@ -8,7 +8,7 @@ GIT=(git --git-dir="${GIT_DIR:-$HOME/.alchemos}" --work-tree="$HOME")
 if "${GIT[@]}" diff --cached --name-only | grep -q '^\.config/orrin/'; then
     if [ ! -x "$HOME/.config/orrin/.venv/bin/python" ]; then
         echo "pre-commit: Orrin files staged but ~/.config/orrin/.venv is missing, so the suites can't run." >&2
-        echo "pre-commit: set up the venv first (README → Install → Orrin); refusing the commit." >&2
+        echo "pre-commit: set up the venv first (.github/docs/INSTALL.md → 4. Orrin); refusing the commit." >&2
         exit 1
     fi
     echo "pre-commit: Orrin files staged, running ~/.config/orrin/tools/check_all.sh -q (a few minutes)…"

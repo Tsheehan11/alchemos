@@ -1,8 +1,8 @@
 # AlchemOS
 
 A personal desktop: Hyprland on CachyOS (Arch), a Quickshell (QML) HUD, and Orrin, a local voice
-assistant that runs through Claude. The full reference is `~/.github/README.md`. Read the relevant
-section before changing anything; it documents most of the traps below in detail.
+assistant that runs through Claude. The full reference is the guides in `~/.github/docs/` (the README is a short front page that links
+to them). Read the relevant section before changing anything; it documents most of the traps below in detail.
 
 ## This is a bare dotfiles repo
 
@@ -89,4 +89,7 @@ or `hyprctl dispatch exec ...`.
 - Names use `alchemos-*` and Orrin. The old `stark-*` / Jarvis names survive only as compatibility
   aliases; do not add new ones.
 - Comments and README text: plain sentences, no first names or personal details.
-- Update `~/.github/README.md` in the same commit when behaviour, a keybind or a setting changes.
+- Update the matching guide in `~/.github/docs/` in the same commit when behaviour, a keybind or a setting
+  changes (`KEYBINDS.md`, `CUSTOMIZE.md`, `ORRIN.md`, `INSTALL.md`, `HOW-IT-WORKS.md`,
+  `TROUBLESHOOTING.md`). Keep `~/.github/README.md` short: only touch it when the overview, the install
+  command or the first-five-minutes keys change.

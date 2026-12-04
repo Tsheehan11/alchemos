@@ -48,7 +48,7 @@ declare -A ABOUT=(
     [fprint]="fingerprint unlock for the lock screen (runs ~/.config/hypr/fprint-install.fish, PAM, uses sudo)"
 )
 
-# Packages (README → Install → Manual install, step 1)
+# Packages (.github/docs/INSTALL.md → Manual install, step 1)
 PKG_BASE=(git hyprland quickshell hyprlock hypridle xdg-desktop-portal-hyprland polkit-kde-agent cava kitty fuzzel
     brightnessctl playerctl jq ttf-jetbrains-mono-nerd noto-fonts networkmanager bluez-utils pipewire wireplumber
     pipewire-pulse uv librsvg hyprcursor python python-pillow fish grim slurp satty wl-clipboard)
@@ -58,7 +58,7 @@ PKG_GAMEMODE=(gamemode)
 PKG_VPN=(proton-vpn-cli networkmanager-openconnect)
 PKG_FPRINT=(fprintd usbutils)
 
-# Orrin (README → Install → Orrin). Versions are the ones the test suites run against.
+# Orrin (.github/docs/INSTALL.md → 4. Orrin). Versions are the ones the test suites run against.
 ORRIN_PIP=(openwakeword==0.6.0 faster-whisper==1.2.1 claude-agent-sdk==0.2.174 mcp==2.3.0 piper-tts==1.8.0
     kokoro-onnx==0.6.1 pedalboard==0.9.26 rapidfuzz==3.14.6 keyring==25.7.0 scipy==1.17.1 onnxruntime==1.31.0
     tokenizers==0.23.3 huggingface-hub==2.2.0 numpy==2.4.6)
@@ -772,7 +772,7 @@ comp_llm() {
     say "   about 5.7 GB; resumes if interrupted"
     fetch "$LLM_FILE" || return 0
     user_daemon_reload
-    say "   orrin-llm.service runs only while Orrin wants it; it starts in shadow mode (README → Orrin → Local model)"
+    say "   orrin-llm.service runs only while Orrin wants it; it starts in shadow mode (.github/docs/INSTALL.md → 4. Orrin → Local model)"
     return 0
 }
 
