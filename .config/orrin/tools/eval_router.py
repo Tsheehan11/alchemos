@@ -71,6 +71,12 @@ CASES = [
     ("Am I on a VPN right now?", ("vpn.status", {})),
     ("Hook me up to Proton.", ("vpn.control", {"action": "connect_proton"})),
     ("Disconnect from the VPN.", ("vpn.control", {"action": "disconnect"})),
+    ("Turn the EQ off.", ("eq.control", {"action": "off"})),
+    ("Is the headphone EQ on?", ("eq.status", {})),
+    ("Could you switch my headphone correction off?", ("eq.control", {"action": "off"})),
+    ("Put the equalizer back on for me.", ("eq.control", {"action": "on"})),
+    ("Is the equalizer doing anything right now?", ("eq.status", {})),
+    ("Make the bass a bit punchier.", CLAUDE),                 # not the AutoEq on / off
     ("Use the iPad as a screen.", ("ipad.on", {})),
     ("Can you set up my iPad as an extra monitor?", ("ipad.on", {})),
     ("Mirror my desktop out to the iPad.", ("ipad.on", {})),

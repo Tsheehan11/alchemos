@@ -617,6 +617,50 @@
         "log into the campus vpn"
       ]
     },
+    "eq.status": {
+      "tool": "eq",
+      "args": {
+        "action": "status"
+      },
+      "say": "@eq_status",
+      "must": "\\b(?:eq|equali[sz]er)\\b",
+      "examples": [
+        "is the eq on",
+        "eq status",
+        "is the headphone eq on",
+        "is the equalizer on",
+        "is my headphone eq working",
+        "check the eq",
+        "is the eq active",
+        "what's the eq doing",
+        "is the headphone correction on"
+      ]
+    },
+    "eq.control": {
+      "tool": "eq",
+      "slots": {
+        "action": "onoff"
+      },
+      "say": [
+        "Headphone EQ {action}, sir.",
+        "EQ {action}."
+      ],
+      "must": "\\b(?:eq|equali[sz]er|correction)\\b",
+      "examples": [
+        "turn the eq off",
+        "turn the eq on",
+        "turn off the headphone eq",
+        "switch the equalizer off",
+        "disable the eq",
+        "enable the eq",
+        "put the eq back on",
+        "bypass the headphone eq",
+        "kill the eq",
+        "eq off",
+        "eq on",
+        "turn the headphone correction off"
+      ]
+    },
     "ipad.on": {
       "tool": "ipad_screen",
       "args": {

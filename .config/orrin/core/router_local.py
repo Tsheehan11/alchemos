@@ -446,7 +446,7 @@ def _fmt(template, args):
 
 
 RESULT_SAY = {   # "@name" in intents.json: replies built from the tool's result
-    "now_playing": fastpath._now_playing, "vpn_status": fastpath._vpn_status, "timers": fastpath._timers,
+    "now_playing": fastpath._now_playing, "vpn_status": fastpath._vpn_status, "eq_status": fastpath._eq_status, "timers": fastpath._timers,
     "ipad_status": fastpath._ipad_status,
     "battery": fastpath._battery, "cpu_temp": fastpath._cpu_temp, "weather_now": fastpath._weather_now,
     "weather_tomorrow": fastpath._weather_tomorrow,
@@ -496,6 +496,7 @@ DESCRIBE = {
     "dj.start": "start DJ mode", "dj.stop": "stop DJ mode", "dj.more": "play more like this", "dj.less": "play less like this",
     "dj.keep": "keep this vibe going", "spotify.shuffle": "turn shuffle {action}",
     "projects.status": "check your project tracker",
+    "eq.status": "check the headphone EQ", "eq.control": "turn the headphone EQ {action}",
 }
 
 

@@ -702,6 +702,31 @@ def vpn(action):
                f"kill switch {'on' if on else 'off'}", timeout=15)
 
 
+# ── Headphone EQ (alchemos-eq) ────────────────────
+def _eq_state():
+    rc, out, _ = _run(["alchemos-eq", "status", "--json"], timeout=8)
+    try:
+        st = json.loads(out) if rc == 0 else {}
+    except ValueError:
+        st = {}
+    return {k: st.get(k) for k in ("enabled", "loaded", "active", "headphones", "codec", "streams", "label")}
+
+
+@safe
+def eq(action):
+    """Headphone EQ: the AutoEq correction that applies only while the Sony WH-1000XM4 is the output
+    (bypassed on every other output). action: status, on, off, toggle. The HUD's Settings → AUDIO toggle follows it."""
+    action = _choice(action, ["status", "on", "off", "toggle"], "action")
+    if action == "status":
+        return {"ok": True, **_eq_state()}
+    if action == "toggle":
+        action = "off" if _eq_state().get("enabled") is not False else "on"
+    r = _do(f"headphone EQ {action}", ["alchemos-eq", action], f"headphone EQ {action}", timeout=15)
+    if r.get("ok") and not r.get("dry_run"):
+        r["enabled"] = action == "on"
+    return r
+
+
 # ── iPad screen (alchemos-ipad) ───────────────────
 IPAD_ACTIONS = ["on", "off", "status"]
 # how the iPad is reached, as said aloud (state.json "path")
@@ -1826,7 +1851,7 @@ TOOLS = {f.__name__: f for f in [
     media, what_is_playing, system_status, vpn, ipad_screen, combat, downloads, open_uwcs, lock_screen, power,
     set_timer, set_reminder, list_reminders, cancel_reminder, remember, recall, forget, open_in_browser, weather,
     widget_add, widget_remove, widget_move, widget_reset, widget_list, set_screen_role, set_profile_theme, orrin_volume, orrin_persona, set_skin, start_task, screenshot,
-    set_audio_output, set_audio_input, list_audio_devices,
+    set_audio_output, set_audio_input, list_audio_devices, eq,
     spotify_player, spotify_play, spotify_queue, spotify_like, spotify_now_playing, spotify_devices, spotify_transfer,
     dj_start, dj_stop, dj_adjust, dj_keep, dj_chatter, dj_status, dj_save_mood, project_status,
 ]}
@@ -1909,6 +1934,7 @@ def tool_label(tool, args):
         "set_skin": lambda: f"SKIN → {v('name')}",
         "start_task": lambda: f"TASK → {v('title')}",
         "set_audio_output": lambda: f"AUDIO OUT → {v('device')}",
+        "eq": lambda: f"HEADPHONE EQ → {v('action')}",
         "set_audio_input": lambda: f"MIC → {v('device')}",
         "list_audio_devices": lambda: "AUDIO → DEVICES",
         "spotify_player": lambda: f"SPOTIFY → {v('action')} {v('value') if a.get('value') else ''}".strip(),

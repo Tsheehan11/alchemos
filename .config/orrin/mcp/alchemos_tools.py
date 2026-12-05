@@ -253,6 +253,13 @@ def set_audio_output(device: str) -> str:
 
 
 @mcp.tool(structured_output=False)
+def eq(action: Literal["status", "on", "off", "toggle"]) -> str:
+    """Headphone EQ: an AutoEq correction that applies only while the Sony WH-1000XM4 is the output (every other
+    output is untouched). status → enabled / active. The HUD's Settings → AUDIO toggle follows it."""
+    return out(A.eq(action))
+
+
+@mcp.tool(structured_output=False)
 def set_audio_input(device: str) -> str:
     """Switch the default microphone: "headset" (mic), "laptop" (built-in), "USB", or a name from list_audio_devices.
     Ambiguous → ask the "say" question. Your own wake-word mic follows its Settings → ORRIN pick (AUTO follows headsets)."""

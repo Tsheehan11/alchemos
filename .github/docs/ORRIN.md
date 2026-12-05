@@ -100,6 +100,14 @@ is playing with the output and ask "which one?" instead of guessing. "Speaker" m
 the same code. Your explicit choice wins over the Bluetooth-speaker rule below until a device is
 plugged in or unplugged, and Orrin confirms on the new output.
 
+## Headphone EQ
+
+"Turn the EQ off", "put the EQ back on", "is the EQ on?" (also "equalizer", "headphone EQ"): fast-path
+commands for the tool `eq` (`status`, `on`, `off`, `toggle`), no Claude needed. They switch the AutoEq
+correction for the WH-1000XM4 (Settings → AUDIO → Headphone EQ, see the customizing guide); the HUD toggle
+follows. With the EQ in the path the headphones are still the output, so Orrin's headphone voice effects
+and DJ lines (which play where Spotify is) work as before.
+
 ## Bluetooth speaker
 
 Set **Speaker without headphones** in Settings → ORRIN (stored as a MAC in `orrinSpeaker`). When

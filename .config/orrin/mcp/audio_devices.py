@@ -13,6 +13,10 @@ Kinds, worked out from PipeWire's own properties (pactl -f json):
   usb         other USB audio (a dongle, the desk's USB mic)
   other
 
+Filters: a WirePlumber "smart filter" sink (filter.smart, e.g. the headphone EQ, ~/.local/bin/alchemos-eq)
+sits in front of a real device and is never the default output. It isn't listed as a device, its own
+output stream is never moved, and a stream playing into it counts as playing on the device behind it.
+
 An explicit choice (his voice command or a Settings pick) is written to
 $XDG_RUNTIME_DIR/orrin/audio-choice.json with the set of devices present at the time. While that
 set is unchanged, Orrin's voice follows the default output instead of the "room speaker when
@@ -58,6 +62,27 @@ def _json(*args):
         return json.loads(_pactl("-f", "json", *args) or "[]")
     except ValueError:
         return []
+
+
+def is_filter(d):
+    """A WirePlumber smart filter's sink (the headphone EQ): not a device of its own."""
+    return str((d.get("properties") or {}).get("filter.smart", "")).lower() == "true"
+
+
+def is_filter_output(si):
+    """A filter-chain / loopback's own output stream (node.link-group): it belongs to its device, never moved."""
+    return bool((si.get("properties") or {}).get("node.link-group"))
+
+
+def filter_targets(inputs=None, sinks=None):
+    """{smart filter sink index: the sink index its output stream plays into} (the headphone EQ → the XM4)."""
+    inputs = inputs if inputs is not None else _json("list", "sink-inputs")
+    sinks = sinks if sinks is not None else _json("list", "sinks")
+    out_by_group = {(si.get("properties") or {}).get("node.link-group"): si.get("sink") for si in inputs
+                    if (si.get("properties") or {}).get("node.link-group")}
+    return {s.get("index"): out_by_group[g] for s in sinks
+            if str((s.get("properties") or {}).get("filter.smart", "")).lower() == "true"
+            and (g := (s.get("properties") or {}).get("node.link-group")) in out_by_group}
 
 
 def room_speaker_mac():
@@ -108,7 +133,7 @@ def devices(direction="out"):
     out = []
     for d in raw:
         name = d.get("name", "")
-        if name.endswith(".monitor") or (d.get("properties") or {}).get("device.class") == "monitor":
+        if name.endswith(".monitor") or (d.get("properties") or {}).get("device.class") == "monitor" or is_filter(d):
             continue
         kind = classify(d, direction, mac)
         out.append({"name": name, "label": d.get("description") or name, "kind": kind,
@@ -245,8 +270,8 @@ def move_streams(direction, target):
         if direction == "in" and (p.get("media.name") == ORRIN_STREAM or p.get("stream.monitor") == "true"
                                   or str(p.get("node.name", "")).startswith(("bluez_capture_internal", "loopback"))):
             continue
-        if direction == "out" and str(p.get("node.name", "")).startswith(("loopback",)):
-            continue
+        if direction == "out" and (str(p.get("node.name", "")).startswith(("loopback",)) or is_filter_output(s)):
+            continue                 # a filter's own output (the headphone EQ → XM4) stays on its device
         try:
             r = subprocess.run(["pactl", "move-" + kind[:-1], str(s["index"]), target], capture_output=True, timeout=3)
             moved += r.returncode == 0
@@ -290,10 +315,13 @@ def music_stream(inputs=None, app="spotify"):
     """(sink-input index, sink name) of Spotify's playback stream here, or (None, None) when it isn't
     playing on this computer (another Spotify Connect device, or nothing)."""
     inputs = inputs if inputs is not None else _json("list", "sink-inputs")
-    sinks = {s.get("index"): s.get("name") for s in _json("list", "sinks")} if inputs else {}
+    raw = _json("list", "sinks") if inputs else []
+    sinks = {s.get("index"): s.get("name") for s in raw}
+    behind = filter_targets(inputs, raw) if inputs else {}
     for si in inputs:
         if app in _app(si).lower() and not si.get("corked"):
-            return si.get("index"), sinks.get(si.get("sink"))
+            sink = si.get("sink")
+            return si.get("index"), sinks.get(behind.get(sink, sink))       # through the EQ → the headphones
     return None, None
 
 

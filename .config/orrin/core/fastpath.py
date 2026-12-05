@@ -21,7 +21,8 @@ TRAILER = re.compile(r"(?:\s+(?:please|for me|now|thanks|thank you|orrin|selene|
 # whisper's usual mishearings of words the rules depend on
 SOUNDALIKE = [(r"\b(?:v|b)(?:p|v|b)(?:n|m)\b", "vpn"), (r"\bproton ?(?:vpn)?\b", "proton vpn"),
               (r"\bwork ?space\b", "workspace"), (r"\btemp\b", "temperature"),
-              (r"\bspot ?a? ?fy\b", "spotify"), (r"\bcl[ao]u?(?:de|d|ged|wed|w)\b(?= usage)", "claude")]
+              (r"\bspot ?a? ?fy\b", "spotify"),
+              (r"\b(?:e ?q|equali[sz]er|equali[sz]ation)\b", "eq"), (r"\bcl[ao]u?(?:de|d|ged|wed|w)\b(?= usage)", "claude")]
 
 UNITS = {"zero": 0, "a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
          "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
@@ -109,6 +110,16 @@ def _vpn_status(r):
         return "The VPN is off, sir."
     where = f", {r['country']}" if r.get("country") else ""
     return f"{r['active'].title()} is {r['state']}{where}."
+
+
+def _eq_status(r):
+    if r.get("enabled") is False:
+        return "The headphone EQ is off, sir."
+    if not r.get("loaded"):
+        return "The headphone EQ is switched on, but it isn't running, sir."
+    if r.get("active"):
+        return "The headphone EQ is on, correcting the headphones, sir."
+    return "The headphone EQ is on, sir. It applies when the headphones are the output."
 
 
 def _ipad_status(r):
@@ -318,6 +329,17 @@ def _clause(t, last_query):
     if M(r"(?:what(?:'s| is) (?:the )?)?vpn(?: status)?|(?:is|it's|is it|it is|is my) (?:the )?vpn (?:on|connected|up|running|active|working)|"
          r"am i (?:on|connected to|using) (?:the )?vpn|(?:what(?:'s| is) )?the vpn (?:status|doing)"):
         return [step("vpn", _vpn_status, action="status")]
+    # ── headphone EQ (alchemos-eq) ──
+    EQW = r"(?:the |my )?(?:headphones? |sony )?eq"
+    if M(rf"(?:is|it's|is it) {EQW} (?:on|off|active|enabled|working|running)|{EQW}(?: status)?|"
+         rf"what(?:'s| is) {EQW} (?:doing|set to|status)|(?:what(?:'s| is) )?the status of {EQW}"):
+        return [step("eq", _eq_status, action="status")]
+    if M(rf"(?:turn|switch|put) {EQW} (?:back )?on|(?:turn|switch) (?:back )?on {EQW}|(?:re ?)?enable {EQW}|{EQW} (?:back )?on"):
+        return [step("eq", "Headphone EQ on, sir.", action="on")]
+    if M(rf"(?:turn|switch) {EQW} off|(?:turn|switch) off {EQW}|(?:disable|bypass|kill) {EQW}|{EQW} off"):
+        return [step("eq", "Headphone EQ off, sir.", action="off")]
+    if M(rf"(?:toggle|flip) {EQW}"):
+        return [step("eq", lambda r: f"Headphone EQ {'on' if r.get('enabled') else 'off'}, sir.", action="toggle")]
     # ── screenshots (before themes / screen roles: "screenshot this screen" isn't a panel) ──
     sh = _screenshot(t)
     if sh is not None:
