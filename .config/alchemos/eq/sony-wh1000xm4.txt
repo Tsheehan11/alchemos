@@ -1,0 +1,18 @@
+# Headphone EQ profile for the Sony WH-1000XM4 (read by ~/.local/bin/alchemos-eq).
+# Source: AutoEq (github.com/jaakkopasanen/AutoEq), results/oratory1990/over-ear/Sony WH-1000XM4/
+#   "Sony WH-1000XM4 ParametricEQ.txt", oratory1990 over-ear measurement, AutoEq commit 853360a162 (2023-10-29).
+# Preamp: AutoEq gives -6.1 dB, which leaves 0.01 dB of headroom over the summed curve
+# (+6.09 dB at 2288 Hz); -6.6 dB here keeps 0.5 dB so it never clips.
+# Leave the Sony Headphones Connect app's EQ off / flat: it lives on the headphones and would stack with this.
+# Format: Equalizer APO / AutoEq ParametricEQ (lines starting with # are ignored).
+Preamp: -6.6 dB
+Filter 1: ON LSC Fc 105 Hz Gain -4.2 dB Q 0.70
+Filter 2: ON PK Fc 143 Hz Gain -5.2 dB Q 1.10
+Filter 3: ON PK Fc 2289 Hz Gain 6.1 dB Q 1.57
+Filter 4: ON PK Fc 56 Hz Gain 1.2 dB Q 1.19
+Filter 5: ON PK Fc 5144 Hz Gain -3.2 dB Q 6.00
+Filter 6: ON HSC Fc 10000 Hz Gain -1.0 dB Q 0.70
+Filter 7: ON PK Fc 407 Hz Gain 1.7 dB Q 3.14
+Filter 8: ON PK Fc 6715 Hz Gain 3.0 dB Q 5.99
+Filter 9: ON PK Fc 1007 Hz Gain 1.0 dB Q 3.41
+Filter 10: ON PK Fc 576 Hz Gain -1.2 dB Q 3.55

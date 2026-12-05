@@ -30,7 +30,13 @@ apply() {
   if [[ -n "$live" ]]; then target=$(head -n1 <<<"$live"); else target=$(fallback); fi
   [[ -z "$target" ]] && return
   pactl set-default-sink "$target"
-  for i in $(pactl list short sink-inputs | cut -f1); do pactl move-sink-input "$i" "$target"; done
+  for i in $(movable); do pactl move-sink-input "$i" "$target"; done
+}
+
+movable() {     # every playing stream except a smart filter's own output (the headphone EQ → its headphones)
+  { pactl -f json list sinks; pactl -f json list sink-inputs; } 2>/dev/null | jq -rs '
+    ([.[0][] | select(.properties["filter.smart"] == "true") | .properties["node.link-group"]]) as $f
+    | .[1][] | select((.properties["node.link-group"] // "") as $g | ($f | index($g)) | not) | .index'
 }
 
 last="__init__"

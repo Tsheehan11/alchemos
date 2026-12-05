@@ -1,0 +1,19 @@
+# AlchemOS headphone EQ: a PipeWire filter-chain (AutoEq profile) in front of the WH-1000XM4 only.
+# ~/.local/bin/alchemos-eq does the work. On / off is WirePlumber's filters metadata (alchemos-eq on|off),
+# not this unit: stopping it would pause Spotify. Started with PipeWire and WirePlumber; restarted with WirePlumber,
+# which forgets the metadata, so the saved on / off is baked in again.
+[Unit]
+Description=AlchemOS headphone EQ (PipeWire filter-chain for the WH-1000XM4)
+After=pipewire.service wireplumber.service
+BindsTo=pipewire.service
+PartOf=wireplumber.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/alchemos-eq run
+Restart=on-failure
+RestartSec=2
+Slice=session.slice
+
+[Install]
+WantedBy=pipewire.service wireplumber.service

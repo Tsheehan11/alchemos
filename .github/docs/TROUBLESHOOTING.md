@@ -49,6 +49,13 @@ limited to the REISUB keys (`kernel.sysrq = 244`), the safe way out of a frozen 
 | `/etc/systemd/system/windows-mount-notify.service` | `hypr/system/windows-mount-notify.service` |
 | `/usr/local/bin/windows-mount-notify` (root-owned) | `hypr/system/windows-mount-notify` |
 
+**Headphone EQ.** `alchemos-eq status` says whether it's on, running, and in front of the XM4
+(`pw-link -l | grep -A2 alchemos_eq` shows the links; `journalctl --user -u alchemos-eq` the log).
+"Waiting for the WH-1000XM4" with the headphones connected means the match failed: it looks for an A2DP
+sink whose description is exactly `WH-1000XM4`, so renaming the headphones in Bluetooth settings breaks it
+(rename them back, or change `TARGET` in `~/.local/bin/alchemos-eq`). Sound odd? Check the Sony app's EQ is
+off / flat. A WirePlumber restart restarts the EQ too (the unit is `PartOf` it), which pauses Spotify once.
+
 **Heroic (Epic games).** Heroic's settings aren't in this repo: they hold account data and this
 machine's paths, and Heroic rewrites them itself. To set it up the same way, in Heroic: Settings →
 Game Defaults → Wine/Proton → add `/usr/share/steam/compatibilitytools.d/proton-cachyos-slr/proton` as a
