@@ -218,6 +218,8 @@ r = tm.resume(old)
 check("resume queues a new run in the same thread", (db.get_task(r)["resumed_from"], db.get_task(r)["title"]), (old, "Old job"))
 check("resume can't restart a finished task", tm.resume(a), None)
 wait_for(lambda: db.get_task(r)["status"] == "done")
+# "done" is stored before the runner's announce call: wait for r's own line, or it can land after said.clear() below
+wait_for(lambda: any(x[1] == db.get_task(r)["announce"] for x in said))
 
 # ── announcements: always said, deferred not lost ──
 class Toasts(list):
