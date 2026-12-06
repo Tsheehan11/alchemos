@@ -324,6 +324,15 @@ ShellRoot {
         }
     }
 
+    //   qs ipc call eq status | toggle | on | off   (HeadphoneEq.qml: the AutoEq correction in front of the XM4)
+    IpcHandler {
+        target: "eq"
+        function status(): string { return HeadphoneEq.status() }
+        function toggle(): void { HeadphoneEq.toggle() }
+        function on(): void { HeadphoneEq.setOn(true) }
+        function off(): void { HeadphoneEq.setOn(false) }
+    }
+
     //   qs ipc call ipad on | off | toggle | status   (IPad.qml: the iPad as an extra screen)
     IpcHandler {
         target: "ipad"

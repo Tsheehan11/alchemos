@@ -8,7 +8,10 @@ Singleton {
     id: root
 
     readonly property var nodes: Pipewire.nodes.values
-    readonly property var outputs: nodes.filter(n => n.audio && n.isSink && !n.isStream)
+    // A WirePlumber smart filter (the headphone EQ, HeadphoneEq.qml) sits in front of a real output and is never
+    // the default: not an output of its own
+    function isFilter(n) { return n.name === "alchemos_eq" || (n.properties || {})["filter.smart"] === "true"; }
+    readonly property var outputs: nodes.filter(n => n.audio && n.isSink && !n.isStream && !root.isFilter(n))
     readonly property var inputs: nodes.filter(n => n.audio && !n.isSink && !n.isStream)
     readonly property var apps: nodes.filter(n => n.audio && n.isSink && n.isStream)
     readonly property var sink: Pipewire.defaultAudioSink

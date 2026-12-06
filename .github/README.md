@@ -100,7 +100,7 @@ game closes.
 A radial launcher and a 3D workspace carousel · desktop widgets you drag anywhere (calendar agenda,
 coursework due, timers, weather, now playing, Claude usage) · a **Downloads** folder that sorts itself
 and clears installers once they're installed · **Peek** to see the desktop without leaving a workspace ·
-numpad workspace keys · a screenshot tool with annotation · a sealed-vault lock with fingerprint unlock ·
+numpad workspace keys · a headphone EQ (AutoEq) that applies only to the Sony headphones · a screenshot tool with annotation · a sealed-vault lock with fingerprint unlock ·
 an optional seasonal layer: in winter, snow piles on your windows and you can roll it into snowmen.
 
 → [Make it yours](docs/CUSTOMIZE.md)

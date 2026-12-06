@@ -10,6 +10,7 @@ Column {
         id: row
         property var node
         property bool current: false
+        property bool eq: false          // the headphone EQ is in front of this output right now
         signal picked()
         width: ap.width; height: 40
         color: current ? Theme.p(0.16) : (ma.containsMouse ? Theme.p(0.08) : "transparent")
@@ -19,7 +20,7 @@ Column {
             anchors.right: tag.left; anchors.rightMargin: 10
             anchors.verticalCenter: parent.verticalCenter
             elide: Text.ElideRight
-            text: (row.current ? "◉  " : "○  ") + Audio.label(row.node)
+            text: (row.current ? "◉  " : "○  ") + Audio.label(row.node) + (row.eq ? "  · EQ" : "")
             color: row.current ? Theme.text : Theme.textSoft
             font.family: Style.fonts.body; font.pixelSize: 13
         }
@@ -41,6 +42,7 @@ Column {
             required property var modelData
             node: modelData
             current: Audio.sink === modelData
+            eq: HeadphoneEq.active && HeadphoneEq.isTarget(modelData)
             onPicked: Audio.setOutput(modelData)
         }
     }
@@ -55,6 +57,14 @@ Column {
         label: "Mute output"
         checked: Audio.sink && Audio.sink.audio ? Audio.sink.audio.muted : false
         onToggled: if (Audio.sink && Audio.sink.audio) Audio.sink.audio.muted = !Audio.sink.audio.muted
+    }
+    // AutoEq correction for the WH-1000XM4, only while it's the output (HeadphoneEq.qml, alchemos-eq)
+    Toggle {
+        width: parent.width
+        label: "Headphone EQ"
+        hint: HeadphoneEq.hint
+        checked: HeadphoneEq.enabled
+        onToggled: HeadphoneEq.toggle()
     }
 
     // ── Input ──

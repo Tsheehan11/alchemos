@@ -47,6 +47,7 @@ qs ipc call settings open appearance     # open a Settings tab
 | Which panels show on which screen | HUD | `showReactor`, `showDiag`, `showMedia`, `hideHudBehindWindows`, `osd` |
 | Display layout + profiles | DISPLAY | `quickshell/display-profiles.json`, `ProfileLogic.js` |
 | Audio outputs / inputs | AUDIO | PipeWire |
+| Headphone EQ (Sony WH-1000XM4) | AUDIO → Headphone EQ | `~/.config/alchemos/eq/sony-wh1000xm4.txt` · `alchemos-eq on\|off\|status` |
 | Desktop widgets | WIDGETS | `quickshell/widgets.json` · `qs ipc call widgets …` |
 | Orrin voice, effect, model, speaker, mic | ORRIN | `orrin*` keys · `orrin/effects.json` |
 | Radial launcher entries | LAUNCHER | `settings.json` → `launcherApps` |
@@ -416,6 +417,31 @@ touched, and nothing outside the folder is.
 - **Rules** are matched in order, first match wins: `ext` (longest suffix), `name_regex`, `regex` (its groups
   fill `dest`), `content` (`fontzip`, `bundle`), `cleanup`, `leftovers`. Your `~/.config/alchemos/sort.json`
   overrides any key (EDIT RULES creates it with a copy of the rules).
+
+## Headphone EQ
+
+An [AutoEq](https://github.com/jaakkopasanen/AutoEq) correction for the Sony WH-1000XM4 (the oratory1990
+over-ear measurement) that applies **only while the XM4 is the output**: laptop speakers, HDMI / the TV, the
+Bluetooth room speaker and the iPad never go through it.
+
+- **How:** `alchemos-eq.service` (a user unit started with PipeWire) runs a PipeWire filter-chain (`param_eq`)
+  as a WirePlumber *smart filter* aimed at the XM4's A2DP sink. WirePlumber routes a stream through it only
+  when the stream is going to the XM4, and never makes it the default output, so the HUD, the volume OSD,
+  cava, Govee music sync and Orrin all still see the headphones themselves. While the XM4 is away the EQ
+  waits unlinked; nothing about Bluetooth, the codec (AAC with multipoint) or the profile changes, and a
+  call profile (HSP / HFP) is never matched.
+  On a new machine enable it once: `systemctl --user enable --now alchemos-eq` (it isn't in `alchemos-install`).
+- **On / off:** Settings → AUDIO → **Headphone EQ** (on by default; an **EQ** tag next to the output while
+  it's in use), `qs ipc call eq status|toggle|on|off`, `alchemos-eq on|off|toggle|status [--json]`, or ask
+  Orrin. Switching flips WirePlumber's `filter.smart.disabled` so playback moves without a gap; the choice
+  is kept in `~/.local/state/alchemos-eq/state.json`.
+- **Profile:** `~/.config/alchemos/eq/sony-wh1000xm4.txt` (AutoEq's ParametricEQ format; its header names the
+  source). The preamp is −6.6 dB, 0.5 dB more than AutoEq's, so the summed curve peaks at −0.5 dB and never
+  clips. A new profile takes effect with `systemctl --user restart alchemos-eq` (that pauses Spotify once:
+  it pauses whenever its output goes away).
+- **Leave the Sony Headphones Connect app's EQ off / flat.** It's stored in the headphones and would stack
+  with this correction.
+- **Cost:** ten biquads per channel; see the troubleshooting guide for how to check it.
 
 ## Desktop widgets
 
