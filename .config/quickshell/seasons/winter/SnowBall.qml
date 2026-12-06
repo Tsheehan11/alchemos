@@ -1,5 +1,5 @@
 // WINTER: one snowball's picture, painted once at 96 px and then only scaled and turned (GPU transforms),
-// so a ball that grows or rolls never repaints, and one at rest costs nothing. Centre at (cx, cy).
+// so a ball that grows, rolls or melts never repaints, and one at rest costs nothing. Centre at (cx, cy).
 import QtQuick
 import "../.."
 
@@ -9,11 +9,13 @@ Item {
     property real cy: 0
     property real r: 8
     property real angle: 0               // degrees, from rolling
+    property real squash: 0              // melting: flattened to r × (1 - squash) tall (a GPU transform, no repaint)
     property color snow: "#f4f8ff"
     property color shade: "#b9c9e2"
     x: cx - 48
     y: cy - 48
     width: 96; height: 96
+    transform: Scale { origin.x: 48; origin.y: 48; xScale: 1 + ball.squash * 0.45; yScale: 1 - ball.squash }
 
     Canvas {
         id: pic

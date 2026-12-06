@@ -9,7 +9,8 @@ pragma Singleton
 // Off (the default), nothing of a pack is created: shell.qml's overlay, the frost and lock hooks
 // and the desktop hook are all inactive Loaders.
 // Turned off, the pack's overlay stays (`present`, `melting`) until its snow has melted (melted()).
-//   qs ipc call season set off|auto|always · pack <id> · status · clear (what a pack keeps: snowballs…)
+//   qs ipc call season set off|auto|always · pack <id> · status · clear (what a pack keeps: snowballs…,
+//                      melted away on every screen: clearSnow())
 //                      fill (test: every visible pile full) · stage (test: a pack's showpiece, e.g. snowmen)
 import QtQuick
 import Qt.labs.folderlistmodel
@@ -238,6 +239,9 @@ Singleton {
     signal fillRequested()
     signal clearRequested()
     signal stageRequested()
+    // remove what the pack keeps (snowballs, snowmen) on every screen: they melt / collapse away (~1.2 s), and
+    // nothing of them is kept for the next start. `season clear`, Settings → SEASONS, the control center, Orrin.
+    function clearSnow() { root.clearRequested(); root.forgetAll(); }
 
     // Snowballs (the pack's toys): only with the mouse brush, which drives them (Settings → SEASONS)
     readonly property bool toys: Theme.cfg.seasonBrush !== false && Theme.cfg.seasonSnowballs !== false
@@ -274,7 +278,7 @@ Singleton {
         function pack(id: string): string { return root.setPack(id) || root.status(); }
         function status(): string { return root.status(); }
         function fill(): string { root.fillRequested(); return "filled the visible piles"; }
-        function clear(): string { root.clearRequested(); root.forgetAll(); return "cleared"; }
+        function clear(): string { root.clearSnow(); return "cleared"; }
         function stage(): string { root.stageRequested(); return root.toys ? "staged" : "snowballs are off (they need the mouse brush)"; }
     }
     // pack effects add what they know (caps per screen, flakes falling, bank height) through report()

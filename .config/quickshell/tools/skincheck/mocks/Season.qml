@@ -62,6 +62,8 @@ Singleton {
     function isSecret(q) { return false; } function secret() {} function setMode(m) { return ""; } function setPack(id) { return ""; }
     signal fillRequested()
     signal clearRequested()
+    property var reports: ({})
+    function clearSnow() { clearRequested(); forgetAll(); }
     property var grounds: ({})
     function setGround(n, item) { const g = Object.assign({}, grounds); if (item) g[n] = item; else delete g[n]; grounds = g; }
     signal stageRequested()

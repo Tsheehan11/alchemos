@@ -5,6 +5,7 @@
 //   alchemist  a tall, slightly bent cone with a crescent and a star (ALCHEMOS)
 //   tech       a visor cap with a glowing band and an antenna light (LEGACY)
 // cx = the snowman's centre line, ys = [base, middle, head] centres, rs = their radii (canvas coordinates).
+// tilt (0..1, melting): the hat tips over to one side and slides down the head (repainted once per change).
 import QtQuick
 import "../.."
 
@@ -14,6 +15,7 @@ Canvas {
     property var ys: [0, 0, 0]
     property var rs: [1, 1, 1]
     property string hat: "plain"
+    property real tilt: 0
     readonly property color main: Theme.primary
     readonly property color accent: Theme.secondary
     readonly property color dark: Theme.bg
@@ -22,6 +24,7 @@ Canvas {
     onMainChanged: requestPaint()
     onAccentChanged: requestPaint()
     onRsChanged: requestPaint()
+    onTiltChanged: requestPaint()
     Component.onCompleted: requestPaint()
 
     function mixed(a, b, t) { return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1); }
@@ -53,8 +56,14 @@ Canvas {
             const a = Math.PI / 2 + i * 0.32;
             g.beginPath(); g.arc(x + Math.cos(a) * r2 * 0.5 - r2 * 0.05, y2 + Math.sin(a) * r2 * 0.42 - r2 * 0.02, Math.max(0.8, r2 * 0.055), 0, Math.PI * 2); g.fill();
         }
-        // the hat
+        // the hat (tipped and slid down the head's side while it melts)
         const top = y2 - r2 * 0.78;
+        g.save();
+        if (tilt > 0) {
+            g.translate(x + r2 * 0.55 * tilt, top + r2 * 0.3 * tilt);
+            g.rotate(tilt * 0.6);
+            g.translate(-x, -top);
+        }
         if (hat === "alchemist") {
             const body = mixed(dark, accent, 0.28), trim = accent;
             g.fillStyle = body;
@@ -94,5 +103,6 @@ Canvas {
             g.fillStyle = main;
             g.fillRect(x - r2 * 0.55, top - r2 * 0.36, r2 * 1.1, r2 * 0.2);                                   // band
         }
+        g.restore();
     }
 }

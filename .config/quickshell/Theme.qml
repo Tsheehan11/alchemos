@@ -130,6 +130,8 @@ Singleton {
             property int seasonBankMax: 40              // the snowbank along the bottom: px at 1440p (0 = none)
             property bool seasonBrush: true             // the cursor pushes snow aside (cursor read from Hyprland's socket)
             property bool seasonSnowballs: true         // …and rolls snowballs along the snowbank (needs seasonBrush)
+            property int seasonSnowmanHours: 4          // a snowman melts away over this many hours: 1 | 4 | 12 | 0 (until cleared)
+            property bool seasonBallMelt: true          // a loose snowball left alone melts away (~15 min)
             property bool seasonSounds: false           // a soft sound when a lot of snow falls
             property bool seasonLights: true            // the Govee strip twinkles while a season is on
         }

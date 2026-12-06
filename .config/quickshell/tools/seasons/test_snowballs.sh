@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Snowball logic, offscreen: rolling, stacking into a snowman, knocking its head off, limits, clear and the
+# Snowball logic, offscreen: rolling, stacking into a snowman, knocking its head off, limits, clear (and its
+# collapse), melting (balls, snowman stages, saved progress, UNTIL CLEARED), smashing with a fast sweep and the
 # restore after a restart. Runs tools/seasons/snowballs_test.qml in a temp copy of the HUD with the skin
 # check's mocks (WINTER forced on, persistence in memory). Needs a Wayland session. Part of check_skins.sh.
 set -uo pipefail
