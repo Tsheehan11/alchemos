@@ -51,6 +51,7 @@ check("friday voice", P.voice_params(cfg, "selene"), ("bf_emma", 1.15, 0.0))
 
 # ── ORRIN: Claude's text untouched; stock lines and confirmations come out as one of their variants ──
 from core import lines as LN  # noqa: E402
+LN.now_hour = lambda: 14                  # daytime: after midnight a "night" opener would be added (red from 00:00 to 05:00)
 for line in ["Done. Your CPU is at sixty degrees, sir.", "Sorry sir, Spotify isn't open.", "Good evening, sir. Systems online.", ""]:
     check(f"orrin untouched {line!r}", P.style(line, "orrin"), line)
 for line in ["Very well, sir.", "Sorry sir, I didn't catch that."]:
