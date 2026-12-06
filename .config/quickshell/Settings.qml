@@ -737,6 +737,17 @@ PanelWindow {
                             checked: Theme.cfg.seasonSnowballs && Theme.cfg.seasonBrush
                             onToggled: Theme.cfg.seasonSnowballs = !Theme.cfg.seasonSnowballs
                         }
+                        Stepper {
+                            readonly property var steps: [1, 4, 12, 0]          // hours; 0 = until cleared
+                            readonly property int at: Math.max(0, steps.indexOf(Theme.cfg.seasonSnowmanHours))
+                            width: parent.width; label: "Snowman lifetime"; hint: "A snowman slowly melts away over this long while the season is on"
+                            valueText: Theme.cfg.seasonSnowmanHours > 0 ? Theme.cfg.seasonSnowmanHours + " H" : "UNTIL CLEARED"
+                            onDec: Theme.cfg.seasonSnowmanHours = steps[Math.max(0, at - 1)]
+                            onInc: Theme.cfg.seasonSnowmanHours = steps[Math.min(steps.length - 1, at + 1)]
+                        }
+                        Toggle { width: parent.width; label: "Ball melt"; hint: "A loose snowball left alone melts away in about 15 minutes"; checked: Theme.cfg.seasonBallMelt; onToggled: Theme.cfg.seasonBallMelt = !Theme.cfg.seasonBallMelt }
+                        ConfirmButton { label: "CLEAR SNOW"; onConfirmed: Season.clearSnow() }
+                        Text { width: parent.width; wrapMode: Text.Wrap; text: "Melts every snowball and snowman away, on every screen · a fast sweep of the cursor straight through one smashes it"; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 11 }
                         Toggle { width: parent.width; label: "Season sounds"; hint: "A soft sound when a lot of snow falls"; checked: Theme.cfg.seasonSounds; onToggled: Theme.cfg.seasonSounds = !Theme.cfg.seasonSounds }
                         Toggle { width: parent.width; label: "Season lights"; hint: "The light strip joins in while a season is on"; checked: Theme.cfg.seasonLights; onToggled: Theme.cfg.seasonLights = !Theme.cfg.seasonLights }
                     }

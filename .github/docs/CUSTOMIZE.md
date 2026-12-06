@@ -356,7 +356,7 @@ An optional layer that runs over whatever skin and theme are in use. It stays hi
 unlocked with a hidden phrase in the app search (`Super + R`) or with `qs ipc call season set …`.
 After that, Settings → APPEARANCE → SEASONS has MODE (OFF, the default / AUTO = the pack's own
 dates / ALWAYS), the pack, snowfall density, build-up speed, how deep snow gets on windows and in the
-snowbank, MOUSE BRUSH, SNOWBALLS, sounds and lights. Using the phrase
+snowbank, MOUSE BRUSH, SNOWBALLS, SNOWMAN LIFETIME, BALL MELT, CLEAR SNOW, sounds and lights. Using the phrase
 again toggles ALWAYS ↔ OFF. With the mode OFF, nothing of a pack is created: no windows, timers or
 polling.
 
@@ -378,8 +378,14 @@ falling snow (also in the lock-screen pictures). MOUSE BRUSH: the cursor sweepin
 it aside and knocks some loose; the position comes from Hyprland's socket, so the overlay stays
 click-through. SNOWBALLS (with the brush): sweep along the snowbank to roll a ball that grows as it
 rolls; push a ball into one at least 20 % bigger to stack it; three make a snowman wearing the skin's
-hat (a hard push knocks its head off). 4 loose balls and 2 snowmen a screen, kept per monitor across
-HUD restarts in `~/.local/state/alchemos/seasons.json`; `qs ipc call season clear` removes them.
+hat (a hard push knocks its head off). A fast sweep straight through a ball smashes it into the bank;
+through a snowman it breaks the top piece (hat and head first), one a sweep. A loose ball left alone
+melts away in about 15 minutes (BALL MELT); a snowman slowly melts over SNOWMAN LIFETIME (1 / 4 / 12 h,
+default 4 h, or UNTIL CLEARED): its hat tips, its head sinks, its body sags, then a puddle that fades.
+4 loose balls and 2 snowmen a screen, kept per monitor (melt progress included) across HUD restarts in
+`~/.local/state/alchemos/seasons.json`. CLEAR SNOW in Settings, the season tile in the control center
+(under MORE until pinned), `qs ipc call season clear` or asking Orrin ("clear the snow") melts them all
+away in about a second.
 Turned off, the snow (and the snowmen) melts away over about 3½ minutes. At most 6 bursts of falling snow
 at once; more goes straight into the bank. Full piles cost nothing; measurements in
 `quickshell/docs/SEASONS.md`.

@@ -95,6 +95,16 @@ PanelWindow {
     function isMore(id) { return cc.moreIds.indexOf(id) >= 0; }
     // a section's two-column tiles that show now (SKIN only once there is a choice)
     function halvesOf(ids) { return CT.halves(ids).filter(id => !(cc.tiles[id] || {}).hidden); }
+    // snowmen and loose balls on every screen (the pack's status reports), for the season tile: "1 snowman · 3 balls"
+    function snowText() {
+        let men = 0, balls = 0;
+        const r = Season.reports || {};
+        for (const k in r) { men += Number(r[k].snowmen) || 0; balls += Number(r[k].balls) || 0; }
+        const out = [];
+        if (men) out.push(men + (men === 1 ? " snowman" : " snowmen"));
+        if (balls) out.push(balls + (balls === 1 ? " ball" : " balls"));
+        return out.join(" · ");
+    }
     readonly property real halfW: (body.width - cs.gap) / 2
 
     // the two-column tiles, by id
@@ -128,7 +138,11 @@ PanelWindow {
                      act: () => Sort.togglePause() },
         // the other skin, once it's on offer (Skin.switchable; Super+Shift+K does the same)
         skin: { label: "SKIN", on: false, hidden: !Skin.switchable, sub: Skin.labelOf(Skin.current) + " → " + Skin.labelOf(Skin.other),
-                act: () => { LauncherState.closeAll(); Skin.toggle(false); } }
+                act: () => { LauncherState.closeAll(); Skin.toggle(false); } },
+        // the season (Season.qml), once unlocked: tap melts every snowball and snowman away (Season.clearSnow)
+        season: { label: Season.nameOf(Season.shownId || Season.packId), on: Season.on, hidden: !Season.unlocked,
+                  sub: !Season.present ? "off" : cc.snowText() !== "" ? cc.snowText() + " · tap to clear" : "nothing to clear",
+                  act: () => Season.clearSnow() }
     })
 
     // ── Panel ──

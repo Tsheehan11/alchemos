@@ -7,7 +7,7 @@
 // every control, in the base order; "half" = a two-column tile, "wide" = a full-width row
 var KIND = {
     wifi: "half", bluetooth: "half", mute: "half", orrin: "half", ipad: "half",
-    lights: "half", combat: "half", downloads: "half", skin: "half",
+    lights: "half", combat: "half", downloads: "half", skin: "half", season: "half",
     vpn: "wide", screenshot: "wide", volume: "wide", brightness: "wide", power: "wide", open: "wide"
 };
 var ALL = Object.keys(KIND);

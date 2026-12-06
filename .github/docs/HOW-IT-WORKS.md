@@ -75,7 +75,7 @@ all use the same entry points (`quickshell/shell.qml`):
 | `game` | `refresh`, `toggle` | `alchemos-game` |
 | `orrin` | `online` (heartbeat; a restarted HUD answers `resync`), `restore`, `listening`, `transcript`, `thinking`, `tool`, `reply`, `confirm`, `toast`, `error`… | `orrin/core/hud.py` → the Orrin toast |
 | `osd` | `brightness` | brightness keys |
-| `season` | `set off\|auto\|always`, `pack <id>`, `status`, `clear` (snowballs and snowmen), `fill` / `stage` (tests: full piles; two snowmen and four balls) | scripts, testing |
+| `season` | `set off\|auto\|always`, `pack <id>`, `status`, `clear` (snowballs and snowmen melt away on every screen), `fill` / `stage` (tests: full piles; two snowmen and four balls) | scripts, testing |
 
 ```sh
 qs ipc call widgets add clock diag top-right '{"tz":"America/New_York"}'
