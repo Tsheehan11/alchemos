@@ -94,6 +94,14 @@ def duration_minutes(s):
     return total if found and not left else None
 
 
+# "clear the snow", "melt the snowmen", "get rid of the snowballs", "knock down the snowman": the season's
+# snowballs and snowmen (not the weather: "is it going to snow" never says what to do with it)
+_SNOW = r"(?:(?:all )?(?:of )?(?:the |my |those |these |that )?)(?:snow ?balls?|snow ?m[ae]n|snow ?people|snow)"
+SNOW_CLEAR = (rf"(?:clear|remove|melt|get rid of|delete|wipe|clean up|clear up|clear away|clear off|knock down|"
+              rf"smash|destroy|bin) {_SNOW}(?: (?:and|&) {_SNOW})?(?: away| off| up| down)?(?: (?:from|on|off) (?:the |my )?(?:screens?|desktop))?|"
+              rf"melt {_SNOW}(?: (?:and|&) {_SNOW})? away|(?:let|make) {_SNOW}(?: (?:and|&) {_SNOW})? melt(?: away)?")
+
+
 def step(tool, say, **args):
     return {"tool": tool, "args": args, "say": say}
 
@@ -394,6 +402,9 @@ def _clause(t, last_query):
     if M(rf"(?:(?:a )?(?:bit |little )?)?less ba(?:ss|se)|(?:turn|bring|take) down {BASS}(?: a (?:bit|little|notch))?|(?:take) {BASS} down(?: a (?:bit|little|notch))?|(?:turn|bring) {BASS} down(?: a (?:bit|little|notch))?|"
          rf"{BASS} down|(?:reduce|lower|decrease|cut) {BASS}|too much ba(?:ss|se)|{BASS} is too (?:much|loud|strong|heavy|boomy)"):
         return [step("eq", _eq_bass, action="bass", value=f"-{BASS_STEP}")]
+    # ── Seasons: the snowballs and snowmen melt away (season clear) ──
+    if M(SNOW_CLEAR):
+        return [step("clear_snow", "Melting the snow away, sir.")]
     # ── screenshots (before themes / screen roles: "screenshot this screen" isn't a panel) ──
     sh = _screenshot(t)
     if sh is not None:

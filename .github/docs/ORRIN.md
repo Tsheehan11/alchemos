@@ -113,6 +113,13 @@ Bass (the shelf on top of the EQ, 0 to +10 dB): "more bass" / "less bass" (±2 d
 `eq` with `action: bass` and a `value` of dB, `+N` / `-N` or `reset`; the HUD's Bass stepper follows. A level
 outside 0 to 10 ("bass to 20") goes to Claude. If the EQ is off, Orrin says the bass applies once it's back on.
 
+## Seasons
+
+"Clear the snow", "melt the snowmen", "get rid of the snowballs": fast-path commands (and the router intent
+`season.clear`) for the tool `clear_snow`, which runs `qs ipc call season clear`: every snowball and snowman
+on every screen melts away, the same as Settings → SEASONS → CLEAR SNOW. The snowbank and the snow on windows
+stay. Questions about the weather ("is it going to snow?") still go to the weather.
+
 ## Bluetooth speaker
 
 Set **Speaker without headphones** in Settings → ORRIN (stored as a MAC in `orrinSpeaker`). When

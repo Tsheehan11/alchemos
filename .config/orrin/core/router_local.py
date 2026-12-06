@@ -508,6 +508,7 @@ DESCRIBE = {
     "eq.status": "check the headphone EQ", "eq.control": "turn the headphone EQ {action}",
     "eq.bass_up": "turn the bass up", "eq.bass_down": "turn the bass down", "eq.bass_set": "set the bass to {value} dB",
     "eq.bass_reset": "reset the bass",
+    "season.clear": "clear the snowballs and snowmen",
 }
 
 

@@ -748,6 +748,13 @@ def eq(action, value=None):
     return r
 
 
+# ── Seasons (the HUD's Season.qml) ────────────────
+def clear_snow():
+    """Seasons: every snowball and snowman on every screen melts away (`qs ipc call season clear`, the same as
+    Settings → SEASONS → CLEAR SNOW). The snowbank and the snow on windows stay; nothing else changes."""
+    return _do("clear the snowballs and snowmen", _qs("season", "clear"), "snowballs and snowmen cleared")
+
+
 # ── iPad screen (alchemos-ipad) ───────────────────
 IPAD_ACTIONS = ["on", "off", "status"]
 # how the iPad is reached, as said aloud (state.json "path")
@@ -1872,7 +1879,7 @@ TOOLS = {f.__name__: f for f in [
     media, what_is_playing, system_status, vpn, ipad_screen, combat, downloads, open_uwcs, lock_screen, power,
     set_timer, set_reminder, list_reminders, cancel_reminder, remember, recall, forget, open_in_browser, weather,
     widget_add, widget_remove, widget_move, widget_reset, widget_list, set_screen_role, set_profile_theme, orrin_volume, orrin_persona, set_skin, start_task, screenshot,
-    set_audio_output, set_audio_input, list_audio_devices, eq,
+    set_audio_output, set_audio_input, list_audio_devices, eq, clear_snow,
     spotify_player, spotify_play, spotify_queue, spotify_like, spotify_now_playing, spotify_devices, spotify_transfer,
     dj_start, dj_stop, dj_adjust, dj_keep, dj_chatter, dj_status, dj_save_mood, project_status,
 ]}
@@ -1957,6 +1964,7 @@ def tool_label(tool, args):
         "set_audio_output": lambda: f"AUDIO OUT → {v('device')}",
         "eq": lambda: f"HEADPHONE EQ → BASS {a.get('value')}" if a.get("action") == "bass" else f"HEADPHONE EQ → {v('action')}",
         "set_audio_input": lambda: f"MIC → {v('device')}",
+        "clear_snow": lambda: "SEASON → CLEAR SNOW",
         "list_audio_devices": lambda: "AUDIO → DEVICES",
         "spotify_player": lambda: f"SPOTIFY → {v('action')} {v('value') if a.get('value') else ''}".strip(),
         "spotify_play": lambda: f"SPOTIFY ▶ {v('query')}" + (f" @ {v('device')}" if a.get("device") else ""),

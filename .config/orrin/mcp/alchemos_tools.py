@@ -262,6 +262,13 @@ def eq(action: Literal["status", "on", "off", "toggle", "bass"], value: str = ""
 
 
 @mcp.tool(structured_output=False)
+def clear_snow() -> str:
+    """Seasons: melt away every snowball and snowman on every screen ("clear the snow", "melt the snowmen",
+    "get rid of the snowballs"). The snowbank and the snow on windows stay."""
+    return out(A.clear_snow())
+
+
+@mcp.tool(structured_output=False)
 def set_audio_input(device: str) -> str:
     """Switch the default microphone: "headset" (mic), "laptop" (built-in), "USB", or a name from list_audio_devices.
     Ambiguous → ask the "say" question. Your own wake-word mic follows its Settings → ORRIN pick (AUTO follows headsets)."""

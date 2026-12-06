@@ -617,6 +617,29 @@
         "log into the campus vpn"
       ]
     },
+    "season.clear": {
+      "tool": "clear_snow",
+      "args": {},
+      "say": [
+        "Melting the snow away, sir.",
+        "Snowballs and snowmen cleared, sir."
+      ],
+      "must": "\\bsnow",
+      "examples": [
+        "clear the snow",
+        "melt the snowmen",
+        "get rid of the snowballs",
+        "clear away the snowmen",
+        "remove all the snowballs",
+        "melt all the snowballs and snowmen",
+        "clean up the snow on my desktop",
+        "knock down the snowmen",
+        "can you get rid of those snowmen",
+        "make the snowmen melt",
+        "delete the snowballs",
+        "wipe the snowmen off the screen"
+      ]
+    },
     "eq.status": {
       "tool": "eq",
       "args": {

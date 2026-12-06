@@ -84,6 +84,10 @@ CASES = [
     ("Put the bass back to how it was by default.", ("eq.bass_reset", {})),
     ("Turn the bass up to 20.", CLAUDE),                        # out of range (0 to 10 dB)
     ("What's a bass clef?", CLAUDE),
+    ("Could you get rid of all those snowballs on my desktop?", ("season.clear", {})),
+    ("Melt the snowmen away for me.", ("season.clear", {})),
+    ("Clear the snow off my screens.", ("season.clear", {})),
+    ("Is it going to snow tomorrow?", ("weather.tomorrow", {})),       # the weather, not the season's snow
     ("Use the iPad as a screen.", ("ipad.on", {})),
     ("Can you set up my iPad as an extra monitor?", ("ipad.on", {})),
     ("Mirror my desktop out to the iPad.", ("ipad.on", {})),
