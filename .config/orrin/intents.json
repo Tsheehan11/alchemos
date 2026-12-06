@@ -661,6 +661,90 @@
         "turn the headphone correction off"
       ]
     },
+    "eq.bass_up": {
+      "tool": "eq",
+      "args": {
+        "action": "bass",
+        "value": "+2"
+      },
+      "say": "@eq_bass",
+      "must": "\\bba(?:ss|se)\\b",
+      "examples": [
+        "more bass",
+        "turn up the bass",
+        "boost the bass",
+        "i want more bass",
+        "crank the bass up",
+        "give me more bass",
+        "the bass is too weak",
+        "increase the bass",
+        "bump the bass up a little",
+        "can you add some bass",
+        "raise the bass on my headphones",
+        "make the bass punchier",
+        "pump up the bass",
+        "make the bass hit harder"
+      ]
+    },
+    "eq.bass_down": {
+      "tool": "eq",
+      "args": {
+        "action": "bass",
+        "value": "-2"
+      },
+      "say": "@eq_bass",
+      "must": "\\bba(?:ss|se)\\b",
+      "examples": [
+        "less bass",
+        "turn down the bass",
+        "the bass is too much",
+        "reduce the bass",
+        "lower the bass a bit",
+        "cut the bass",
+        "tone down the bass",
+        "the bass is too boomy",
+        "decrease the bass",
+        "bring the bass down"
+      ]
+    },
+    "eq.bass_set": {
+      "tool": "eq",
+      "args": {
+        "action": "bass"
+      },
+      "slots": {
+        "value": "bass_db"
+      },
+      "say": "@eq_bass",
+      "must": "\\bba(?:ss|se)\\b",
+      "examples": [
+        "set the bass to 5",
+        "bass to eight",
+        "put the bass at 3 db",
+        "bass at four",
+        "make the bass 7",
+        "turn the bass to ten",
+        "set my headphone bass to 2",
+        "bass to zero"
+      ]
+    },
+    "eq.bass_reset": {
+      "tool": "eq",
+      "args": {
+        "action": "bass",
+        "value": "reset"
+      },
+      "say": "@eq_bass",
+      "must": "\\bba(?:ss|se)\\b",
+      "examples": [
+        "reset the bass",
+        "put the bass back to default",
+        "bass back to normal",
+        "default bass",
+        "reset my headphone bass",
+        "set the bass back to the default"
+      ]
+    },
     "ipad.on": {
       "tool": "ipad_screen",
       "args": {

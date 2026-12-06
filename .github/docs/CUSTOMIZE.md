@@ -47,7 +47,7 @@ qs ipc call settings open appearance     # open a Settings tab
 | Which panels show on which screen | HUD | `showReactor`, `showDiag`, `showMedia`, `hideHudBehindWindows`, `osd` |
 | Display layout + profiles | DISPLAY | `quickshell/display-profiles.json`, `ProfileLogic.js` |
 | Audio outputs / inputs | AUDIO | PipeWire |
-| Headphone EQ (Sony WH-1000XM4) | AUDIO → Headphone EQ | `~/.config/alchemos/eq/sony-wh1000xm4.txt` · `alchemos-eq on\|off\|status` |
+| Headphone EQ (Sony WH-1000XM4), bass | AUDIO → Headphone EQ, Bass | `~/.config/alchemos/eq/sony-wh1000xm4.txt` · `alchemos-eq on\|off\|status\|bass N` |
 | Desktop widgets | WIDGETS | `quickshell/widgets.json` · `qs ipc call widgets …` |
 | Orrin voice, effect, model, speaker, mic | ORRIN | `orrin*` keys · `orrin/effects.json` |
 | Radial launcher entries | LAUNCHER | `settings.json` → `launcherApps` |
@@ -435,13 +435,20 @@ Bluetooth room speaker and the iPad never go through it.
   it's in use), `qs ipc call eq status|toggle|on|off`, `alchemos-eq on|off|toggle|status [--json]`, or ask
   Orrin. Switching flips WirePlumber's `filter.smart.disabled` so playback moves without a gap; the choice
   is kept in `~/.local/state/alchemos-eq/state.json`.
+- **Bass:** Settings → AUDIO → **Bass**, under the EQ toggle: a low shelf at 105 Hz (Q 0.7) on top of the
+  correction, 0 to +10 dB in 1 dB steps, +6 by default. Also `qs ipc call eq bass <dB|+N|-N|reset>` (`eq status`
+  includes it), `alchemos-eq bass [N|+N|-N|reset]`, or ask Orrin ("more bass", "bass to 5", "reset bass").
+  A change is set live on the running EQ (`pw-cli set-param`), so nothing re-links and Spotify keeps playing;
+  it's saved in the same `state.json` (`"bass"`). It's part of the EQ, so it's bypassed while the EQ is off.
+  The −6.6 dB preamp still covers it: the summed curve peaks at −0.51 dB (2288 Hz) at any bass setting, and
+  at +10 the bass region's own peak is −0.62 dB (44 Hz).
 - **Profile:** `~/.config/alchemos/eq/sony-wh1000xm4.txt` (AutoEq's ParametricEQ format; its header names the
   source). The preamp is −6.6 dB, 0.5 dB more than AutoEq's, so the summed curve peaks at −0.5 dB and never
   clips. A new profile takes effect with `systemctl --user restart alchemos-eq` (that pauses Spotify once:
   it pauses whenever its output goes away).
 - **Leave the Sony Headphones Connect app's EQ off / flat.** It's stored in the headphones and would stack
   with this correction.
-- **Cost:** ten biquads per channel; see the troubleshooting guide for how to check it.
+- **Cost:** eleven biquads per channel (ten AutoEq + the bass shelf); see the troubleshooting guide for how to check it.
 
 ## Desktop widgets
 

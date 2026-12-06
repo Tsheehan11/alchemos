@@ -108,6 +108,11 @@ correction for the WH-1000XM4 (Settings → AUDIO → Headphone EQ, see the cust
 follows. With the EQ in the path the headphones are still the output, so Orrin's headphone voice effects
 and DJ lines (which play where Spotify is) work as before.
 
+Bass (the shelf on top of the EQ, 0 to +10 dB): "more bass" / "less bass" (±2 dB, also "turn the bass up",
+"too much bass"), "bass to 5" (also "bass to max", "bass off" = 0), "reset bass" (back to +6). Fast path again,
+`eq` with `action: bass` and a `value` of dB, `+N` / `-N` or `reset`; the HUD's Bass stepper follows. A level
+outside 0 to 10 ("bass to 20") goes to Claude. If the EQ is off, Orrin says the bass applies once it's back on.
+
 ## Bluetooth speaker
 
 Set **Speaker without headphones** in Settings → ORRIN (stored as a MAC in `orrinSpeaker`). When

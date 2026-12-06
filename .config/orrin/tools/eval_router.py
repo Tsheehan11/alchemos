@@ -76,7 +76,14 @@ CASES = [
     ("Could you switch my headphone correction off?", ("eq.control", {"action": "off"})),
     ("Put the equalizer back on for me.", ("eq.control", {"action": "on"})),
     ("Is the equalizer doing anything right now?", ("eq.status", {})),
-    ("Make the bass a bit punchier.", CLAUDE),                 # not the AutoEq on / off
+    ("Make the bass a bit punchier.", ("eq.bass_up", {})),     # the bass shelf, not the AutoEq on / off
+    ("Could you pump up the bass a little?", ("eq.bass_up", {})),
+    ("The bass is way too boomy on these.", ("eq.bass_down", {})),
+    ("Take the bass down a notch.", ("eq.bass_down", {})),
+    ("Set the bass to six.", ("eq.bass_set", {"value": 6})),
+    ("Put the bass back to how it was by default.", ("eq.bass_reset", {})),
+    ("Turn the bass up to 20.", CLAUDE),                        # out of range (0 to 10 dB)
+    ("What's a bass clef?", CLAUDE),
     ("Use the iPad as a screen.", ("ipad.on", {})),
     ("Can you set up my iPad as an extra monitor?", ("ipad.on", {})),
     ("Mirror my desktop out to the iPad.", ("ipad.on", {})),

@@ -709,14 +709,35 @@ def _eq_state():
         st = json.loads(out) if rc == 0 else {}
     except ValueError:
         st = {}
-    return {k: st.get(k) for k in ("enabled", "loaded", "active", "headphones", "codec", "streams", "label")}
+    return {k: st.get(k) for k in ("enabled", "loaded", "active", "headphones", "codec", "streams", "label", "bass")}
+
+
+EQ_BASS_STEP = 2          # "more bass" / "less bass", in dB (the HUD stepper goes 1 dB at a time)
+_BASS_VALUE = re.compile(r"^(?:reset|[+-]?\d+(?:\.\d+)?)$")
 
 
 @safe
-def eq(action):
+def eq(action, value=None):
     """Headphone EQ: the AutoEq correction that applies only while the Sony WH-1000XM4 is the output
-    (bypassed on every other output). action: status, on, off, toggle. The HUD's Settings → AUDIO toggle follows it."""
-    action = _choice(action, ["status", "on", "off", "toggle"], "action")
+    (bypassed on every other output), plus a bass boost on top of it (a 105 Hz low shelf, 0 to +10 dB, default +6).
+    action: status, on, off, toggle, bass. bass value: dB ("5"), relative ("+2" / "-2") or "reset" (back to +6).
+    The HUD's Settings → AUDIO toggle and Bass stepper follow it."""
+    action = _choice(action, ["status", "on", "off", "toggle", "bass"], "action")
+    if action == "bass":
+        v = str(value if value is not None else "").strip().lower().replace(" ", "").removesuffix("db")
+        if not _BASS_VALUE.match(v):
+            raise Invalid('bass value must be dB (0 to 10), "+N" / "-N", or "reset"')
+        if DRY_RUN:
+            return {"ok": True, "dry_run": True, "would": f"headphone EQ bass {v}"}
+        was = _eq_state()
+        rc, out, err = _run(["alchemos-eq", "bass", v], timeout=10)
+        try:
+            r = json.loads(out)
+        except ValueError:
+            r = {}
+        if rc != 0 or not r.get("ok"):
+            return {"ok": False, "error": (r.get("error") or err or out or f"exit {rc}")[-300:]}
+        return {"ok": True, "bass": r.get("bass"), "was": was.get("bass"), "enabled": was.get("enabled")}
     if action == "status":
         return {"ok": True, **_eq_state()}
     if action == "toggle":
@@ -1934,7 +1955,7 @@ def tool_label(tool, args):
         "set_skin": lambda: f"SKIN → {v('name')}",
         "start_task": lambda: f"TASK → {v('title')}",
         "set_audio_output": lambda: f"AUDIO OUT → {v('device')}",
-        "eq": lambda: f"HEADPHONE EQ → {v('action')}",
+        "eq": lambda: f"HEADPHONE EQ → BASS {a.get('value')}" if a.get("action") == "bass" else f"HEADPHONE EQ → {v('action')}",
         "set_audio_input": lambda: f"MIC → {v('device')}",
         "list_audio_devices": lambda: "AUDIO → DEVICES",
         "spotify_player": lambda: f"SPOTIFY → {v('action')} {v('value') if a.get('value') else ''}".strip(),

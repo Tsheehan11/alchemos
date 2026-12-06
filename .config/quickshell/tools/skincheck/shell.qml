@@ -22,6 +22,8 @@ ShellRoot {
         ["scene-opening", 1280, 800, root.comp("scene"), { doorP: 0.6, msgP: 1, message: "WELCOME", submessage: "SKINCHECK", spin: 30, ignite: 0.5 }],
         ["transition", 900, 700, root.comp("transition"), { p: 0.5 }],
         ["primitives", 760, 560, primitives, {}],
+        // Settings → AUDIO: the headphone EQ toggle and its Bass stepper (HeadphoneEqRows, mock HeadphoneEq)
+        ["audio-eq", 560, 150, eqRows, {}],
         // the HUD's own windows (pin.py makes them Items): [.., props at creation, { arm, settle }]
         ["background", 1600, 1000, "GridBackground.qml", { modelData: root.screenOf(1600, 1000) }, {}],
         ["background-live", 1600, 1000, "GridBackground.qml", { modelData: root.screenOf(1600, 1000) },
@@ -397,6 +399,10 @@ ShellRoot {
                 }
             }
         }
+    }
+    Component {
+        id: eqRows
+        Item { HeadphoneEqRows { x: 20; y: 20; width: 520 } }
     }
     Component {
         id: primitives

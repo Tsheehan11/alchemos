@@ -253,10 +253,12 @@ def set_audio_output(device: str) -> str:
 
 
 @mcp.tool(structured_output=False)
-def eq(action: Literal["status", "on", "off", "toggle"]) -> str:
+def eq(action: Literal["status", "on", "off", "toggle", "bass"], value: str = "") -> str:
     """Headphone EQ: an AutoEq correction that applies only while the Sony WH-1000XM4 is the output (every other
-    output is untouched). status → enabled / active. The HUD's Settings → AUDIO toggle follows it."""
-    return out(A.eq(action))
+    output is untouched), plus a bass boost on top (105 Hz low shelf, 0 to +10 dB, default +6). status → enabled /
+    active / bass. bass: value = dB ("5"), relative ("+2" / "-2", the usual "more / less bass") or "reset".
+    The HUD's Settings → AUDIO toggle and Bass stepper follow it."""
+    return out(A.eq(action, value or None))
 
 
 @mcp.tool(structured_output=False)

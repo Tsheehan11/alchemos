@@ -58,14 +58,8 @@ Column {
         checked: Audio.sink && Audio.sink.audio ? Audio.sink.audio.muted : false
         onToggled: if (Audio.sink && Audio.sink.audio) Audio.sink.audio.muted = !Audio.sink.audio.muted
     }
-    // AutoEq correction for the WH-1000XM4, only while it's the output (HeadphoneEq.qml, alchemos-eq)
-    Toggle {
-        width: parent.width
-        label: "Headphone EQ"
-        hint: HeadphoneEq.hint
-        checked: HeadphoneEq.enabled
-        onToggled: HeadphoneEq.toggle()
-    }
+    // AutoEq correction for the WH-1000XM4 (only while it's the output) + the bass shelf (HeadphoneEq.qml, alchemos-eq)
+    HeadphoneEqRows { width: parent.width }
 
     // ── Input ──
     Text { text: "MICROPHONE"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 3; topPadding: 8 }

@@ -112,14 +112,49 @@ def _vpn_status(r):
     return f"{r['active'].title()} is {r['state']}{where}."
 
 
+def _bass_words(db):
+    return f"plus {db} decibels" if db else "flat, no boost"
+
+
 def _eq_status(r):
+    bass = f" Bass {_bass_words(r['bass'])}." if isinstance(r.get("bass"), int) else ""
     if r.get("enabled") is False:
-        return "The headphone EQ is off, sir."
+        return "The headphone EQ is off, sir." + bass
     if not r.get("loaded"):
         return "The headphone EQ is switched on, but it isn't running, sir."
     if r.get("active"):
-        return "The headphone EQ is on, correcting the headphones, sir."
-    return "The headphone EQ is on, sir. It applies when the headphones are the output."
+        return "The headphone EQ is on, correcting the headphones, sir." + bass
+    return "The headphone EQ is on, sir. It applies when the headphones are the output." + bass
+
+
+def _eq_bass(r):
+    """The reply to eq(bass): the new level; at a limit, that it was already there; a note if the EQ is off."""
+    db, was = r.get("bass"), r.get("was")
+    if not isinstance(db, int):
+        return "Done, sir."
+    if db == was == 10:
+        s = "The bass is already at the maximum, plus 10 decibels, sir."
+    elif db == was == 0:
+        s = "The bass boost is already off, sir."
+    else:
+        s = f"Bass {'at ' if db else ''}{_bass_words(db)}, sir."
+    if r.get("enabled") is False:
+        s += " The headphone EQ is off, so you'll hear it once it's back on."
+    return s
+
+
+BASS_STEP = 2            # dB per "more bass" / "less bass" (alchemos_actions.EQ_BASS_STEP)
+
+
+def _bass_level(w):
+    """A spoken bass level → whole dB 0..10, or None (out of range / not a number: left to Claude)."""
+    w = re.sub(r"^plus ", "", w.strip())
+    if w in ("max", "maximum", "full", "the max", "the maximum"):
+        return 10
+    if w in ("zero", "nothing", "none", "off", "flat", "minimum", "the minimum"):
+        return 0
+    n = to_num(w)
+    return int(n) if n is not None and float(n).is_integer() and 0 <= n <= 10 else None
 
 
 def _ipad_status(r):
@@ -340,6 +375,25 @@ def _clause(t, last_query):
         return [step("eq", "Headphone EQ off, sir.", action="off")]
     if M(rf"(?:toggle|flip) {EQW}"):
         return [step("eq", lambda r: f"Headphone EQ {'on' if r.get('enabled') else 'off'}, sir.", action="toggle")]
+    # bass: the low shelf on top of the EQ (alchemos-eq bass): "more bass", "less bass", "bass to 5", "reset bass"
+    # ("base" is whisper's usual spelling of it)
+    BASS = r"(?:the |my )?(?:headphones? )?ba(?:ss|se)"
+    if M(rf"(?:reset|default) {BASS}|reset {BASS} to (?:the )?(?:default|normal)|{BASS} reset|"
+         rf"(?:put|set) {BASS} back(?: to (?:the )?(?:default|normal))?|{BASS} back to (?:the )?(?:default|normal)"):
+        return [step("eq", _eq_bass, action="bass", value="reset")]
+    if M(rf"(?:(?:set|put|turn|make) )?{BASS} (?:to |at )?(plus \w+|\d+|max|maximum|full|zero|off|flat|\w+)(?: ?(?:db|dbs|decibels?))?|"
+         rf"(?:set|put|turn) {BASS} (?:up |down )?to (plus \w+|\d+|max|maximum|full|zero|off|flat|\w+)(?: ?(?:db|dbs|decibels?))?"):
+        n = _bass_level(m.group(1) or m.group(2))
+        if n is not None:
+            return [step("eq", _eq_bass, action="bass", value=str(n))]
+    if M(rf"(?:(?:a )?(?:bit |little )?)?more ba(?:ss|se)|(?:turn|crank|bring|pump|bump|boost) up {BASS}(?: a (?:bit|little|notch))?|"
+         rf"(?:turn|crank|bring|pump|bump) {BASS} up(?: a (?:bit|little|notch))?|{BASS} up|(?:boost|increase|raise) {BASS}|"
+         rf"(?:give me|add) (?:some |a bit of |a little )?(?:more )?ba(?:ss|se)|"
+         rf"make {BASS} (?:a (?:bit|little) )?(?:punchier|stronger|louder|heavier|bigger|deeper|fuller)|not enough ba(?:ss|se)"):
+        return [step("eq", _eq_bass, action="bass", value=f"+{BASS_STEP}")]
+    if M(rf"(?:(?:a )?(?:bit |little )?)?less ba(?:ss|se)|(?:turn|bring|take) down {BASS}(?: a (?:bit|little|notch))?|(?:take) {BASS} down(?: a (?:bit|little|notch))?|(?:turn|bring) {BASS} down(?: a (?:bit|little|notch))?|"
+         rf"{BASS} down|(?:reduce|lower|decrease|cut) {BASS}|too much ba(?:ss|se)|{BASS} is too (?:much|loud|strong|heavy|boomy)"):
+        return [step("eq", _eq_bass, action="bass", value=f"-{BASS_STEP}")]
     # ── screenshots (before themes / screen roles: "screenshot this screen" isn't a panel) ──
     sh = _screenshot(t)
     if sh is not None:

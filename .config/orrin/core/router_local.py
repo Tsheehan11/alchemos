@@ -246,6 +246,15 @@ def slot_percent(t):
     return int(v) if 0 <= v <= 100 else None
 
 
+def slot_bass_db(t):
+    """A bass level in whole dB, 0..10 (the headphone EQ's shelf); "max" = 10."""
+    n = _numbers(t)
+    if not n:
+        return 10 if re.search(r"\b(?:max|maximum|full)\b", t) else None
+    v = n[-1]
+    return int(v) if float(v).is_integer() and 0 <= v <= 10 else None
+
+
 def slot_workspace(t):
     n = _numbers(t) or _numbers(t.split("workspace")[-1] if "workspace" in t else t, homophones=True)
     return int(n[-1]) if n and 1 <= n[-1] <= 10 and float(n[-1]).is_integer() else None
@@ -406,7 +415,7 @@ def slot_project(t):
     return projects.match_name(t, [p["name"] for p in data.get("projects") or []]) or ""
 
 
-SLOTS = {"app": slot_app, "theme": slot_theme, "percent": slot_percent, "workspace": slot_workspace,
+SLOTS = {"app": slot_app, "theme": slot_theme, "percent": slot_percent, "bass_db": slot_bass_db, "workspace": slot_workspace,
          "minutes": slot_minutes, "timer_label": slot_timer_label, "screen": slot_screen, "position": slot_position,
          "tz": slot_tz, "place": slot_place, "onoff": slot_onoff, "light_mode": slot_light_mode, "mute": slot_mute,
          "vpn": slot_vpn, "power": slot_power, "uwcs_host": slot_uwcs_host,
@@ -446,7 +455,7 @@ def _fmt(template, args):
 
 
 RESULT_SAY = {   # "@name" in intents.json: replies built from the tool's result
-    "now_playing": fastpath._now_playing, "vpn_status": fastpath._vpn_status, "eq_status": fastpath._eq_status, "timers": fastpath._timers,
+    "now_playing": fastpath._now_playing, "vpn_status": fastpath._vpn_status, "eq_status": fastpath._eq_status, "eq_bass": fastpath._eq_bass, "timers": fastpath._timers,
     "ipad_status": fastpath._ipad_status,
     "battery": fastpath._battery, "cpu_temp": fastpath._cpu_temp, "weather_now": fastpath._weather_now,
     "weather_tomorrow": fastpath._weather_tomorrow,
@@ -497,6 +506,8 @@ DESCRIBE = {
     "dj.keep": "keep this vibe going", "spotify.shuffle": "turn shuffle {action}",
     "projects.status": "check your project tracker",
     "eq.status": "check the headphone EQ", "eq.control": "turn the headphone EQ {action}",
+    "eq.bass_up": "turn the bass up", "eq.bass_down": "turn the bass down", "eq.bass_set": "set the bass to {value} dB",
+    "eq.bass_reset": "reset the bass",
 }
 
 
