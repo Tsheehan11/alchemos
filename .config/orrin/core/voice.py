@@ -54,9 +54,12 @@ PACING = "trim1"           # part of the cache key: bump when trimming/whole-lin
 CACHE_MAX_FILES = 800      # every variant of the stock lines for both personas (core/lines.py) + recent lines
 COMMON = ["Right away, sir.", "Done, sir.", "Very well, sir.", "Very good, sir.", "Online.",
           "You're welcome, sir.", "Goodnight, sir.", "Your timer is done, sir.", "Nothing's playing, sir.",
-          "Sorry sir, I didn't catch that.", "I'm having trouble reaching the network, sir."]
+          "Sorry sir, I didn't catch that.", "I'm having trouble reaching the network, sir.",
+          # the fast path's most frequent replies (Stage 0 count): rendered fresh each time they cost ~0.5 s of silence
+          "Next track.", "Paused.", "Resuming.", "Dimmed.", "Louder.", "Moved."]
 
 WARM_PERSONAS = ("orrin", "selene")    # Orrin and Selene: both are a wake word away
+PRESTART_TEXT = "Ready."               # rendered once per voice at warm-up (never played) so the engine is loaded
 RATE = 24000               # the output stream's rate (Kokoro's); piper audio is resampled to it
 DUCK_SPEAK = 0.3           # other audio while Orrin talks (fraction of its volume)
 DUCK_LISTEN = 0.2          # ...and while it listens, so a song isn't taken for a command
@@ -572,9 +575,24 @@ class Voice:
         for f in files[:-CACHE_MAX_FILES]:
             f.unlink(missing_ok=True)
 
+    def prestart(self, jobs):
+        """Load each persona's voice into its engine now: one short render per voice that is never cached or played.
+        The stock lines are usually all on disk already, so without this nothing reaches the engine until the first
+        reply that isn't cached, and that reply waited for the Pocket worker to start (~5 s: torch + the model +
+        the voice state). trace.log showed it as a 4-6 s gap before the first sound of the first new reply after
+        every start (docs/latency-2026-12.md)."""
+        for who, params in jobs:                   # a full render: the engine, the voice state and the effect chain
+            t0 = time.monotonic()
+            try:
+                self.render(PRESTART_TEXT, params, cache=False)
+            except Exception as e:                 # the first real reply falls back to piper as before
+                self.log(f"ORRIN: voice {params[0]} didn't start: {type(e).__name__}: {e}")
+                continue
+            trace.t("tts.ready", who=who, voice=params[0], ms=int((time.monotonic() - t0) * 1000))
+
     def warm(self):
-        """Load the model now and pre-render the stock phrases whole, for both personas (in the background, pausing
-        while anything is being said so a live reply never queues behind it)."""
+        """Start the voices' engines now and pre-render the stock phrases whole, for both personas (in the background,
+        pausing while anything is being said so a live reply never queues behind it)."""
         jobs = [(who, self.params(who)) for who in WARM_PERSONAS]
         sig = json.dumps(jobs, sort_keys=True)
         if sig == self._warmed:
@@ -582,6 +600,7 @@ class Voice:
         self._warmed = sig
 
         def run():
+            self.prestart(jobs)
             for who, params in jobs:
                 for t in [v for c in COMMON for v in lines.variants(c, who)]:
                     while self.speaking:

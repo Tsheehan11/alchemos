@@ -124,6 +124,52 @@ check("live reply: per sentence", queued(line, True),
 long_line = "First " + " ".join(["word"] * 11) + ". Then " + " ".join(["more"] * 11) + "."
 check("long fixed line falls back to per sentence", len(queued(long_line, False)), 2)
 
+# ── warm-up starts every persona's engine, even when the stock lines are all cached on disk ──
+# (it used to start nothing then, and the first reply that wasn't cached waited ~5 s for the Pocket worker)
+import threading  # noqa: E402
+import time  # noqa: E402
+
+
+class FakeEngines:
+    def __init__(self):
+        self.calls = []
+
+    def synth(self, name, text, speed):
+        self.calls.append((name, text, speed))
+        return np.zeros(2400, np.float32), 24000
+
+
+v = voice.Voice.__new__(voice.Voice)
+v.log, v._warmed, v._current, v._lock = (lambda *a: None), None, None, threading.Lock()
+v.engines = FakeEngines()
+v.params = lambda who: (f"pocket/{who}_voice", {}, 1.1 if who == "selene" else 1.0, 0.0)
+rendered = []
+v.render = lambda text, params=None, cache=None: (rendered.append((text, params[0], cache)), (np.zeros(10, np.float32), 24000))[1]
+v.warm()
+deadline = time.monotonic() + 5
+while len(rendered) < 12 and time.monotonic() < deadline:
+    time.sleep(0.02)
+check("warm-up: first one uncached render per persona voice (engine, voice state, effects)",
+      rendered[:2], [(voice.PRESTART_TEXT, "pocket/orrin_voice", False), (voice.PRESTART_TEXT, "pocket/selene_voice", False)])
+check("warm-up: then the stock lines through the cache",
+      len(rendered) >= 12 and all(c is True for _, _, c in rendered[2:]), True)
+check("warm-up: the start-up line is rendered only those two times",
+      sum(1 for t, _, _ in rendered if t == voice.PRESTART_TEXT), 2)
+n = len(rendered)
+v.warm()
+time.sleep(0.1)
+check("warm-up: unchanged settings start nothing again", len(rendered), n)
+
+
+def broken(text, params=None, cache=None):
+    raise RuntimeError("no worker")
+
+
+logged = []
+v.render, v.log = broken, logged.append
+v.prestart([("orrin", ("pocket/orrin_voice", {}, 1.0, 0.0))])
+check("warm-up: a voice that won't start is logged, not raised", any("didn't start" in x for x in logged), True)
+
 # ── AlchemOS routing names presets that exist ──
 skin = json.load(open(os.path.expanduser("~/.config/quickshell/skins/alchemos/skin.json")))
 names = {v for who in skin["voiceRouting"].values() for v in who.values()}

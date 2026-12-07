@@ -54,7 +54,9 @@ to his voice on the fast path, 2–3 s through Claude.
   Now and then a line gets a short opener: after midnight, the same request a third time in a few
   minutes, or the first exchange after four quiet hours (at most one an hour). Both personas' prompts
   carry example exchanges, and no two replies in a row open with the same words. Every variant of the
-  common lines is pre-rendered for both voices (the cache holds 800 lines).
+  common lines (and the fast path's most frequent replies) is pre-rendered for both voices (the cache holds 800
+  lines), and each persona's voice engine is started with one silent render when Orrin starts, so the first new
+  reply after a start doesn't wait ~5 s for the Pocket worker.
 - **Memory:** "remember that…", reminders and facts live in `~/.local/share/orrin/orrin.db`.
 - **Project tracker (read-only):** a second Google Sheet of personal projects, read from the cache
   `~/.cache/alchemos/projects.json` only. `project_status` answers "what's next on Orrin?" / "how far along
