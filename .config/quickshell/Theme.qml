@@ -64,6 +64,7 @@ Singleton {
             property bool orrinSpeak: true           // spoken replies (the toast shows them either way)
             property bool orrinDuck: true            // lower the music while Orrin talks
             property int orrinFollowup: 8            // seconds to listen for a follow-up without the wake word (0 = off)
+            property bool orrinFollowupMusic: true   // follow-ups while music plays: commands only (lyrics dropped), +2 s after a play / skip; off = no window then
             property string orrinSpeaker: ""         // Bluetooth MAC: speaker for Orrin when not on headphones ("" = off)
             property string orrinMic: "auto"         // wake-word mic: auto (headset mic if plugged in, else the laptop DMIC) | default | a PipeWire source node.name
             property bool orrinMicBluetooth: false   // AUTO may pick a Bluetooth headset mic (the headphones drop to call quality while Orrin listens)

@@ -50,6 +50,7 @@ qs ipc call settings open appearance     # open a Settings tab
 | Headphone EQ (Sony WH-1000XM4), bass | AUDIO → Headphone EQ, Bass | `~/.config/alchemos/eq/sony-wh1000xm4.txt` · `alchemos-eq on\|off\|status\|bass N` |
 | Desktop widgets | WIDGETS | `quickshell/widgets.json` · `qs ipc call widgets …` |
 | Orrin voice, effect, model, speaker, mic | ORRIN | `orrin*` keys · `orrin/effects.json` |
+| Orrin follow-ups (window, over music) | ORRIN | `orrinFollowup` (seconds, 0 = off) · `orrinFollowupMusic` (commands only while music plays; off = no window then) |
 | Radial launcher entries | LAUNCHER | `settings.json` → `launcherApps` |
 | Idle dim / lock / screen-off / sleep | SYSTEM | `idleDim`, `idleLock`, `idleScreenOff`, `idleSleep` |
 | Numpad workspace keys | SYSTEM → KEYBOARD | `numpadWorkspaces` · `qs ipc call binds numpad on\|off\|status` |

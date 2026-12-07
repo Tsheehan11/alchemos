@@ -203,6 +203,7 @@ Column {
             onInc: Theme.cfg.orrinMic = orrinPage.cycle(orrinPage.micChoices, Theme.cfg.orrinMic === "" ? "default" : Theme.cfg.orrinMic, 1)
         }
         Stepper { width: parent.width; label: "Follow-up window"; hint: "Keeps listening after a reply, no wake word needed"; valueText: Theme.cfg.orrinFollowup > 0 ? Theme.cfg.orrinFollowup + " S" : "OFF"; onDec: Theme.cfg.orrinFollowup = orrinPage.cycle(orrinPage.follows, Theme.cfg.orrinFollowup, -1); onInc: Theme.cfg.orrinFollowup = orrinPage.cycle(orrinPage.follows, Theme.cfg.orrinFollowup, 1) }
+        Toggle { width: parent.width; visible: Theme.cfg.orrinFollowup > 0; label: "Follow-up over music"; hint: Theme.cfg.orrinFollowupMusic ? "While music plays, only commands are taken · lyrics are ignored" : "No follow-up window while music plays"; checked: Theme.cfg.orrinFollowupMusic; onToggled: Theme.cfg.orrinFollowupMusic = !Theme.cfg.orrinFollowupMusic }
     }
 
     // ── DECISIONS ──
@@ -212,7 +213,7 @@ Column {
         Stepper { width: parent.width; visible: Theme.cfg.orrinDecisions === "local"; label: "Local confidence"; hint: "Higher = fewer local actions, more sent to Claude · tune with tools/eval_router.py"; valueText: Theme.cfg.orrinRouterThreshold.toFixed(2); onDec: Theme.cfg.orrinRouterThreshold = Math.max(0.5, Math.round((Theme.cfg.orrinRouterThreshold - 0.01) * 100) / 100); onInc: Theme.cfg.orrinRouterThreshold = Math.min(0.95, Math.round((Theme.cfg.orrinRouterThreshold + 0.01) * 100) / 100) }
         // ROUTER: what the local router learned and how often it answers without Claude
         // (~/.config/orrin/core/router_learn.py; `orrin router stats --json`, polled with INTEGRATIONS)
-        Toggle { width: parent.width; visible: Theme.cfg.orrinDecisions === "local"; label: "Ask when unsure"; hint: "A near miss gets \"Did you mean …?\" · yes runs it and teaches it, no sends it to Claude"; checked: Theme.cfg.orrinRouterAsk; onToggled: Theme.cfg.orrinRouterAsk = !Theme.cfg.orrinRouterAsk }
+        Toggle { width: parent.width; visible: Theme.cfg.orrinDecisions === "local"; label: "Ask when unsure"; hint: "A near miss that undo can't reverse gets \"Did you mean …?\" · anything undoable just runs"; checked: Theme.cfg.orrinRouterAsk; onToggled: Theme.cfg.orrinRouterAsk = !Theme.cfg.orrinRouterAsk }
         Text { visible: Theme.cfg.orrinDecisions === "local"; text: "ROUTER"; topPadding: 10; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
         Column {
             id: routerBox

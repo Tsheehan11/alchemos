@@ -39,7 +39,10 @@ to his voice on the fast path, 2–3 s through Claude.
 - **Hearing:** `orrinMic` picks the PipeWire source (AUTO follows headsets; a plug / unplug or a
   Settings change restarts capture in place, without losing the pre-wake buffer); pre-roll keeps "hey Orrin dim the lights"
   in one breath intact; Silero VAD ends the command; music ducks while listening. Barge in with
-  "Hey Orrin"; follow-ups need no wake word for 8 s. Words base.en keeps mishearing are fixed after
+  "Hey Orrin"; follow-ups need no wake word for 8 s (2 s more after a play / skip). While music plays, a
+  follow-up is taken only if it's shaped like a command (a fast-path action, the router acting or asking, an
+  undo or a correction); anything else, lyrics included, is dropped without a word (Settings → ORRIN →
+  Follow-up over music; off = no follow-up window while music plays). Words base.en keeps mishearing are fixed after
   the fact, only where the misheard word can't be meant (`core/hearing.py`: "Theme item" → "Theme
   Iron", "Dean Argent" → "theme Argent", "suspense system" → "suspend system"). A store for
   mishearings learned from corrections, `~/.local/share/orrin/heard_pairs.json` (never committed), gets a
@@ -95,7 +98,7 @@ Settings → ORRIN: Claude model (`auto` = Haiku, Sonnet when needed · or haiku
 voice (Kokoro `bm_*`, or a piper model; `orrin-voices` auditions them all), volume, speech rate,
 pitch, voice effect, Bluetooth speaker, **INPUT DEVICE** (the wake-word mic: AUTO = a wired / USB
 headset mic while one is plugged in, else the laptop mic; Bluetooth headset mics only if you allow
-them, since they drop the headphones to call quality), follow-up window, spoken replies, music
+them, since they drop the headphones to call quality), follow-up window, follow-up over music, spoken replies, music
 ducking, pause in combat mode, plus **TEST VOICE** and **MISSED COMMANDS**.
 
 Voice effects are presets in `~/.config/orrin/effects.json`, an effect chain run through pedalboard:
