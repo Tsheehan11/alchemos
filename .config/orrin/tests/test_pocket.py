@@ -12,6 +12,10 @@ import numpy as np
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path[:0] = [ROOT]
+os.environ["XDG_STATE_HOME"] = tempfile.mkdtemp(prefix="orrin-pocket-test-")   # core/trace.py: never the live trace.log
+import atexit  # noqa: E402
+import shutil  # noqa: E402
+atexit.register(shutil.rmtree, os.environ["XDG_STATE_HOME"], True)
 from core import effects, voice  # noqa: E402
 from core.tts import pocket  # noqa: E402
 
