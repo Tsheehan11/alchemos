@@ -47,6 +47,15 @@ INTEGRATION_INTENT = re.compile(
 WIDGET_WORD = re.compile(r"\b(?:widgets?|card)\b")
 
 
+# "undo that", "never mind, put it back", "change it back": the last action (not "undo the downloads sort", which is
+# the downloads tool's own undo, and not "go back", which is the previous track)
+UNDO = (r"(?:(?:no|nope|oops|never ?mind|actually|wait|sorry|ugh)\s+)*"
+        r"(?:undo(?: that| it| this| the last (?:one|thing|change|action))?(?: again)?|"
+        r"revert(?: that| it| this| the last (?:one|thing|change))?|reverse that|"
+        r"(?:put|change|set|turn|switch) (?:it|that|them) back(?: (?:the way it was|how it was|again))?|"
+        r"go back to (?:how it was|the way it was|what it was)|take that back|cancel that change)")
+
+
 def is_integration_intent(text):
     t = norm(text)
     return bool(INTEGRATION_INTENT.search(t)) and not WIDGET_WORD.search(t)
@@ -283,6 +292,9 @@ def _clause(t, last_query):
         m = re.fullmatch(p, t)
         return m
 
+    # ── undo: the last action this session, whoever ran it (alchemos_actions.undo_last) ──
+    if M(UNDO):
+        return [step("undo_last", lambda r: r.get("say") or "I couldn't put that back, sir.")]
     # ── chit-chat / dismiss ──
     if M(r"(?:never ?mind|cancel|nothing|forget it|stop|no thanks|that's all|that is all)"):
         return [step(None, "Very good, sir.")]

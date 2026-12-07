@@ -45,6 +45,13 @@ to his voice on the fast path, 2–3 s through Claude.
   mishearings learned from corrections, `~/.local/share/orrin/heard_pairs.json` (never committed;
   not filled by the voice loop yet), applies a pair after two confirmations, only between the same neighbouring words: `orrin hearing review`,
   `orrin hearing forget <id>`, `orrin hearing reset`.
+- **Undo:** "undo that", "put it back", "never mind, change it back" undo the last action of this session
+  (the last 10, for 10 minutes, in `$XDG_RUNTIME_DIR/orrin/history.json`; Orrin and its MCP server both
+  write it): a theme, screen role, widget move, workspace, volume (music, his voice, Spotify), EQ / bass,
+  lights, audio device, skip / pause / shuffle, a like, a timer, DJ mode, a downloads sort or a calendar
+  change (those two ask first, and go through the sorter's and the calendar's own undo; "undo the downloads
+  sort" by name is still the sorter's). A sent message, an opened app, a screenshot and the like can't be
+  undone, and he says so instead of trying.
 - **Speech:** text is normalised first (`core/speech.py`: times, dates, units), the first sentence
   plays while the rest render, and stock lines are cached.
 - **Fixed lines vary:** every stock line (confirmations, "didn't catch that", errors, DJ lines) has

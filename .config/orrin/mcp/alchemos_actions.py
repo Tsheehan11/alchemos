@@ -1907,6 +1907,8 @@ def confirmation_prompt(tool, args):
         return f"Sort {n} file{'s' if n != 1 else ''} out of your downloads, sir?" if n else None
     if tool == "cancel_reminder":
         return "Cancel that reminder, sir?"
+    if tool == "undo_last":
+        return undo_confirmation()
     if tool == "widget_remove":
         n = widget_note_count(a.get("target", ""), a.get("screen", ""))
         if n:
@@ -1980,8 +1982,398 @@ def tool_label(tool, args):
         "dj_chatter": lambda: f"DJ CHATTER → {v('level')}",
         "dj_status": lambda: "DJ → STATUS",
         "dj_save_mood": lambda: f"DJ → SAVE {v('name')}",
+        "undo_last": lambda: "UNDO",
     }
     try:
         return labels[tool]()
     except Exception:
         return tool.replace("_", " ").upper()
+
+
+# ── undo: what each tool changes, and how to put it back (mcp/action_history.py, docs/stage2-plan.md) ──
+# Every tool in TOOLS is wrapped once (_recorded, at the end of this file). A reversible tool reads the state it's
+# about to change (SNAPSHOT), runs, and on success records the call that reverts it (_inverse). A tool with side
+# effects that can't be reverted records why not; a read-only one records nothing. Only the outermost call is
+# recorded (set_timer adds a widget itself), and an undo's own calls never are.
+import threading as _threading  # noqa: E402
+
+import action_history as H  # noqa: E402
+
+READ_ONLY = {"what_is_playing", "system_status", "list_reminders", "recall", "weather", "widget_list",
+             "list_audio_devices", "spotify_now_playing", "spotify_devices", "dj_status", "project_status", "undo_last"}
+# why each of these can't be undone (core/lines.py says it in the persona's words; "sent" has its own line)
+WHY_NOT = {"open_app": "opened", "open_in_browser": "opened", "open_uwcs": "opened", "close_focused_window": "closed",
+           "power": "power", "lock_screen": "locked", "screenshot": "taken", "remember": "memory", "forget": "memory",
+           "set_reminder": "reminder", "cancel_reminder": "reminder", "start_task": "task", "widget_remove": "removed",
+           "widget_reset": "reset", "clear_snow": "cleared", "vpn": "network", "ipad_screen": "screen", "combat": "combat",
+           "set_skin": "skin", "orrin_persona": "persona", "spotify_play": "spotify", "spotify_queue": "spotify",
+           "spotify_transfer": "spotify", "dj_stop": "dj", "dj_adjust": "dj", "dj_keep": "dj", "dj_chatter": "dj",
+           "dj_save_mood": "dj", "downloads": "downloads", "set_profile_theme": "profile"}
+_rec = _threading.local()
+
+
+def _depth():
+    return getattr(_rec, "depth", 0)
+
+
+def _wpctl_volume():
+    """(volume 0-1.5, muted) of the default sink, or None."""
+    rc, out, _ = _run(["wpctl", "get-volume", SINK], timeout=3)
+    m = re.search(r"Volume:\s*([\d.]+)", out or "")
+    return (float(m.group(1)), "MUTED" in out) if rc == 0 and m else None
+
+
+def _govee_state():
+    rc, out, _ = _run(["alchemos-govee", "status"], timeout=4)
+    try:
+        st = json.loads(out) if rc == 0 else {}
+    except ValueError:
+        st = {}
+    return {"mode": st.get("mode"), "level": st.get("level")} if st.get("mode") else None
+
+
+def _focused_window():
+    rc, out, _ = _run(["hyprctl", "activewindow", "-j"], timeout=3)
+    try:
+        w = json.loads(out) if rc == 0 else {}
+    except ValueError:
+        w = {}
+    return {"address": w.get("address"), "workspace": (w.get("workspace") or {}).get("id")} if w.get("address") else None
+
+
+def _active_workspace():
+    rc, out, _ = _run(["hyprctl", "activeworkspace", "-j"], timeout=3)
+    try:
+        return int(json.loads(out)["id"]) if rc == 0 else None
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def _qs_json(*args):
+    rc, out, _ = _run(_qs(*args), timeout=4)
+    try:
+        return json.loads(out) if rc == 0 else None
+    except ValueError:
+        return None
+
+
+def _snap_widget(args):
+    hits = _widget_targets(args.get("target", ""))
+    if not hits:
+        return None
+    w = hits[-1]
+    return {k: w.get(k) for k in ("id", "screen", "shown_on", "position", "x", "y", "pinned", "scale")}
+
+
+def _snap_spotify(args):
+    a = str(args.get("action", "")).lower()
+    if a not in ("volume", "shuffle_on", "shuffle_off", "repeat_off", "repeat_track", "repeat_context"):
+        return {}
+    try:
+        st = _sp().state() or {}
+    except Exception:
+        return None
+    return {"volume": (st.get("device") or {}).get("volume_percent"), "shuffle": st.get("shuffle_state"),
+            "repeat": st.get("repeat_state")}
+
+
+def _snap_audio(direction):
+    import audio_devices as AD
+    try:
+        return {"name": AD._pactl("get-default-sink" if direction == "out" else "get-default-source")}
+    except Exception:
+        return None
+
+
+# tool → (args) → the state it's about to change (None: can't read it, so it won't be undoable this time)
+SNAPSHOT = {
+    "set_theme": lambda a: {"preset": str(_qs_json("theme", "get", "preset") or "").strip('"') or None},
+    "set_screen_role": lambda a: {"screens": {s["name"]: s.get("pick", "auto")
+                                              for s in (_qs_json("roles", "get") or {}).get("screens", [])}},
+    "widget_move": _snap_widget,
+    "switch_workspace": lambda a: {"ws": _active_workspace()},
+    "move_window_to_workspace": lambda a: _focused_window(),
+    "media": lambda a: {"vol": _wpctl_volume()} if "volume" in str(a.get("action")) or "mute" in str(a.get("action")) else {},
+    "orrin_volume": lambda a: {},          # the tool reports "was" itself
+    "eq": lambda a: _eq_state() if str(a.get("action")) in ("on", "off") else {},   # bass reports "was" itself
+    "lights": lambda a: _govee_state(),
+    "set_audio_output": lambda a: _snap_audio("out"),
+    "set_audio_input": lambda a: _snap_audio("in"),
+    "spotify_player": _snap_spotify,
+    "spotify_like": lambda a: {},
+    "set_timer": lambda a: {},
+    "widget_add": lambda a: {},
+    "dj_start": lambda a: {},
+}
+
+MEDIA_OPPOSITE = {"next": "previous", "previous": "next", "play": "pause", "pause": "play", "play_pause": "play_pause",
+                  "mute": "unmute", "unmute": "mute"}
+SPOTIFY_OPPOSITE = {"next": "previous", "previous": "next", "play": "pause", "pause": "play"}
+
+
+def _inverse(tool, a, st, r):
+    """The call that puts back what tool(**a) changed, given the state before (st) and its result (r); None if
+    this particular call can't be reverted (nothing changed, or the state before couldn't be read)."""
+    if st is None or r.get("ambiguous") or r.get("dry_run"):
+        return None
+    act = str(a.get("action", "")).lower()
+    if tool == "set_theme":
+        return {"tool": "set_theme", "args": {"preset": st["preset"]}} if st.get("preset") else None
+    if tool == "set_screen_role":
+        back = {n: st["screens"][n] for n in r.get("screens") or [] if n in st["screens"]}
+        return {"tool": "_u_roles", "args": {"picks": back}} if back else None
+    if tool == "widget_move":
+        return {"tool": "_u_widget", "args": st}
+    if tool == "switch_workspace":
+        return {"tool": "switch_workspace", "args": {"n": st["ws"]}} if st.get("ws") and st["ws"] > 0 else None
+    if tool == "move_window_to_workspace":
+        return {"tool": "_u_window", "args": st} if st.get("workspace") and st["workspace"] > 0 else None
+    if tool == "media":
+        if act in MEDIA_OPPOSITE and "vol" not in st:
+            return {"tool": "media", "args": {"action": MEDIA_OPPOSITE[act]}}
+        if st.get("vol"):
+            vol, muted = st["vol"]
+            return {"tool": "_u_volume", "args": {"volume": vol, "muted": muted}}
+        return None
+    if tool == "orrin_volume":
+        return {"tool": "orrin_volume", "args": {"action": "set", "percent": r["was"]}} if r.get("was") is not None else None
+    if tool == "eq":
+        if act == "bass":
+            return {"tool": "eq", "args": {"action": "bass", "value": str(r["was"])}} if r.get("was") is not None else None
+        if act == "toggle":
+            return {"tool": "eq", "args": {"action": "toggle"}}
+        if st.get("enabled") is None:
+            return None
+        return {"tool": "eq", "args": {"action": "on" if st["enabled"] else "off"}}
+    if tool == "lights":
+        return {"tool": "_u_lights", "args": st}
+    if tool in ("set_audio_output", "set_audio_input"):
+        return {"tool": "_u_audio", "args": {"direction": "out" if tool == "set_audio_output" else "in",
+                                             "name": st["name"]}} if st.get("name") else None
+    if tool == "spotify_player":
+        if act in SPOTIFY_OPPOSITE:
+            return {"tool": "spotify_player", "args": {"action": SPOTIFY_OPPOSITE[act]}}
+        if act == "volume" and st.get("volume") is not None:
+            return {"tool": "spotify_player", "args": {"action": "volume", "value": st["volume"]}}
+        if act.startswith("shuffle") and st.get("shuffle") is not None:
+            return {"tool": "spotify_player", "args": {"action": "shuffle_on" if st["shuffle"] else "shuffle_off"}}
+        if act.startswith("repeat") and st.get("repeat"):
+            return {"tool": "spotify_player", "args": {"action": f"repeat_{st['repeat']}"}}
+        return None
+    if tool == "spotify_like":
+        return {"tool": "spotify_like", "args": {"remove": not bool(r.get("removed"))}}
+    if tool in ("set_timer", "widget_add"):
+        if r.get("id") and str(r["id"]).isdigit() and tool == "set_timer":
+            return {"tool": "_u_reminder", "args": {"id": int(r["id"])}}
+        return {"tool": "_u_widget_remove", "args": {"id": r["id"]}} if r.get("id") else None
+    if tool == "dj_start":
+        return {"tool": "dj_stop", "args": {}}
+    return None
+
+
+# ── the inverses that aren't tools of their own ──
+def _u_roles(picks):
+    for name, pick in picks.items():
+        rc, out, err = _run(_qs("roles", "set", name, pick), timeout=4)
+        if rc != 0:
+            return {"ok": False, "error": err or out or "the HUD isn't answering"}
+    return {"ok": True}
+
+
+def _u_widget(id, screen="", shown_on="", position="", x=None, y=None, pinned=None, scale=None):
+    where = shown_on or screen or "-"                  # the connector it was drawn on, else its screen role
+    if x is not None and y is not None:
+        r = _ipc_widgets("move", id, where, x, y)
+    else:                                              # it sat in a named slot ("top-left")
+        r = _ipc_widgets("move", id, where, position or "-", "-")
+    if r.get("ok") and pinned is not None:
+        _ipc_widgets("pin", id, "true" if pinned else "false")
+    if r.get("ok") and scale:
+        _ipc_widgets("resize", id, str(scale))
+    return r
+
+
+def _u_window(address, workspace):
+    return _do(f"window back to workspace {workspace}",
+               _hypr_dispatch(f"hl.dsp.window.move({{ workspace = {int(workspace)}, follow = false, window = {_lua('address:' + address)} }})"))
+
+
+def _u_volume(volume, muted):
+    r = _do(f"volume {volume:.2f}", ["wpctl", "set-volume", "-l", "1.5", SINK, f"{float(volume):.2f}"])
+    if r.get("ok"):
+        _do("mute", ["wpctl", "set-mute", SINK, "1" if muted else "0"])
+    return r
+
+
+def _u_lights(mode, level=None):
+    r = _do(f"lights mode {mode}", ["alchemos-govee", "mode", str(mode)])
+    if r.get("ok") and level is not None:
+        _do(f"lights level {level}", ["alchemos-govee", "level", f"{float(level):.2f}"])
+    return r
+
+
+def _u_audio(direction, name):
+    import audio_devices as AD
+    return AD.switch(direction, name)
+
+
+def _u_reminder(id):
+    db.cancel_reminder(int(id))
+    return {"ok": True}
+
+
+def _u_widget_remove(id):
+    return _ipc_widgets("remove", id)
+
+
+def _u_calendar():
+    import google_api
+    try:
+        ok, msg = google_api.CalendarWriter("undo").undo()
+    except Exception as e:                     # GoogleError carries a spoken line
+        return {"ok": False, "error": str(e), "say": getattr(e, "say", None)}
+    return {"ok": ok, "result": msg, **({} if ok else {"error": msg})}
+
+
+def _u_downloads():
+    d = _sort_cli("undo")
+    return {**d, "ok": bool(d.get("ok"))}
+
+
+INVERSE_FNS = {"_u_roles": _u_roles, "_u_widget": _u_widget, "_u_window": _u_window, "_u_volume": _u_volume,
+               "_u_lights": _u_lights, "_u_audio": _u_audio, "_u_reminder": _u_reminder,
+               "_u_widget_remove": _u_widget_remove, "_u_calendar": _u_calendar, "_u_downloads": _u_downloads}
+
+UNDONE = "Undone, sir."
+CANT_UNDO = "I can't undo that, sir."
+CANT_UNSEND = "That's already sent, sir. I can't take it back."
+NOTHING_TO_UNDO = "There's nothing to undo, sir."
+UNDO_TOO_OLD = "That was too long ago to undo, sir."
+
+
+def record(tool, args, undo=None, why_not=""):
+    """Record an action from outside these tools (orrin.py: a Claude call on another MCP server)."""
+    if DRY_RUN or _depth():
+        return None
+    return H.push(tool, args, tool_label(tool, args) if tool in TOOLS else tool.replace("_", " ").upper(), undo, why_not)
+
+
+def _recorded(tool, fn):
+    def wrapper(*a, **kw):
+        if DRY_RUN or _depth() or tool in READ_ONLY:
+            _rec.depth = _depth() + 1
+            try:
+                return fn(*a, **kw)
+            finally:
+                _rec.depth -= 1
+        args = dict(kw)
+        if a:                                   # positional (the MCP server calls A.set_theme(preset))
+            import inspect
+            try:
+                args = dict(inspect.signature(getattr(fn, "__wrapped__", fn)).bind_partial(*a, **kw).arguments)
+            except TypeError:
+                pass
+        st = {}
+        snap = SNAPSHOT.get(tool)
+        if snap:
+            try:
+                st = snap(args)
+            except Exception:
+                st = None
+        _rec.depth = 1
+        try:
+            r = fn(*a, **kw)
+        finally:
+            _rec.depth = 0
+        if isinstance(r, dict) and r.get("ok") and not r.get("dry_run") and not r.get("ambiguous") \
+                and not (tool == "eq" and str(args.get("action")) == "status"):
+            undo = None
+            if snap:
+                try:
+                    undo = _inverse(tool, args, st, r)
+                except Exception:
+                    undo = None
+            if tool == "downloads":
+                da = str(args.get("action", "")).lower()
+                if da not in ("tidy", "undo", "pause", "resume") or (da == "tidy" and not r.get("moved")):
+                    return r                    # find / status: reads; a tidy that moved nothing changed nothing
+                undo = ({"tool": "_u_downloads", "args": {}} if da == "tidy" else
+                        {"tool": "downloads", "args": {"action": "resume" if da == "pause" else "pause"}} if da != "undo" else None)
+            try:
+                H.push(tool, args, tool_label(tool, args), undo, "" if undo else WHY_NOT.get(tool, "nothing to revert"))
+            except OSError:
+                pass
+        return r
+    wrapper.__name__, wrapper.__doc__ = fn.__name__, fn.__doc__
+    wrapper.__wrapped__ = getattr(fn, "__wrapped__", fn)
+    wrapper.__recorded__ = True
+    return wrapper
+
+
+def irreversible(tool, args):
+    """A step that changes something undo can't put back and that has no spoken confirmation of its own (the
+    confidence check asks "Did you mean …?" before it when the words were unclear)."""
+    return tool in WHY_NOT and not confirmation_prompt(tool, args or {})
+
+
+def undo_target():
+    """The action "undo that" would revert now: (entry, why) with why "" (undoable), "none", "old", or the entry's
+    why_not."""
+    e = H.last()
+    if e is None:
+        return None, "none"
+    if time.time() - e["ts"] > H.MAX_AGE_S:
+        return e, "old"
+    if not e.get("undo"):
+        return e, e.get("why_not") or "irreversible"
+    return e, ""
+
+
+def undo_last():
+    """Undo Orrin's last action this session: a theme, screen role, widget move, workspace, volume (music, Orrin's
+    voice, Spotify), EQ / bass, lights, audio device, skip / pause, a like, a timer, DJ mode, a downloads sort or a
+    calendar change. If that action can't be undone (a sent message, an opened app…), says so and does nothing."""
+    e, why = undo_target()
+    if why == "none":
+        return {"ok": True, "undone": False, "say": NOTHING_TO_UNDO}
+    if why == "old":
+        return {"ok": True, "undone": False, "say": UNDO_TOO_OLD, "action": e["label"]}
+    if why:
+        return {"ok": True, "undone": False, "action": e["label"], "why_not": why,
+                "say": CANT_UNSEND if why == "sent" else CANT_UNDO}
+    u = e["undo"]
+    if DRY_RUN:
+        return {"ok": True, "dry_run": True, "would": f"undo {e['label']}: {u['tool']}({u['args']})"}
+    fn = INVERSE_FNS.get(u["tool"]) or TOOLS.get(u["tool"])
+    _rec.depth = _depth() + 1                   # the inverse's own call isn't an action to undo later
+    try:
+        r = fn(**u["args"]) if fn else {"ok": False, "error": f"no inverse {u['tool']}"}
+    except Exception as ex:
+        r = {"ok": False, "error": f"{type(ex).__name__}: {ex}"[:300]}
+    finally:
+        _rec.depth -= 1
+    if not r.get("ok"):
+        return {"ok": False, "error": r.get("error", "the undo failed"), "action": e["label"],
+                "say": r.get("say") or "I couldn't put that back, sir."}
+    H.mark_done(e["id"])
+    return {"ok": True, "undone": True, "action": e["label"], "say": UNDONE}
+
+
+def undo_confirmation():
+    """undo_last's own question: reverting a downloads sort or a calendar change is a write, so it asks first."""
+    e, why = undo_target()
+    if why or not e:
+        return None
+    t = e["undo"]["tool"]
+    if t == "_u_downloads":
+        return "Undo the last downloads sort, sir?"
+    if t == "_u_calendar":
+        return "Undo that calendar change, sir?"
+    return None
+
+
+TOOLS["undo_last"] = undo_last
+for _name, _fn in list(TOOLS.items()):
+    if not getattr(_fn, "__recorded__", False):
+        TOOLS[_name] = _recorded(_name, _fn)
+        globals()[_name] = TOOLS[_name]

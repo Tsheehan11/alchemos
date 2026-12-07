@@ -413,5 +413,14 @@ def start_task(title: str, instructions: str) -> str:
     return out(A.start_task(title, instructions))
 
 
+@mcp.tool(structured_output=False)
+def undo_last() -> str:
+    """Undo the last thing done this session ("undo that", "put it back", "never mind, change it back"): a theme,
+    screen role, widget move, workspace, volume, EQ / bass, lights, audio device, skip / pause, a like, a timer, DJ
+    mode, a downloads sort or a calendar change. If the last action can't be undone (a sent message, an opened
+    app…), it says so and changes nothing: say its `say` line, don't try to reverse it another way."""
+    return out(A.undo_last())
+
+
 if __name__ == "__main__":
     mcp.run("stdio")
