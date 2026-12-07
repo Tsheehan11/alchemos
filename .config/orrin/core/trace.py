@@ -41,13 +41,21 @@ def _fmt(v):
     return str(v)
 
 
+_day = {"last": None}
+
+
 def _write(line):
     with _lock:
         try:
             STATE_DIR.mkdir(parents=True, exist_ok=True)
             if TRACE_FILE.exists() and TRACE_FILE.stat().st_size > MAX_BYTES:
                 TRACE_FILE.replace(TRACE_FILE.with_suffix(".log.old"))
+                _day["last"] = None
             with open(TRACE_FILE, "a", encoding="utf-8") as f:
+                today = datetime.now().strftime("%Y-%m-%d")
+                if today != _day["last"]:          # lines carry only the time: a date line at each start and midnight
+                    _day["last"] = today           # (tools/trace_latency.py splits the timings by day with it)
+                    f.write(f"# {today}\n")
                 f.write(line + "\n")
         except OSError:
             pass

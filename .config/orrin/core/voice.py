@@ -459,7 +459,9 @@ class Utterance:
                 if first:
                     first = False
                     self.started = True
-                    trace.t("tts.audio", sink=target or "default", since_speech_end=trace.since("speech_end"))
+                    # out: what the default output was (effects' 3 s cache, no lookup here): headphones / speaker
+                    trace.t("tts.audio", sink=target or "default", since_speech_end=trace.since("speech_end"),
+                            out=effects.last_kind())
                     if self.v.cfg["orrinDuck"]:
                         ducked = self.v.ducker.duck(DUCK_SPEAK)
                 self.proc.stdin.write((audio * self.v.volume(target)).astype(np.float32).tobytes())

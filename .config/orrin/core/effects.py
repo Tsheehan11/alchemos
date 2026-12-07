@@ -85,6 +85,11 @@ def output_kind():
     return "speaker"
 
 
+def last_kind():
+    """The output kind resolve() last saw (no lookup; "" before the first AUTO voice line)."""
+    return _auto.get("kind", "") if _auto["at"] else ""
+
+
 def on_headphones():
     """Is the default output personal (headphones / a headset) rather than a room speaker?"""
     return output_kind() == "headphones"

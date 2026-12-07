@@ -66,6 +66,8 @@ to his voice on the fast path, 2–3 s through Claude.
   sheet Orrin can write. Set it up with `alchemos-projects set-sheet <ID or URL>` (the id goes in the keyring).
 - **CLI:** `orrin --text "…" [--dry-run]`, `--misses`, `--log`, `--facts`, `--reminders`,
   `--say "…"`, `--trace` (wake score, VAD, transcript, route, latency), `--record [MIN]`.
+  `tools/trace_latency.py --period FROM:TO …` turns the trace into per-stage medians and p90s (by route and by
+  output); the trace writes a `# YYYY-MM-DD` line at each start and midnight so lines can be dated.
 
 Try: *"set the theme to Iron and dim the lights"*, *"timer for 10 minutes on the second
 monitor"*, *"connect the VPN"*, *"what's playing"*, *"move the clock to the top right"*,
