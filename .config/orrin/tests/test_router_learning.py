@@ -326,10 +326,25 @@ for th in list(j.learning):
     th.join(15)
 check("declined = negative", outcomes("close_window")[-1][1:], ("neg", "declined"))
 
-# ask band: yes runs it and teaches; no goes to Claude and teaches nothing
+# ask band, reversible step (a timer: undo cancels it): runs at once, no question, watched like a local action
 FakeBrain.calls["start a quick egg timer for 7 minutes"] = None
 d = r.decide("set an egg timer for six minutes", 0.70)
 check("ask setup", d.path, "ask")
+ran.clear()
+asked_before = list(answers)
+answers.append("UNUSED")
+say("set an egg timer for six minutes")
+check("reversible ask band: no question", answers, asked_before + ["UNUSED"])
+answers.clear()
+check("reversible ask band: ran", ran[-1][0], "set_timer")
+check("reversible ask band: tier", j._last_tier, "ask:set_timer")
+check("reversible ask band: watched", j.watch is not None and j.watch["info"]["intent"] == "set_timer", True)
+j._take_watch()
+
+# ask band, irreversible step (no undo, no question of its own): "Did you mean …?" — yes runs it and teaches;
+# no goes to Claude and teaches nothing
+real_reversible = JV._reversible
+JV._reversible = lambda steps: False
 ran.clear()
 say("set an egg timer for six minutes", ans=True)
 check("ask yes: ran", ran[-1][0], "set_timer")
@@ -345,6 +360,7 @@ if dq.path == "ask":
     check("ask no: nothing ran locally", ran, [])
     check("ask no: went to Claude", j._last_tier, "claude:haiku")
     check("ask no: logged, not taught", (outcomes("set_timer")[-1][1], state(R.clean(q))), ("ask_no", None))
+JV._reversible = real_reversible
 
 # Claude single call → candidate → promoted; a declined / two-call answer teaches nothing
 FakeBrain.calls["have the strip glow at 35 percent"] = ("lights", {"action": "brightness", "value": 35})

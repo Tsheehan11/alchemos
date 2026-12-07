@@ -138,6 +138,7 @@ if __name__ == "__main__" and sys.argv[1:2] == ["intents"]:
 
 import orrin_db as db  # noqa: E402
 import alchemos_actions as A  # noqa: E402
+import action_history as H  # noqa: E402
 from core import control, fastpath, hearing, hud, persona, secrets, trace  # noqa: E402
 from core import config as C  # noqa: E402
 
@@ -171,6 +172,29 @@ NO = re.compile(r"\b(no|nope|don't|do not|cancel|stop|negative|never ?mind|wait)
 
 REWORD_SIM = 0.6          # this similar to the request just before = the same request reworded (core/router_learn.py)
 L_OUTCOME_S = 30          # router_learn.OUTCOME_S (not imported here: the CLI paths above must stay light)
+CORRECTION_S = 60         # "no, X" corrects the turn before only this soon after it (docs/stage2-plan.md)
+FOLLOWUP_MUSIC_S = 2.0    # a play / skip: the follow-up window lasts this much longer, to cover the track starting
+LOW_LOGPROB = -0.6        # Whisper's average logprob below this: unsure what it heard (Stage 0's measured cut)
+
+
+# what started a track (fast path / router steps, Claude's tool labels)
+STARTED_MUSIC = re.compile(r"media\(action=(?:play|next|previous|play_pause)\b|spotify_play\(|spotify_player\(action=(?:play|next|previous)\b"
+                           r"|dj_start\(|SPOTIFY ▶|SPOTIFY → (?:PLAY|NEXT|PREVIOUS)\b|MEDIA → (?:PLAY|NEXT|PREVIOUS)|DJ → (?!OFF|STATUS)")
+
+
+def music_playing():
+    """Some player says it's playing (MPRIS). A Spotify Connect device elsewhere doesn't count."""
+    try:
+        out = subprocess.run(["playerctl", "-a", "status"], capture_output=True, text=True, timeout=1.5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return "Playing" in out
+
+
+def _reversible(steps):
+    """Every step changes something undo can put back (read-only and irreversible steps don't count)."""
+    tools = [s["tool"] for s in steps or [] if s["tool"]]
+    return bool(tools) and all(t in A.SNAPSHOT for t in tools)
 
 
 def _refused(tools):
@@ -252,6 +276,8 @@ class Orrin:
         self.watch = None                      # the last local action, until it's judged (core/router_learn.py)
         self.watch_lock = threading.Lock()
         self._resolved = None                  # (tool, args) of the one alchemos call the last request came to, if any
+        self.last_turn = None                  # the request before this one: text, when, whether it acted or asked
+        self.logprob = None                    # Whisper's confidence in this request's words (voice only)
         self.learning = []                     # learn() threads; text mode waits for them before exiting
         # The ORRIN app (core/appserver.py, voice mode only): voice and typed requests take turns on
         # one brain, every exchange is recorded in a thread, and tool labels / confirmations reach the app.
@@ -340,12 +366,13 @@ class Orrin:
             return "Done, sir.", tools
         return " ".join(said), tools
 
-    def handle(self, text, wait=None, on_sentence=None, source="voice", confirm=None):
+    def handle(self, text, wait=None, on_sentence=None, source="voice", confirm=None, logprob=None):
         """One request → reply text. wait(future) blocks until the Claude future is done
         (voice mode watches the mic for barge-in meanwhile); returns None if interrupted.
         on_sentence(s): Claude's reply as it streams, one sentence at a time.
         source: voice | typed | cli. confirm(prompt) → bool answers this request's questions
         (default: confirm_sync, i.e. out loud). The exchange is recorded in the current thread.
+        logprob: Whisper's average logprob for the words (voice), for the confidence check.
         self.error: why it failed (a key of ERROR_LABELS), "" if it didn't."""
         from core.conversations import NEW_TOPIC
         if NEW_TOPIC.match(text):                 # "new topic" / "new chat": a fresh thread, nothing recorded
@@ -366,6 +393,7 @@ class Orrin:
             self.busy = True
             self.notify({"ev": "busy", "on": True, "source": source, "text": text})
             reply = None
+            self.logprob = logprob
             try:
                 reply = self._handle(text, wait, on_sentence, confirm or self.confirm_sync)
                 return reply
@@ -400,22 +428,24 @@ class Orrin:
         self._resolved = None
         prop = None                           # the local model's proposal (core/local_llm.py), when it ran this
         prev = self._take_watch()             # the local action just before this, if it's still being judged
-        if prev and (c := self._correction(text, prev)):
-            if c[0] != "meant":
-                self._last_tier = "router:correction"
-                reply = "My mistake, sir. I won't take those words that way again."
-                self._log_action(text, "router:correction", [], reply, int((time.monotonic() - t0) * 1000))
-                return reply
-            reply = self._handle(c[1], wait, on_sentence, confirm)       # "no, I meant X": do X
-            if self._resolved:                                         # … and learn that the first words meant X
-                self._bg(lambda r=self._resolved: self.router.learn(prev["raw"], r[0], r[1], source="correction"))
-            return reply
+        turn, self.last_turn = self.last_turn, None
+        wall = time.time()
+        fix = self._fix(text, prev, turn, wait, on_sentence, confirm, t0, wall)
+        if fix is not None:
+            return fix[0]
         steps = self._choice_answer(text)
         if steps is None:
             steps = fastpath.match(text, self.last_query)
             if steps and steps[0].get("choice"):
                 steps = self._panel_or_widget(text, steps)
-        if steps is not None:
+        if steps is not None and not self._sure(steps, None, confirm):
+            trace.t("route", to="claude", why="unsure")    # "Did you mean …?" → no: Claude has the words
+            steps = None
+            d = None
+            reply, tools, tier = self._claude(text, None, (None, None), wait, on_sentence, confirm, t0)
+            if reply is None:
+                return None
+        elif steps is not None:
             trace.t("route", to="fast", steps=",".join(s["tool"] or "say" for s in steps))
             reply, tools = self.run_steps(steps, confirm)
             tier = "fast"
@@ -425,7 +455,8 @@ class Orrin:
             self._on_tool("CLAUDE USAGE")
             reply, tools = asyncio.run_coroutine_threadsafe(self.brain.usage_report(), self.loop).result(), ["usage"]
             tier = "usage"
-        elif (d := self.route_local(text)) and (d.path == "local" or (d.path == "ask" and self._ask(d, confirm))):
+        elif (d := self.route_local(text)) and ((d.path == "local" and self._sure(d.steps, d, confirm))
+                                                or (d.path == "ask" and (_reversible(d.steps) or self._ask(d, confirm)))):
             trace.t("route", to=d.path, intent=d.intent, score=d.top3[0][1], ms=d.ms)
             steps = d.steps
             reply, tools = self.run_steps(steps, confirm)
@@ -440,28 +471,12 @@ class Orrin:
             self.llm.record_live(prop, tools)
             self._after_local(text, prop, tools)
         else:
-            llm_fut = prop[1]                           # its proposal, compared with what Claude does (shadow)
-            prop = None
             # why: the router's reason (claude:<why>), or "ask" when he said no to "Did you mean …?"
             trace.t("route", to="claude", **({"why": d.path.split(":", 1)[-1]} if d else {}))
-            self._thinking()
-            self.last_query = text
-            src = "typed" if self.surface == "typed" else "voice"
-            fut = asyncio.run_coroutine_threadsafe(self.brain.ask(text, on_sentence, source=src), self.loop)
-            r = wait(fut) if wait else self.wait_text(fut, confirm)
-            if r is None or r.interrupted:
-                self._last_tools, self._last_tier = (r.tools if r else []), "claude:interrupted"
-                self._log_action(text, "claude:interrupted", r.tools if r else [], "", int((time.monotonic() - t0) * 1000))
+            reply, tools, tier = self._claude(text, d, prop, wait, on_sentence, confirm, t0)
+            prop = None
+            if reply is None:
                 return None
-            reply, tools = r.text, r.tools
-            tier = r.tier if not r.error else f"error:{r.error}"
-            self.error = r.error
-            if not r.error and len(r.calls) == 1 and r.calls[0][0] == "alchemos" and not _refused(tools):
-                self._resolved = (r.calls[0][1], r.calls[0][2])
-            if d and not r.error:
-                self._learn(text, d, r)
-            if llm_fut is not None:
-                self.llm.compare_later(llm_fut, r)
         if steps is not None and any(t.endswith("[failed]") for t in tools):
             self.error = "tool"
         if steps is not None and len([s for s in steps if s["tool"]]) == 1 and not _refused(tools):
@@ -475,9 +490,179 @@ class Orrin:
         # Claude asked something: the next words may be the answer, which only Claude has the context for
         self.asked_at = time.monotonic() if tier.startswith("claude") and "?" in (reply or "") else None
         self._log_action(text, tier, tools, reply, ms)
+        self._note_turn(text, tier, reply, wall)
         log(f"  [{tier} · {ms} ms]")
         trace.t("reply", tier=tier, ms=ms, tools=len(tools), text=reply)
         return reply
+
+    def command_shaped(self, text):
+        """A follow-up over music is taken only if it's shaped like a command (docs/stage2-plan.md §4): a fast-path
+        action, the router acting or asking, an undo or a correction. Lyrics are none of these."""
+        from core import corrections as K
+        from core import router_learn as L
+        from core.router_local import clean
+        steps = fastpath.match(text, self.last_query)
+        if steps and any(s["tool"] for s in steps):
+            return True
+        if L.correction(clean(text)) or K.parse(text):
+            return True
+        d = self.route_local(text)
+        return bool(d and d.path in ("local", "ask"))
+
+    def _claude(self, text, d, prop, wait, on_sentence, confirm, t0):
+        """The request to Claude → (reply, tools, tier); reply None if it was interrupted."""
+        llm_fut = prop[1]                           # the local model's proposal, compared with what Claude does (shadow)
+        self._thinking()
+        self.last_query = text
+        src = "typed" if self.surface == "typed" else "voice"
+        fut = asyncio.run_coroutine_threadsafe(self.brain.ask(text, on_sentence, source=src), self.loop)
+        r = wait(fut) if wait else self.wait_text(fut, confirm)
+        if r is None or r.interrupted:
+            self._last_tools, self._last_tier = (r.tools if r else []), "claude:interrupted"
+            self._log_action(text, "claude:interrupted", r.tools if r else [], "", int((time.monotonic() - t0) * 1000))
+            return None, None, None
+        reply, tools = r.text, r.tools
+        tier = r.tier if not r.error else f"error:{r.error}"
+        self.error = r.error
+        if not r.error and len(r.calls) == 1 and r.calls[0][0] == "alchemos" and not _refused(tools):
+            self._resolved = (r.calls[0][1], r.calls[0][2])
+        self._record_external(r.calls)
+        if d and not r.error:
+            self._learn(text, d, r)
+        if llm_fut is not None:
+            self.llm.compare_later(llm_fut, r)
+        return reply, tools, tier
+
+    def _record_external(self, calls):
+        """Claude's writes on the other MCP servers go into the action history too (the alchemos server records its
+        own): a calendar change can be undone (its own undo), a sent message or any other write can't."""
+        pols = getattr(self.brain, "policies", None) or {}
+        for server, tool, args in calls or []:
+            if server == "alchemos":
+                continue
+            pol = pols.get(server) or {}
+            if tool in (pol.get("read_tools") or []) or re.match(r"(?:read|list|get|find|search)_", tool) \
+                    or tool.endswith(("_today", "_next", "_upcoming", "_summary", "_search", "_pending")):
+                continue
+            undo = {"tool": "_u_calendar", "args": {}} if server == "google" and tool.startswith("calendar_") else None
+            why = "" if undo else "sent" if re.search(r"send|reply|forward|message|email|post", tool) else "external"
+            try:
+                A.record(tool, args, undo=undo, why_not=why)
+            except OSError as e:
+                log(f"ORRIN: action history: {e}")
+
+    def _note_turn(self, text, tier, reply, wall):
+        """What the next request needs to know to be a correction of this one."""
+        try:
+            acted = bool(H.since(wall))
+        except OSError:
+            acted = False
+        self.last_turn = {"text": text, "ts": time.monotonic(), "wall": wall, "tier": tier, "acted": acted,
+                          "question": "?" in (reply or ""), "resolved": self._resolved}
+
+    # ── undo and corrections (docs/stage2-plan.md §1-3) ──
+    def _undo(self, confirm):
+        """Undo the last action (its own question first for a downloads sort or a calendar change)."""
+        prompt = A.confirmation_prompt("undo_last", {})
+        if prompt and not confirm(prompt):
+            return {"ok": True, "undone": False, "declined": True, "say": "Very well, sir."}
+        self._on_tool(A.tool_label("undo_last", {}))
+        try:
+            return A.TOOLS["undo_last"]() or {}
+        except Exception as e:
+            log(f"ORRIN: undo failed: {type(e).__name__}: {e}")
+            return {"ok": False, "say": "I couldn't put that back, sir."}
+
+    def _fix(self, text, prev, turn, wait, on_sentence, confirm, t0, wall):
+        """A correction of the turn before ("undo", "that's wrong", "no, X", "I said X", "not A, B") → (reply,), or
+        None when it isn't one. The previous action is undone if it can be, the wrong reading is a negative for the
+        router (local actions), "no, X" runs X, and a misheard word is remembered (core/hearing.py)."""
+        from core import corrections as K
+        from core import router_learn as L
+        from core.router_local import clean
+        c = L.correction(clean(text)) if prev else None
+        k = None
+        before = prev["raw"] if prev else (turn or {}).get("text", "")
+        if not c:
+            st = fastpath.match(text, self.last_query)
+            if st and st[0]["tool"] == "undo_last":
+                return None                             # "no, put it back": the fast path's undo says it itself
+            recent = bool(turn and turn["acted"] and not turn["question"] and time.monotonic() - turn["ts"] <= CORRECTION_S)
+            if not (recent or prev):
+                return None
+            k = K.parse(text)
+            if not k or (k[0] == "actually" and not K.close(before, k[1])):
+                return None
+            c = ("wrong", None) if k[0] == "no" else ("meant", k[1])
+        if prev:
+            info = prev["info"]
+            self._bg(lambda: self._outcome(info, "neg", "undo" if c[0] == "undo" else "correction"))
+        tier = "router:correction" if prev else "correction"
+        u = self._undo(confirm)
+        if c[0] != "meant":
+            if u.get("undone"):
+                reply = self._join("My mistake, sir.", "Undone, sir.") if c[0] == "undo" else "Undone. What did you mean, sir?"
+            elif u.get("why_not") or u.get("declined") or (u.get("ok") is False and u.get("say")):
+                reply = u.get("say") or "I can't undo that, sir."
+            elif prev:
+                reply = "My mistake, sir. I won't take those words that way again."
+            else:
+                reply = "What did you mean, sir?"
+            self._last_tools, self._last_tier = ["undo_last()"], tier
+            self._log_action(text, tier, ["undo_last()"], reply, int((time.monotonic() - t0) * 1000))
+            trace.t("correction", kind=c[0], undone=bool(u.get("undone")))
+            self._note_turn(text, tier, reply, wall)
+            return (reply,)
+        x = c[1]
+        a = k[2] if k else None
+        if a and K.resolve(before, x, a) != x:
+            full = K.resolve(before, x, a)              # "not Iron, Argent"
+        elif len(K.words(x)) > 1 and self._whole(x):
+            full = x                                    # X is a whole request of its own ("no, pause the music")
+        else:
+            full = K.resolve(before, x)                 # "no, Iron" after "theme Iren": the word swapped in
+        trace.t("correction", kind="replace", undone=bool(u.get("undone")), text=full)
+        if (mis := K.misheard(before, full)) and not self.dry_run:
+            self._bg(lambda: log(f"  ◇ heard \"{mis[0]}\" for \"{mis[1]}\": {hearing.learn(before, full)}"))
+        explicit = bool(re.search(r"\bi (?:said|meant|asked for|wanted)\b", text, re.I))
+        self._resolved = None
+        reply = self._handle(full, wait, on_sentence, confirm)
+        if reply is None:
+            return (None,)
+        if self._resolved and self.router and not self.dry_run and (prev or explicit or mis or full != x):
+            self._bg(lambda r=self._resolved: self.router.learn(before, r[0], r[1], source="correction"))
+        lead = "That's already sent, sir. I can't take it back." if u.get("why_not") == "sent" else "My mistake, sir."
+        return (self._join(lead, reply),)
+
+    def _whole(self, x):
+        steps = fastpath.match(x, self.last_query)
+        if steps and any(st["tool"] for st in steps):
+            return True
+        d = self.route_local(x)
+        return bool(d and d.path == "local")
+
+    def _join(self, first, then):
+        """Two lines as one reply, each in the persona's words, "sir" at most once."""
+        who = persona.current(self.cfg)
+        a, b = persona.style(first, who), persona.style(then, who)
+        if re.search(r"\bsir\b", b):
+            a = re.sub(r",? sir\b", "", a)
+        return f"{a} {b}".strip()
+
+    def _sure(self, steps, d, confirm):
+        """The confidence check (docs/stage2-plan.md §5): an irreversible action with no question of its own, on words
+        Whisper wasn't sure of → "Did you mean …?" first. False if he said no."""
+        if self.logprob is None or self.logprob >= LOW_LOGPROB or not steps:
+            return True
+        risky = [s for s in steps if s["tool"] and A.irreversible(s["tool"], s["args"])]
+        if not risky:
+            return True
+        from core.router_local import describe
+        what = d.ask if d is not None and d.ask else \
+            "Did you mean " + describe(d.intent, d.slots) + ", sir?" if d is not None and d.intent else \
+            "Did you mean " + A.tool_label(risky[0]["tool"], risky[0]["args"]).lower().replace("→", "").replace("  ", " ") + ", sir?"
+        trace.t("confidence", logprob=self.logprob, tool=risky[0]["tool"])
+        return bool(confirm(what))
 
     # "put music on monitor 2": the screen's panel (set_screen_role) or a widget? Asked once per phrasing;
     # the answer is learned by the router (learned_intents.json), so the same words act straight away next time.
@@ -948,6 +1133,8 @@ class VoiceLoop:
         self.mic = Mic(self.cfg)
         self.paused = False
         self.barge = False
+        self.follow_music = False             # this follow-up window is over music: commands only
+        self.stt_info = {}
         self.last_reminder_check = 0.0
         self.last_academic_check = 0.0
         from collections import deque
@@ -1116,6 +1303,7 @@ class VoiceLoop:
         else:
             raw, info = self.stt.transcribe(audio)
         text = hearing.correct(hearing.strip_wake(raw, anywhere=barged))
+        self.stt_info = info
         trace.t("stt", model=WHISPER_MODEL, audio_s=round(len(audio) / RATE, 2), text=raw,
                 **({"command": text} if text != raw else {}), **info)
         return text, raw
@@ -1491,6 +1679,10 @@ class VoiceLoop:
                     hud.idle()
                 return
             lone_wake = False
+            if kind == "followup" and self.follow_music and not self.j.command_shaped(text):
+                trace.t("idle", why="follow-up over music, not a command", text=text)
+                hud.idle()                           # lyrics, or talk in the room: dropped, nothing said
+                return
             hud.transcript(text)
             # The output opens now (Bluetooth wakes while Orrin thinks); Claude's sentences go
             # into it as they stream in, so the first one plays before the reply is finished.
@@ -1502,7 +1694,8 @@ class VoiceLoop:
                 streamed.append(sentence)
                 if u:
                     u.add(sentence)
-            reply = self.j.handle(text, wait=lambda fut: self.wait(fut, u), on_sentence=on_sentence)
+            reply = self.j.handle(text, wait=lambda fut: self.wait(fut, u), on_sentence=on_sentence,
+                                  logprob=(getattr(self, "stt_info", None) or {}).get("logprob"))
             hud.answering(persona.current(self.cfg))   # "switch to Friday" changed who's talking mid-exchange
             if reply is None:            # interrupted by the wake word: listen afresh
                 if u:
@@ -1536,10 +1729,19 @@ class VoiceLoop:
                     no_speech, kind, pre = NO_SPEECH_TIMEOUT_S, "command", list(self.pre)
                     barged = True
                     continue
+                trace.t("play.end")
             follow = float(self.cfg["orrinFollowup"] or 0)
             if follow <= 0 or persona.canon(reply) in ("Very good, sir.", "You're welcome, sir."):
                 hud.idle()
                 return
+            started = bool(STARTED_MUSIC.search(" ".join(self.j._last_tools or [])))
+            self.follow_music = started or music_playing()
+            if self.follow_music:
+                if not self.cfg["orrinFollowupMusic"]:
+                    trace.t("idle", why="music playing")
+                    hud.idle()
+                    return
+                follow += FOLLOWUP_MUSIC_S if started else 0
             hud.followup()
             self.mic.flush()
             no_speech, kind = follow, "followup"
@@ -1554,6 +1756,10 @@ class VoiceLoop:
             sys.exit(3)
         self.load()
         self.voice.ducker.restore_leftover()      # a previous run stopped mid-reply: music back up
+        try:
+            H.clear()                             # undo covers this session only
+        except OSError as e:
+            log(f"ORRIN: action history: {e}")
 
         def stop(signum=None, frame=None):        # service stop (toggle off, dock change, log-out): music back up
             self.voice.ducker.restore()

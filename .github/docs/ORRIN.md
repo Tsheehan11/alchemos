@@ -42,8 +42,9 @@ to his voice on the fast path, 2–3 s through Claude.
   "Hey Orrin"; follow-ups need no wake word for 8 s. Words base.en keeps mishearing are fixed after
   the fact, only where the misheard word can't be meant (`core/hearing.py`: "Theme item" → "Theme
   Iron", "Dean Argent" → "theme Argent", "suspense system" → "suspend system"). A store for
-  mishearings learned from corrections, `~/.local/share/orrin/heard_pairs.json` (never committed;
-  not filled by the voice loop yet), applies a pair after two confirmations, only between the same neighbouring words: `orrin hearing review`,
+  mishearings learned from corrections, `~/.local/share/orrin/heard_pairs.json` (never committed), gets a
+  pair each time "no, X" swaps one short sound-alike word ("Lights to mosaic." → "No, music."), and applies it
+  after two such corrections, only between the same neighbouring words: `orrin hearing list` (or `review`),
   `orrin hearing forget <id>`, `orrin hearing reset`.
 - **Undo:** "undo that", "put it back", "never mind, change it back" undo the last action of this session
   (the last 10, for 10 minutes, in `$XDG_RUNTIME_DIR/orrin/history.json`; Orrin and its MCP server both
@@ -52,6 +53,14 @@ to his voice on the fast path, 2–3 s through Claude.
   change (those two ask first, and go through the sorter's and the calendar's own undo; "undo the downloads
   sort" by name is still the sorter's). A sent message, an opened app, a screenshot and the like can't be
   undone, and he says so instead of trying.
+- **Corrections:** within a minute of an action, "no, X" / "I said X" / "not A, B" / "wrong, X" undoes it,
+  runs X (or the same request with the misheard word swapped: "theme Iren" + "no, Iron") and answers once
+  ("My mistake. Iron, sir."). A plain "no" undoes it and asks what you meant. After a question, "no" is just
+  an answer. A wrong local action counts against the router's reading of those words.
+- **Confidence check:** "Did you mean …?" comes only before an action that can't be undone and has no
+  question of its own (opening an app, a screenshot, clearing the snow…), when the router is in its
+  "nearly sure" band or Whisper wasn't sure of the words (average logprob under −0.6). Anything undo can put
+  back just runs; writes and sends keep their own spoken yes.
 - **Speech:** text is normalised first (`core/speech.py`: times, dates, units), the first sentence
   plays while the rest render, and stock lines are cached.
 - **Fixed lines vary:** every stock line (confirmations, "didn't catch that", errors, DJ lines) has

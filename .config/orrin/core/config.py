@@ -43,6 +43,7 @@ DEFAULTS = {
     "orrinSpeak": True,                # spoken replies (HUD text either way)
     "orrinDuck": True,                 # lower music while speaking
     "orrinFollowup": 8,                # seconds to listen for a follow-up (0 = off)
+    "orrinFollowupMusic": True,        # follow-ups while music plays: command-shaped only, +2 s after a track starts
     "gameOrrin": True,                 # pause the wake word in combat mode
     "orrinSpeaker": "",                # Bluetooth MAC of a speaker to use when not on headphones; "" = off
     "orrinMic": "auto",                # auto = headset mic while one is plugged in, else the laptop DMIC |

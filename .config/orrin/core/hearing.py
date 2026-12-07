@@ -132,7 +132,7 @@ def correct(text):
 # "Theme, Iren." then "no, theme Iron": the pair (heard "iren", meant "iron", the word before "theme",
 # the word after "") is stored in the data dir next to learned_intents.json (untracked). After the same
 # pair has been confirmed CONFIRMS times, correct() applies it, and only between the same neighbours.
-# `orrin hearing review | forget <id> | reset`.
+# `orrin hearing list | review | forget <id> | reset`.
 CONFIRMS = 2
 MAX_SPAN = 3                 # words on either side of a pair
 MAX_PAIRS = 200
@@ -251,7 +251,7 @@ def reset():
         return n
 
 
-USAGE = """usage: orrin hearing review [--json]     mishearings learned from corrections (active after {n} confirmations)
+USAGE = """usage: orrin hearing list|review [--json]     mishearings learned from corrections (active after {n} confirmations)
        orrin hearing forget <id> [<id> …]
        orrin hearing reset [--yes]""".format(n=CONFIRMS)
 
@@ -259,7 +259,7 @@ USAGE = """usage: orrin hearing review [--json]     mishearings learned from cor
 def cli(argv):
     import sys
     cmd = argv[0] if argv else "review"
-    if cmd == "review":
+    if cmd in ("review", "list"):
         rows = review()
         if "--json" in argv:
             print(json.dumps(rows))
