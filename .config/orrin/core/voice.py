@@ -189,6 +189,8 @@ class Ducker:
                 props = si.get("properties", {})
                 if si.get("corked") or props.get("media.name") in ORRIN_STREAMS or props.get("application.name") == "pw-play":
                     continue
+                if props.get("node.link-group"):     # a filter's own output (the headphone EQ): Orrin's voice
+                    continue                         # goes through it too; the apps feeding it are ducked themselves
                 vols = [v["value"] for v in si.get("volume", {}).values()]
                 if not vols:
                     continue

@@ -225,6 +225,28 @@ AD.move_streams("out", "alsa_output.Speaker__sink")
 check("the EQ's own output is never moved", moved, ["20"])
 AD._json, AD._pactl, AD.subprocess.run = _orig
 
+# the ducker turns the music down, never the EQ's own output (Orrin's voice plays through it too)
+from core import voice as V  # noqa: E402
+ducked = []
+_orig = V.subprocess.run
+
+
+class _P:
+    def __init__(self, out=""):
+        self.stdout, self.returncode = out, 0
+
+
+DUCK_INPUTS = [dict(i, volume={"front-left": {"value": 65536}}) for i in INPUTS]
+V.subprocess.run = lambda cmd, **k: (_P(json.dumps(DUCK_INPUTS)) if cmd[:4] == ["pactl", "-f", "json", "list"]
+                                     else (ducked.append(cmd[2]), _P())[1])
+dk = V.Ducker()
+dk.FILE = TMP / "ducked.json"
+dk.duck(0.3)
+check("ducker: the music through the EQ is turned down", sorted(dk.saved), [20])
+check("ducker: the EQ's own output stream is left alone", "21" in ducked, False)
+dk.restore()
+V.subprocess.run = _orig
+
 # ── the eq tool ──
 calls = []
 _orig = (A._run, A.DRY_RUN)
