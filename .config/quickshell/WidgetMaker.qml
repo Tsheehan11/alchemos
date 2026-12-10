@@ -40,6 +40,7 @@ PanelWindow {
         { t: "weather", g: "\ue30d", n: "WEATHER" },
         { t: "network", g: "\uf1eb", n: "NETWORK" },
         { t: "dj", g: "\uf001", n: "DJ DECK" },
+        { t: "projects", g: "\uf0cb", n: "PROJECTS" },
         { t: "", g: "", n: "MORE…", settings: true }
     ]
     readonly property var minutes: [1, 3, 5, 10, 15, 20, 25, 30, 45, 60, 90, 120]
