@@ -1,5 +1,5 @@
 // ALCHEMOS launcher look (Skin.component("launcherLook"), loaded by Launcher.qml): a summoning circle.
-// The core is an engraved seal (metal rim, the skin's metals turning round it, a hexagram behind the
+// The core is an engraved seal (metal rim, the skin's metals turning round it, a hexagon behind the
 // name); apps are medallions with a brushed-metal rim; branches are engraved channels with gold motes
 // running out along them; dust orbits the core over a turning circle of signs. It opens like a dial
 // unwinding (no overshoot) and fades in, warm and low, where the hologram flickered on.
@@ -144,7 +144,7 @@ Item {
             }
         }
         Rim { anchors.centerIn: parent; d: 150; hot: true }
-        Canvas {         // a hexagram engraved behind the name
+        Canvas {         // a hexagon engraved behind the name
             anchors.centerIn: parent; width: 150; height: 150
             rotation: -look.win.t * 4
             property color m: look.metal
@@ -152,14 +152,12 @@ Item {
             onPaint: {
                 const ctx = getContext("2d"); ctx.reset(); const c = 75, r = 58;
                 ctx.strokeStyle = Theme.css(m, 0.16); ctx.lineWidth = 1;
-                for (const o of [-Math.PI / 2, Math.PI / 2]) {
-                    ctx.beginPath();
-                    for (let k = 0; k <= 3; k++) {
-                        const a = o + k * Math.PI * 2 / 3;
-                        if (k) ctx.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r); else ctx.moveTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
-                    }
-                    ctx.stroke();
+                ctx.beginPath();
+                for (let k = 0; k <= 6; k++) {
+                    const a = -Math.PI / 2 + k * Math.PI / 3;
+                    if (k) ctx.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r); else ctx.moveTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
                 }
+                ctx.stroke();
             }
         }
         Repeater {

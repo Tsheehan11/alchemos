@@ -90,7 +90,7 @@ Singleton {
         return Quickshell.env("HOME") + "/.config/hypr/alchemos-lock-bg-" + screenName + (season ? "-season" : "") + ".png";
     }
     function bgKey(size, main, season) {
-        const k = ["v5", Skin.current, Theme.hex(Theme.primary), Theme.hex(Theme.secondary), Theme.hex(Theme.bg), size, main ? "main" : "other"];
+        const k = ["v6", Skin.current, Theme.hex(Theme.primary), Theme.hex(Theme.secondary), Theme.hex(Theme.bg), size, main ? "main" : "other"];
         if (season) k.push("season:" + Season.activeId);   // a season's lock touch (SkinScene)
         return k.join(" ");
     }

@@ -122,17 +122,15 @@ Item {
                     ctx.strokeStyle = Theme.pc(0.3); ctx.lineWidth = 1.2;
                     ctx.beginPath(); ctx.arc(x, y, 17, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
                 }
-                // hexagram inscribed in the great circle: fire △ and water ▽
+                // a hexagon inscribed in the great circle, its corners on the six signs' seats
                 ctx.strokeStyle = Theme.sc(0.13); ctx.lineWidth = 1.2;
-                for (const off of [-90, 90]) {
-                    ctx.beginPath();
-                    for (let i = 0; i <= 3; i++) {
-                        const a = (off + i * 120) * Math.PI / 180;
-                        const x = cx + Math.cos(a) * (R - 28), y = sy + Math.sin(a) * (R - 28);
-                        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-                    }
-                    ctx.stroke();
+                ctx.beginPath();
+                for (let i = 0; i <= 6; i++) {
+                    const a = (-90 + i * 60) * Math.PI / 180;
+                    const x = cx + Math.cos(a) * (R - 28), y = sy + Math.sin(a) * (R - 28);
+                    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
                 }
+                ctx.stroke();
                 ctx.restore();
                 // the seam's lip: a heavy bevel
                 const lip = ctx.createLinearGradient(0, sy, 0, sy + dir * 22);
