@@ -43,7 +43,9 @@ Singleton {
         path: Quickshell.env("HOME") + "/.config/quickshell/display-profiles.json"
         watchChanges: true
         onFileChanged: reload()
-        onAdapterUpdated: writeAdapter()
+        // Deferred: writeAdapter() run inside this signal drops a var property assigned later in the
+        // same function (applyTheme's followLook came back as the old look, on screen and on disk)
+        onAdapterUpdated: Qt.callLater(file.writeAdapter)
         onLoadFailed: error => writeAdapter()
 
         JsonAdapter {
