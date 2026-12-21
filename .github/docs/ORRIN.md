@@ -121,7 +121,8 @@ fast-path commands (`mcp/audio_devices.py`, also `orrin audio list|output|input`
 is playing with the output and ask "which one?" instead of guessing. "Speaker" means the Google Home
 (connected on demand), "laptop" the built-in speakers / mic. A pick in Settings → AUDIO goes through
 the same code. Your explicit choice wins over the Bluetooth-speaker rule below until a device is
-plugged in or unplugged, and Orrin confirms on the new output.
+plugged in or unplugged, or something else changes the default output (the HDMI auto-switch), and
+Orrin confirms on the new output.
 
 ## Headphone EQ
 

@@ -70,11 +70,22 @@ check("classify usb mic", AD.classify({"name": "alsa_input.usb-JMTek", "properti
 # ── explicit choice: holds while the device set is the same, ends on any change ──
 sig = ["a", "b"]
 AD.signature = lambda: list(sig)
+default = ["alsa_output.Speaker__sink"]
+AD.default_output = lambda: default[0]
 AD.mark_choice("out", "alsa_output.Speaker__sink")
 check("choice holds", AD.explicit_output(), "alsa_output.Speaker__sink")
 sig.append("c")
 check("choice ends on plug", AD.explicit_output(), None)
 check("choice file gone", AD.CHOICE_FILE.exists(), False)
+# the default moved on without a pick (the HDMI auto-switch, or devices that went and came back while Orrin
+# was stopped): the old pick no longer holds Orrin off the room speaker
+AD.mark_choice("out", "alsa_output.Speaker__sink")
+default[0] = "alsa_output.HDMI2__sink"
+check("choice ends when the default moved on", AD.explicit_output(), None)
+check("that choice file gone too", AD.CHOICE_FILE.exists(), False)
+default[0] = ""
+AD.mark_choice("out", "alsa_output.Speaker__sink")
+check("default unreadable: choice holds", AD.explicit_output(), "alsa_output.Speaker__sink")
 
 # ── Orrin's wake-word mic ──
 spec = importlib.util.spec_from_file_location("orrin_main", os.path.join(ROOT, "orrin.py"))

@@ -166,15 +166,23 @@ def mark_choice(direction, name):
         pass
 
 
+def default_output():
+    return _pactl("get-default-sink").strip()
+
+
 def explicit_output(sig=None):
-    """The output he picked himself, if no device has come or gone since; else None (and the choice is dropped)."""
+    """The output he picked himself, if no device has come or gone since and it is still the default; else None
+    (and the choice is dropped). The default check matters because Orrin is stopped while undocked: the device
+    set changes and comes back unseen, and an old pick the HDMI auto-switch has since replaced would keep Orrin
+    off the room speaker for days."""
     try:
         data = json.loads(CHOICE_FILE.read_text())
     except (OSError, ValueError):
         return None
     if not data.get("out"):
         return None
-    if (sig if sig is not None else signature()) != data.get("devices"):
+    now = default_output()
+    if (sig if sig is not None else signature()) != data.get("devices") or (now and now != data["out"]):
         try:
             CHOICE_FILE.unlink()
         except OSError:
