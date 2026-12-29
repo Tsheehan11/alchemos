@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# NetworkManager dispatcher (installed at /etc/NetworkManager/dispatcher.d/no-wait.d/91-alchemos-timezone
+# with a symlink of the same name one level up, root:root 0755; no-wait.d = never delays the network).
+# On connect, asks an IP geolocation service for the timezone and switches if it changed.
+# Skipped while a VPN is up, since the VPN exit's zone would be wrong.
+# Manual check, changes nothing: DRY_RUN=1 91-alchemos-timezone wlan0 up
+export PATH=/usr/bin
+case ${2:-} in
+    up|vpn-down) ;;
+    connectivity-change) [[ ${CONNECTIVITY_STATE:-} == FULL ]] || exit 0 ;;
+    *) exit 0 ;;
+esac
+case ${1:-} in lo|ap0) exit 0 ;; esac
+
+say() { if [[ -n ${DRY_RUN:-} ]]; then echo "$*"; else logger -t alchemos-timezone -- "$*"; fi; }
+vpn_up() { nmcli -t -f TYPE connection show --active | grep -qxE 'vpn|wireguard|tun'; }
+
+if [[ -z ${DRY_RUN:-} ]]; then
+    exec 9>/run/alchemos-timezone.lock
+    flock -w 60 9 || exit 0
+fi
+sleep "${SETTLE:-5}"        # let DNS, and an auto-connecting VPN, come up
+vpn_up && { say "VPN is up: skipped"; exit 0; }
+
+zone=""
+for url in https://ipapi.co/timezone https://ipinfo.io/timezone; do
+    z=$(curl -qfsS --proto '=https' -m 10 --max-filesize 200 "$url" 2>/dev/null) || continue
+    # Only accept a plain Area/City name that this system knows.
+    if [[ $z =~ ^[A-Za-z]+(/[A-Za-z0-9_+-]+){1,2}$ && -f /usr/share/zoneinfo/$z ]]; then zone=$z; break; fi
+done
+[[ -n $zone ]] || { say "no usable answer: timezone left alone"; exit 0; }
+vpn_up && { say "VPN came up during the lookup: skipped"; exit 0; }
+
+now=$(timedatectl show -p Timezone --value)
+[[ $zone == "$now" ]] && { say "already $zone"; exit 0; }
+if [[ -n ${DRY_RUN:-} ]]; then say "would switch $now -> $zone"; exit 0; fi
+timedatectl set-timezone "$zone" && say "switched $now -> $zone"
+exit 0
