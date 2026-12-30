@@ -425,6 +425,23 @@ touched, and nothing outside the folder is.
   fill `dest`), `content` (`fontzip`, `bundle`), `cleanup`, `leftovers`. Your `~/.config/alchemos/sort.json`
   overrides any key (EDIT RULES creates it with a copy of the rules).
 
+## SD card to iPhone
+
+`alchemos-sd` sends photos from a camera's SD card to an iPhone over the local network, with
+[LocalSend](https://localsend.org) on the phone and `localgo` here (`paru -S --needed localgo-bin`). Command line only so far.
+
+- **Set up once:** `localgo config set alias AlchemOS`, open LocalSend on the phone (Receive tab), then
+  `alchemos-sd devices` and `alchemos-sd target set "Phone Name"`. The phone is remembered by its LocalSend
+  fingerprint in `~/.config/alchemos/sd.json` (not in this repo).
+- **Commands:** `alchemos-sd status | devices | target | mount | unmount | list [--latest N] |
+  send FILE… | send --latest N [--dry-run]`.
+- **The card is never written to.** It is mounted read-only, and refused if something else mounted it
+  read-write. Only card readers count; USB sticks are left alone. If your reader isn't recognised, add its
+  `lsusb` id to `sd.json`: `"readers": ["05e3:0749"]`.
+- **RAW + JPG / HEIC pairs** send only the JPG / HEIC; a RAW on its own is sent.
+- **LAN only.** It refuses an address that would go through a router or a VPN, and doesn't scan networks
+  bigger than a /22 (campus Wi-Fi).
+
 ## Headphone EQ
 
 An [AutoEq](https://github.com/jaakkopasanen/AutoEq) correction for the Sony WH-1000XM4 (the oratory1990
