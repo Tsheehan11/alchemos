@@ -12,6 +12,8 @@ ShellRoot {
     readonly property string ipadState: IPad.state
     // started here so the numpad workspace binds follow the setting from login (Numpad.qml)
     readonly property bool numpadOn: Numpad.on
+    // started here so a camera's SD card is noticed from login (Sd.qml)
+    readonly property bool sdCard: Sd.card !== null
 
     // Animated hologram background, on every screen
     Variants {
@@ -114,6 +116,10 @@ ShellRoot {
     Variants {
         model: Quickshell.screens
         ControlCenter {}
+    }
+    Variants {                  // the camera's SD card → iPhone (Sd.qml)
+        model: Quickshell.screens
+        SdPicker {}
     }
     Variants {
         model: Quickshell.screens

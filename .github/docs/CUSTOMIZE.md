@@ -428,8 +428,14 @@ touched, and nothing outside the folder is.
 ## SD card to iPhone
 
 `alchemos-sd` sends photos from a camera's SD card to an iPhone over the local network, with
-[LocalSend](https://localsend.org) on the phone and `localgo` here (`paru -S --needed localgo-bin`). Command line only so far.
+[LocalSend](https://localsend.org) on the phone and `localgo` here (`paru -S --needed localgo-bin`).
 
+- **The picker:** put a card in and a "Card detected" notification offers OPEN; also the **SD CARD** tile in the
+  control center (`Super + C`, under MORE until pinned) or `qs ipc call sd open`. Click or `Space` stars a photo or video,
+  `Shift` + click a range (all become what its first one is), arrows move, `Esc` closes. SEND TO IPHONE sends the starred ones
+  (accept on the phone; closing the picker doesn't stop it), KEEP COPIES is the `~/Pictures/Camera` toggle, EJECT
+  makes the card safe to take out.
+- **IPC:** `qs ipc call sd open | close | send | eject | status` (`send`: the starred ones, to the saved phone).
 - **Set up once:** `localgo config set alias AlchemOS`, open LocalSend on the phone (Receive tab), then
   `alchemos-sd devices` and `alchemos-sd target set "Phone Name"`. The phone is remembered by its LocalSend
   fingerprint in `~/.config/alchemos/sd.json` (not in this repo).

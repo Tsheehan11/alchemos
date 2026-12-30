@@ -136,6 +136,8 @@ PanelWindow {
                      sub: !Sort.enabled ? "off" : Sort.paused ? Skin.sortText("tilePaused")
                         : Sort.sortedToday > 0 ? Skin.sortText("today", { n: Sort.sortedToday }) : Skin.sortText("tileOn"),
                      act: () => Sort.togglePause() },
+        // the camera's SD card (Sd.qml): opens the picker
+        sd: { label: Skin.sdText("tile"), on: Sd.items.length > 0, sub: Sd.tileText, failed: Sd.job.state === "failed", act: () => Sd.openPicker() },
         // the other skin, once it's on offer (Skin.switchable; Super+Shift+K does the same)
         skin: { label: "SKIN", on: false, hidden: !Skin.switchable, sub: Skin.labelOf(Skin.current) + " → " + Skin.labelOf(Skin.other),
                 act: () => { LauncherState.closeAll(); Skin.toggle(false); } },

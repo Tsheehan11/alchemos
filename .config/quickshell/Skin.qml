@@ -15,6 +15,7 @@ pragma Singleton
 //   editor              the theme editor's wording (title, buttons, sections, labels)
 //   text.combat         combat (gaming) mode's wording (toast, bar marker, telemetry wall, control tile)
 //   text.sort           the Downloads sorter's toast and control center tile (Sort.qml)
+//   text.sd             the SD card picker, its notification and control center tile (Sd.qml)
 //   hidden              listed in Settings only once skins have been unlocked (the legacy skin)
 //
 //   alchemos   skins/alchemos (this repo; the default)
@@ -87,6 +88,23 @@ Singleton {
                 ram: "MEMORY", ramShared: "SHARED WITH iGPU",
                 fans: "COOLING", noFans: "NO FAN SENSOR",
                 power: "POWER", disk: "GAME DISK // {disk}"
+            },
+            // the camera's SD card (Sd.qml, SdPicker.qml): its notification, the picker, the control center tile, a send's
+            // steps; {label} {n} {phone} {done} {mb} {of} {p}
+            sd: {
+                found: "Card detected", open: "OPEN", title: "SD CARD // {label}", starred: "{n} starred",
+                hint: "CLICK / SPACE STAR   ·   SHIFT-CLICK A RANGE   ·   ESC CLOSE",
+                send: "SEND TO IPHONE", cancel: "CANCEL", eject: "EJECT", keepOn: "KEEP COPIES · ON", keepOff: "KEEP COPIES · OFF",
+                video: "VIDEO", wasSent: "SENT",
+                looking: "Looking for {phone}…", waiting: "Accept on {phone}…", sending: "Sending {done} / {n} · {mb} of {of} MB",
+                copying: "Keeping copies in ~/Pictures/Camera…", sent: "{n} sent to {phone}", missed: "{n} not taken (still starred)",
+                kept: "{n} kept in ~/Pictures/Camera", notKept: "some copies failed", failed: "NOT SENT", stopped: "stopped",
+                noPhone: "no phone saved: open LocalSend on it, then alchemos-sd target set NAME",
+                paused: "Battery below 20 %: thumbnails wait",
+                none: "NO CARD", noneHint: "Put the camera's SD card in the laptop's slot or the dock's reader",
+                reading: "READING THE CARD…", empty: "NO PHOTOS ON THIS CARD", unreadable: "CAN'T READ THE CARD",
+                ejected: "SAFE TO TAKE OUT", ejectedHint: "The card isn't in use any more", again: "READ IT AGAIN",
+                tile: "SD CARD", tileNone: "no card", tileStars: "{n} starred", tileSending: "sending · {p} %"
             },
             // the Downloads sorter (Sort.qml, alchemos-sort): its toast, the control center tile; {n} {dest}
             sort: {
@@ -207,6 +225,7 @@ Singleton {
         out.editor.labels = Object.assign({}, a.editor.labels, (b.editor || {}).labels || {});
         out.text.combat = Object.assign({}, a.text.combat, (b.text || {}).combat || {});      // merged key by key, like editor
         out.text.sort = Object.assign({}, a.text.sort, (b.text || {}).sort || {});
+        out.text.sd = Object.assign({}, a.text.sd, (b.text || {}).sd || {});
         return out;
     }
 
@@ -220,6 +239,12 @@ Singleton {
     // a sorter line (text.sort) with its {fields} filled in
     function sortText(key, fields) {
         let t = String(data.text.sort[key] !== undefined ? data.text.sort[key] : base.text.sort[key] || "");
+        for (const k in fields || {}) t = t.split("{" + k + "}").join(String(fields[k]));
+        return t;
+    }
+    // an SD card line (text.sd) with its {fields} filled in
+    function sdText(key, fields) {
+        let t = String(data.text.sd[key] !== undefined ? data.text.sd[key] : base.text.sd[key] || "");
         for (const k in fields || {}) t = t.split("{" + k + "}").join(String(fields[k]));
         return t;
     }
@@ -257,6 +282,7 @@ Singleton {
         const t = Object.assign({}, base.text, d.text || {});
         t.combat = Object.assign({}, base.text.combat, (d.text || {}).combat || {});
         t.sort = Object.assign({}, base.text.sort, (d.text || {}).sort || {});
+        t.sd = Object.assign({}, base.text.sd, (d.text || {}).sd || {});
         return t;
     }
     function persona(who) { return data.personas[who === "selene" ? "selene" : "orrin"]; }

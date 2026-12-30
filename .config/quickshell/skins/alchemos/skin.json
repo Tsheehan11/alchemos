@@ -137,6 +137,10 @@
         "sort": {
             "toast": "DISTILLED · {n}", "into": "INTO {dest}", "intoMany": "{n} INTO {dest} · +{more}", "trashed": "{n} CAST OFF", "trashedTitle": "THE DROSS · {n}",
             "tile": "DOWNLOADS", "tileOn": "distilling", "tilePaused": "at rest", "today": "{n} distilled today"
+        },
+        "sd": {
+            "title": "THE PLATES // {label}", "starred": "{n} chosen", "reading": "READING THE PLATES…",
+            "copying": "Laying up copies in ~/Pictures/Camera…", "empty": "NO PLATES ON THIS CARD"
         }
     }
 }

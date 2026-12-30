@@ -13,6 +13,7 @@ Singleton {
     property bool settingsOpen: false  // settings screen
     property bool overviewOpen: false  // workspace overview
     property bool powerOpen: false     // power menu
+    property bool sdOpen: false        // SD card picker (Sd.qml)
     property string settingsTab: "NETWORK"
     property string initialQuery: ""
     property real cx: 0                // cursor position (global layout coords)
@@ -21,12 +22,13 @@ Singleton {
     // Radial: grab the cursor position first, then open around it
     function toggle() {
         if (root.open) { root.open = false; return; }
-        root.searchOpen = false;
+        root.searchOpen = false; root.sdOpen = false;
         cursorProc.running = true;
     }
 
     function openSearch(q) {
         root.open = false;
+        root.sdOpen = false;
         root.initialQuery = q || "";
         root.searchOpen = true;
     }
@@ -38,7 +40,7 @@ Singleton {
 
     function openControl() {
         root.open = false;
-        root.searchOpen = false;
+        root.searchOpen = false; root.sdOpen = false;
         root.controlOpen = true;
     }
 
@@ -50,7 +52,7 @@ Singleton {
     function openSettings(tab) {
         root.open = false;
         root.searchOpen = false;
-        root.controlOpen = false;
+        root.controlOpen = false; root.sdOpen = false;
         if (tab) root.settingsTab = tab;
         root.settingsOpen = true;
     }
@@ -62,7 +64,7 @@ Singleton {
 
     function toggleOverview() {
         if (root.overviewOpen) { root.overviewOpen = false; return; }
-        root.open = false; root.searchOpen = false; root.controlOpen = false; root.settingsOpen = false;
+        root.open = false; root.searchOpen = false; root.controlOpen = false; root.settingsOpen = false; root.sdOpen = false;
         OverviewData.refresh(true);  // also logs the opening (journal, alchemos-hud)
         overviewDelay.restart();     // give the window snapshot a moment to arrive
     }
@@ -70,9 +72,11 @@ Singleton {
 
     function togglePower() {
         if (root.powerOpen) { root.powerOpen = false; return; }
-        root.open = false; root.searchOpen = false; root.controlOpen = false; root.settingsOpen = false; root.overviewOpen = false;
+        root.open = false; root.searchOpen = false; root.controlOpen = false; root.settingsOpen = false; root.overviewOpen = false; root.sdOpen = false;
         root.powerOpen = true;
     }
+
+    function openSd() { root.closeAll(); root.sdOpen = true; }
 
     function closeAll() {
         root.powerOpen = false;
@@ -81,6 +85,7 @@ Singleton {
         root.searchOpen = false;
         root.controlOpen = false;
         root.settingsOpen = false;
+        root.sdOpen = false;
     }
 
     Process {
