@@ -413,8 +413,8 @@ def thumbs(serve, emit):
 
     def power():
         while True:
-            low = low_battery()
-            with pause_lock:
+            with pause_lock:                     # read and report in one go, so no thread reports an old reading
+                low = low_battery()
                 if low != paused[0]:
                     paused[0] = low
                     emit({"paused": low})
