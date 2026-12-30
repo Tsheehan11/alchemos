@@ -116,9 +116,9 @@ def downloads(action: Literal["tidy", "status", "find", "undo", "pause", "resume
 
 @mcp.tool(structured_output=False)
 def sd_photos(action: Literal["send", "open", "eject", "status"]) -> str:
-    """The camera's SD card. send: its starred photos and videos to his iPhone ("send my starred photos to my
-    phone"; he accepts on the phone). open: the picker, to look at them and star some. eject: safe to take out.
-    status: how many are on it and starred."""
+    """Photos on the computer and the camera's SD card. send: the starred ones not sent yet to his iPhone ("send my
+    starred photos to my phone"; he accepts on the phone). open: the picker, to look at them and star some. eject:
+    safe to take out. status: how many are on the card, whether they're backed up, how many are starred."""
     return out(A.sd_photos(action))
 
 

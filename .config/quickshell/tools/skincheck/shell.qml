@@ -69,11 +69,16 @@ ShellRoot {
         ["ipad-disconnected-bar", 1600, 34, "Bar.qml", { modelData: root.screenOf(1600, 34) },
             { pre: () => { IPad.on = true; IPad.title = "IPAD · DISCONNECTED"; IPad.label = "LAN";
                            IPad.s = { state: "on", path: "lan", label: "LAN", address: "192.168.1.20", link: "disconnected" }; } }],
-        // the SD card picker (mocks/Sd.qml: drawn test pictures): favourites chosen, mid-send, and with no card
+        // photos (mocks/Sd.qml: drawn test pictures): the grid, a selection mid-send, one photo large, a backup, the folder question, nothing there
         ["sd-picker", 1440, 900, "SdPicker.qml", { modelData: root.screenOf(1440, 900) }, { arm: () => LauncherState.sdOpen = true, settle: 1200 }],
         ["sd-sending", 1440, 900, "SdPicker.qml", { modelData: root.screenOf(1440, 900) },
-            { pre: () => { Sd.sending = true; Sd.progress = 0.42; Sd.jobText = Skin.sdText("sending", { done: 2, n: 5, mb: 13, of: 31 }); }, arm: () => LauncherState.sdOpen = true, settle: 1200 }],
-        ["sd-none", 1440, 900, "SdPicker.qml", { modelData: root.screenOf(1440, 900) }, { pre: () => { Sd.items = []; Sd.card = null; }, arm: () => LauncherState.sdOpen = true }],
+            { pre: () => { Sd.picked = { k2: true, k4: true, k5: true }; Sd.sending = true; Sd.progress = 0.42; Sd.jobText = Skin.sdText("sending", { done: 2, n: 5, mb: 13, of: 31 }); }, arm: () => LauncherState.sdOpen = true, settle: 1200 }],
+        ["sd-large", 1440, 900, "SdPicker.qml", { modelData: root.screenOf(1440, 900) }, { arm: () => { LauncherState.sdOpen = true; Qt.callLater(() => root.sdFrame().open(2)); }, settle: 1200 }],
+        ["sd-backup", 1440, 900, "SdPicker.qml", { modelData: root.screenOf(1440, 900) },
+            { pre: () => { Sd.backingUp = true; Sd.backupProgress = 0.3; Sd.backupText = Skin.sdText("backingUp", { done: 281, n: 934, gb: "2.1", of: "7.0" }); }, arm: () => LauncherState.sdOpen = true, settle: 1200 }],
+        ["sd-move", 1440, 900, "SdPicker.qml", { modelData: root.screenOf(1440, 900) },
+            { pre: () => Sd.picked = { k2: true, k4: true }, arm: () => { LauncherState.sdOpen = true; Qt.callLater(() => root.sdFrame().ask = "move"); }, settle: 1200 }],
+        ["sd-none", 1440, 900, "SdPicker.qml", { modelData: root.screenOf(1440, 900) }, { pre: () => { Sd.all = []; Sd.card = null; Sd.backupText = ""; }, arm: () => LauncherState.sdOpen = true }],
         // Seasons: the WINTER pack on (mocks/Season.qml forced for every "season-" render), in this skin's look
         // combat mode: the toast (on / off), the bar's marker and the telemetry wall, in this skin's wording
         ["combat-toast", 520, 92, "GameToast.qml", { modelData: root.screenOf(520, 92) },
@@ -115,6 +120,7 @@ ShellRoot {
         Sd.reset();
         if (typeof Theme.resetControlCenter === "function") Theme.resetControlCenter();
     }
+    function sdFrame() { const f = o => { if (o.moveRow) return o; for (const c of o.children || []) { const r = f(c); if (r) return r; } return null; }; return f(ld.item); }
     property int i: -1
     property string loading: ""
     function next() {

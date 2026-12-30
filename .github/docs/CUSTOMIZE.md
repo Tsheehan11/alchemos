@@ -428,27 +428,41 @@ touched, and nothing outside the folder is.
 
 ## SD card to iPhone
 
-`alchemos-sd` sends photos from a camera's SD card to an iPhone over the local network, with
-[LocalSend](https://localsend.org) on the phone and `localgo` here (`paru -S --needed localgo-bin`).
+Photos from a camera's SD card: copied to the computer, looked through, and the good ones sent to an iPhone over the
+local network, with [LocalSend](https://localsend.org) on the phone and `localgo` here (`paru -S --needed localgo-bin`).
 
-- **The picker:** put a card in and a "Card detected" notification offers OPEN; also the **SD CARD** tile in the
-  control center (`Super + C`, under MORE until pinned) or `qs ipc call sd open`. Click or `Space` stars a photo or video,
-  `Shift` + click a range (all become what its first one is), arrows move, `Esc` closes. SEND TO IPHONE sends the starred ones
-  (accept on the phone; closing the picker doesn't stop it), KEEP COPIES is the `~/Pictures/Camera` toggle, EJECT
-  makes the card safe to take out.
-- **IPC:** `qs ipc call sd open | close | send | eject | status` (`send`: the starred ones, to the saved phone).
+- **Backup:** when a card goes in, what's new on it is copied to `~/Pictures/Camera/<date taken>/` (photos and
+  videos). Each copy is read back and compared before it gets its name; nothing is overwritten (`A (2).JPG`) or ever
+  deleted. It checks for room first (2 GB stay free), waits on battery below 20 % and goes on where it was after an
+  interruption. Then the picker says "All … backed up · safe to eject". Toggle: AUTO BACKUP in the picker or
+  Settings → SYSTEM → PHOTOS. A photo deleted from the folder is copied again while it's still on the card.
+- **The picker:** from the "Card detected" notification, the **PHOTOS** tile in the control center (`Super + C`,
+  under MORE until pinned) or `qs ipc call sd open`; it works without a card too. Tabs: LIBRARY (everything), SD CARD,
+  FAVOURITES, and one per album.
+- **Look:** click or `Enter` opens a photo large, `←` `→` browse, `Esc` goes back; `Space` or PLAY opens a video in the
+  default player. `R` / `Shift + R` turn it.
+- **Favourites:** the star on a photo or `F`. They're also in `~/Pictures/Camera/Favorites` as copies that take no extra
+  space (btrfs reflinks; hard links on other disks). Removing the star removes only that entry.
+- **Select:** the box on a photo, `Space` or `Ctrl` + click, `Shift` + click for a range, a date's heading for the day,
+  `Ctrl + A` for all. Then send, favourite, turn, or move / copy to an album (a folder in `~/Pictures/Camera`, or a path in
+  your home folder). UNDO MOVE or `Ctrl + Z` puts the last move back. Only the computer's copies are moved or turned.
+- **Turning** changes the orientation tag (JPG) or the track matrix (MOV, MP4), never the picture data or the date. HEIC,
+  PNG and RAW can't be turned here.
+- **Send:** SEND FAVOURITES sends the ones that weren't sent yet, SEND TO IPHONE the selection; accept on the phone. Closing
+  the picker doesn't stop it. Sent ones are marked.
+- **IPC:** `qs ipc call sd open | close | send | eject | backup | status` (`send`: like SEND FAVOURITES).
 - **Set up once:** `localgo config set alias AlchemOS`, open LocalSend on the phone (Receive tab), then
   `alchemos-sd devices` and `alchemos-sd target set "Phone Name"`. The phone is remembered by its LocalSend
   fingerprint in `~/.config/alchemos/sd.json` (not in this repo).
-- **Commands:** `alchemos-sd status | devices | target | mount | unmount | list [--latest N] |
-  star KEY… | unstar KEY… | copy on|off | send FILE… | send --latest N | send --starred [--dry-run]`.
-- **Photos and videos** (JPG, HEIC, PNG, RAW, MOV, MP4). Sent favourites lose their star and are also copied to
-  `~/Pictures/Camera/<date>/` (never over another file); `alchemos-sd copy off` turns that off.
-- **Thumbnails** are kept in `~/.cache/alchemos/sd-thumbs` (at most 300 MB) and wait on battery below 20 %.
+- **Commands:** `alchemos-sd status | devices | target | mount | unmount [--force] | list [--latest N] | library |
+  backup [on|off] | star KEY… | unstar KEY… | move FOLDER KEY… | copy FOLDER KEY… | undo | rotate left|right|half KEY… |
+  send FILE… | send --latest N | send --starred | send --keys KEY… [--dry-run]` (keys: `library --json`).
+- **Thumbnails** are kept in `~/.cache/alchemos/sd-thumbs` (at most 300 MB) and wait on battery below 20 %. Which photo is
+  which is kept in `~/.local/state/alchemos/sd-library.db`, so a photo moved in Dolphin is still known.
 - **The card is never written to.** It is mounted read-only, and refused if something else mounted it
   read-write. Only card readers count; USB sticks are left alone. If your reader isn't recognised, add its
   `lsusb` id to `sd.json`: `"readers": ["05e3:0749"]`.
-- **RAW + JPG / HEIC pairs** send only the JPG / HEIC; a RAW on its own is sent.
+- **RAW + JPG / HEIC pairs:** only the JPG / HEIC is copied and sent; a RAW on its own is too.
 - **LAN only.** It refuses an address that would go through a router or a VPN, and doesn't scan networks
   bigger than a /22 (campus Wi-Fi).
 

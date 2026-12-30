@@ -139,8 +139,9 @@
             "tile": "DOWNLOADS", "tileOn": "distilling", "tilePaused": "at rest", "today": "{n} distilled today"
         },
         "sd": {
-            "title": "THE PLATES // {label}", "starred": "{n} chosen", "reading": "READING THE PLATES…",
-            "copying": "Laying up copies in ~/Pictures/Camera…", "empty": "NO PLATES ON THIS CARD"
+            "title": "THE PLATES // {label}", "tabFav": "THE CHOSEN", "starred": "{n} chosen", "favOn": "★ CHOSEN", "favOff": "☆ CHOOSE",
+            "send": "SEND THE CHOSEN", "reading": "READING THE PLATES…", "none": "NO PLATES YET", "noFav": "NOTHING CHOSEN YET",
+            "backingUp": "Laying up {done} / {n} · {gb} of {of} GB"
         }
     }
 }

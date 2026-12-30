@@ -67,6 +67,19 @@ if [ -f "$sorter" ]; then
     fi
 fi
 
+# Photos (alchemos-sd): generated pictures in temp folders under ~/.cache; every outside command is faked, so no
+# card, network or phone is touched.
+photos=$HOME/.config/alchemos-sd/tests/test_alchemos_sd.py
+if [ -f "$photos" ]; then
+    out=$(timeout 180 python3 -I "$photos" 2>&1); rc=$?
+    if [ $rc -ne 0 ]; then
+        fail+=("$photos"); echo "FAIL alchemos-sd tests (exit $rc)"
+        echo "$out" | grep -E "^FAIL|^ERROR|Error|Traceback" | head -15 | sed 's/^/    /'
+    elif [ "$QUIET" != "-q" ]; then
+        echo "ok   alchemos-sd/tests/test_alchemos_sd.py"
+    fi
+fi
+
 # HUD skins: every installed skin's components and the shared primitives render offscreen without a QML
 # error, and a skin with a baseline (the legacy one) still matches it pixel for pixel. Needs Wayland.
 skins=$HOME/.config/quickshell/tools/skincheck/check_skins.sh
@@ -85,4 +98,4 @@ if [ ${#fail[@]} -ne 0 ]; then
     echo "RED: ${#fail[@]} failing: ${fail[*]}"
     exit 1
 fi
-echo "GREEN: all suites (Orrin + alchemos-ipad + alchemos-sort), the router eval and the skin check pass"
+echo "GREEN: all suites (Orrin + alchemos-ipad + alchemos-sort + alchemos-sd), the router eval and the skin check pass"

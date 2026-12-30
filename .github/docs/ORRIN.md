@@ -141,7 +141,8 @@ outside 0 to 10 ("bass to 20") goes to Claude. If the EQ is off, Orrin says the 
 
 "Send my starred photos to my phone" (asks first, with the count, then you accept on the phone), "open the SD
 card", "eject the SD card": the tool `sd_photos` (router intents `sd.send`, `sd.open`, `sd.eject`), which runs
-`qs ipc call sd …`. With no card in, or nothing starred, he says so. The picker itself: `CUSTOMIZE.md` → SD card to iPhone.
+`qs ipc call sd …`. It sends the starred ones that weren't sent before; with nothing to send, or a backup still
+reading the card, he says so. The picker itself: `CUSTOMIZE.md` → SD card to iPhone.
 
 ## Seasons
 

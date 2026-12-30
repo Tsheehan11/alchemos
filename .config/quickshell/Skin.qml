@@ -89,22 +89,33 @@ Singleton {
                 fans: "COOLING", noFans: "NO FAN SENSOR",
                 power: "POWER", disk: "GAME DISK // {disk}"
             },
-            // the camera's SD card (Sd.qml, SdPicker.qml): its notification, the picker, the control center tile, a send's
-            // steps; {label} {n} {phone} {done} {mb} {of} {p}
+            // photos (Sd.qml, SdPicker.qml): the SD card's notification, the picker, the control center tile, a backup's and a
+            // send's steps; {label} {n} {phone} {done} {mb} {of} {gb} {p} {to}
             sd: {
-                found: "Card detected", open: "OPEN", title: "SD CARD // {label}", starred: "{n} starred",
-                hint: "CLICK / SPACE STAR   ·   SHIFT-CLICK A RANGE   ·   ESC CLOSE",
-                send: "SEND TO IPHONE", cancel: "CANCEL", eject: "EJECT", keepOn: "KEEP COPIES · ON", keepOff: "KEEP COPIES · OFF",
-                video: "VIDEO", wasSent: "SENT",
+                found: "Card detected", foundBackup: "Backing up {n} to the computer", open: "OPEN", title: "PHOTOS // {label}", starred: "{n} favourites",
+                tabLibrary: "LIBRARY", tabCard: "SD CARD", tabFav: "FAVOURITES",
+                hint: "CLICK OPENS   ·   F FAVOURITE   ·   SPACE / CTRL / SHIFT SELECT   ·   R ROTATE",
+                hintBig: "← → BROWSE   ·   F FAVOURITE   ·   R ROTATE   ·   ESC BACK",
+                send: "SEND FAVOURITES", cancel: "CANCEL", eject: "EJECT", ejectAnyway: "STOP BACKUP + EJECT?",
+                backupOn: "AUTO BACKUP · ON", backupOff: "AUTO BACKUP · OFF", retry: "TRY AGAIN", backupNow: "BACK UP NOW", folder: "OPEN FOLDER",
+                selected: "{n} selected", all: "SELECT ALL", clear: "CLEAR", sendPicked: "SEND TO IPHONE", fav: "★ ADD", unfav: "☆ REMOVE",
+                move: "MOVE TO…", copy: "COPY TO…", left: "↺", right: "↻", undo: "UNDO MOVE",
+                moveTitle: "MOVE {n} TO", copyTitle: "COPY {n} TO", album: "album name", go: "OK", back: "CANCEL", play: "PLAY", close: "BACK",
+                favOn: "★ FAVOURITE", favOff: "☆ FAVOURITE",
+                moved: "{n} moved to {to}", copied: "{n} copied to {to}", turned: "{n} turned", undone: "{n} moved back", working: "Working…",
+                onlyCard: "{n} not on the computer yet", cannot: "{n} left as they were",
+                video: "VIDEO", wasSent: "SENT", cardOnly: "CARD ONLY",
+                backupStart: "Checking what's new on the card…", backingUp: "Backing up {done} / {n} · {gb} of {of} GB", backupPaused: "Backup waits: battery below 20 %",
+                backupFailed: "BACKUP STOPPED", backupMissed: "{n} not backed up", safe: "All {n} backed up · safe to eject", notBackedUp: "{n} on the card aren't on the computer yet",
                 looking: "Looking for {phone}…", waiting: "Accept on {phone}…", sending: "Sending {done} / {n} · {mb} of {of} MB",
-                copying: "Keeping copies in ~/Pictures/Camera…", sent: "{n} sent to {phone}", missed: "{n} not taken (still starred)",
-                kept: "{n} kept in ~/Pictures/Camera", notKept: "some copies failed", failed: "NOT SENT", stopped: "stopped",
+                sent: "{n} sent to {phone}", missed: "{n} not taken", failed: "NOT SENT", stopped: "stopped", allSent: "every favourite was sent already · select them to send again",
                 noPhone: "no phone saved: open LocalSend on it, then alchemos-sd target set NAME",
                 paused: "Battery below 20 %: thumbnails wait",
-                none: "NO CARD", noneHint: "Put the camera's SD card in the laptop's slot or the dock's reader",
-                reading: "READING THE CARD…", empty: "NO PHOTOS ON THIS CARD", unreadable: "CAN'T READ THE CARD",
-                ejected: "SAFE TO TAKE OUT", ejectedHint: "The card isn't in use any more", again: "READ IT AGAIN",
-                tile: "SD CARD", tileNone: "no card", tileStars: "{n} starred", tileSending: "sending · {p} %"
+                none: "NO PHOTOS YET", noneHint: "Put the camera's SD card in the laptop's slot or the dock's reader",
+                noFav: "NO FAVOURITES YET", noFavHint: "F or the star on a photo adds it, here and in Pictures/Camera/Favorites",
+                reading: "READING PHOTOS…", unreadable: "CAN'T READ THE PHOTOS",
+                ejected: "SAFE TO TAKE OUT", ejectedHint: "the card isn't in use any more", again: "READ THE CARD AGAIN",
+                tile: "PHOTOS", tileStars: "{n} to send", tileSending: "sending · {p} %", tileBackup: "backing up · {p} %"
             },
             // the Downloads sorter (Sort.qml, alchemos-sort): its toast, the control center tile; {n} {dest}
             sort: {

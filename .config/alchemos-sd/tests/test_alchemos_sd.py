@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """alchemos-sd with every outside command faked: which disks count as a card, read-only or refused, RAW pairs, the
-LAN-only rule, that only the saved fingerprint is ever sent to, thumbnails, stars, and the copies of sent favourites.
+LAN-only rule, that only the saved fingerprint is ever sent to, thumbnails, and the library: backup (same names,
+stopped, bad copy, full disk), favourites, albums with undo, and rotation, on generated files.
 No real card, network or phone is touched.
 Run: python3 -I tests/test_alchemos_sd.py"""
 import importlib.machinery
@@ -14,7 +15,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-TMP = tempfile.TemporaryDirectory(prefix="alchemos-sd-test-")
+_cache = Path.home() / ".cache"           # the disk the library is on (reflinks), not a tmpfs
+_cache.mkdir(exist_ok=True)
+TMP = tempfile.TemporaryDirectory(prefix="alchemos-sd-test-", dir=_cache)
 BASE = Path(TMP.name)
 os.environ["ALCHEMOS_SD_CONFIG"] = str(BASE / "sd.json")
 os.environ["ALCHEMOS_SD_SYS"] = str(BASE / "sys")
@@ -36,6 +39,7 @@ sys.dont_write_bytecode = True
 _l = importlib.machinery.SourceFileLoader("sd", str(Path(__file__).resolve().parent.parent / "alchemos-sd"))
 sd = importlib.util.module_from_spec(importlib.util.spec_from_loader("sd", _l))
 _l.exec_module(sd)
+library = sys.modules["library"]
 
 PHONE = {"alias": "Phone", "ip": "192.168.50.32", "port": 53317, "fingerprint": "AA", "deviceModel": "iPhone", "deviceType": "mobile"}
 
@@ -54,9 +58,10 @@ class Base(unittest.TestCase):
         self.found = [dict(PHONE)]
         self.localgo(0, {"type": "success"})
         (BASE / "localgo.log").unlink(missing_ok=True)
-        for d in ("thumbs", "Camera", "DCIM", "card"):
+        for d in ("thumbs", "Camera", "DCIM", "card", "elsewhere"):
             shutil.rmtree(BASE / d, ignore_errors=True)
-        sd.STATE.unlink(missing_ok=True)
+        for f in [sd.STATE, *BASE.glob("sd-library.db*")]:
+            f.unlink(missing_ok=True)
         for t in ("mmcblk0", "mmcblk1"):
             (BASE / "sys/block" / t / "device").mkdir(parents=True, exist_ok=True)
         (BASE / "sys/block/mmcblk0/device/type").write_text("SD\n")
@@ -102,6 +107,16 @@ class Base(unittest.TestCase):
             os.utime(p, (1750000000 + i, 1750000000 + i))
             out.append(str(p))
         return out
+
+    def card_in(self):
+        """BASE/card is the card in the slot, mounted read-only as far as anyone can tell"""
+        self.disks = [disk("mmcblk0", "mmc", mounts=[str(BASE / "card")])]
+        p = mock.patch.object(sd, "is_ro", return_value=True)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def all(self):
+        return {m["name"]: m for m in sd.collection()}
 
 
 class Card(Base):
@@ -205,6 +220,7 @@ class Thumbs(Base):
         Image.new("RGB", (900, 600), "blue").save(d / "plain.jpg")
         (d / "broken.jpg").write_bytes(b"\xff\xd8 nope")
         self.out = []
+        self.card_in()
 
     def with_exif(self, path, small, turn):
         """a JPG whose EXIF holds an orientation and, in IFD1, a small JPEG, as cameras write it"""
@@ -216,8 +232,7 @@ class Thumbs(Base):
         Image.new("RGB", (1200, 900), "blue").save(path, exif=b"Exif\0\0II*\0" + struct.pack("<I", 8) + ifd0 + ifd1 + small)
 
     def make(self, serve=False, stdin=""):
-        with mock.patch.object(sd, "mount", return_value={"mount": str(BASE / "card")}), mock.patch.object(sys, "stdin", io.StringIO(stdin)), \
-                mock.patch.object(sd.os, "nice"):
+        with mock.patch.object(sys, "stdin", io.StringIO(stdin)), mock.patch.object(sd.os, "nice"):
             sd.thumbs(serve, self.out.append)
         return {m["name"]: m["key"] for m in sd.media(BASE / "card")}
 
@@ -230,7 +245,7 @@ class Thumbs(Base):
             self.assertGreater(f.getpixel((60, 80))[2], 200)
         self.assertFalse((sd.CACHE / f"{k['plain.jpg']}.q.jpg").exists())
         self.assertIn({"key": k["broken.jpg"], "thumb": "none"}, self.out)
-        self.assertEqual(sorted(m["thumb"] for m in sd.listing(BASE / "card")), ["", "full", "full"])
+        self.assertEqual(sorted(m["thumb"] for m in sd.collection()), ["", "full", "full"])
         self.assertEqual(list(sd.CACHE.glob("*.tmp*")), [])
 
     def test_serve_makes_only_what_is_asked(self):
@@ -258,61 +273,417 @@ class Thumbs(Base):
         self.assertEqual(list(sd.CACHE.glob("*.jpg")), [])
 
 
-class Favourites(Base):
+class Sending(Base):
     def setUp(self):
         super().setUp()
         sd.save_config({"target": {"alias": "Phone", "fingerprint": "AA"}})
         self.files("DCIM/100/A.JPG", "DCIM/101/A.JPG", "DCIM/100/B.MOV")
-        self.all = sd.media(BASE / "card")                       # newest first: B.MOV, 101/A, 100/A
-        sd.set_stars([m["key"] for m in self.all[:2]], True)
-        self.items = sd.listing(BASE / "card")
+        self.card_in()
+        self.items = sd.collection()                             # newest first: B.MOV, 101/A, 100/A
+        sd.favourite([m["key"] for m in self.items[:2]], True)
 
     def done(self, *names):
         return [{"type": "file_complete", "file": n} for n in names]
 
     def test_stars(self):
-        self.assertEqual([m["star"] for m in self.items], [True, True, False])
-        sd.set_stars([self.items[0]["key"], "unknown"], False)
-        self.assertEqual([m["star"] for m in sd.listing(BASE / "card")], [False, True, False])
+        self.assertEqual([m["star"] for m in sd.collection()], [True, True, False])
+        sd.favourite([self.items[0]["key"], "unknown"], False)
+        self.assertEqual([m["star"] for m in sd.collection()], [False, True, False])
 
-    def test_sent_favourites_are_kept_and_unstarred(self):
+    def test_sent_ones_are_marked_and_stay_favourites(self):
         self.localgo(0, *self.done("B.MOV", "A.JPG", "A.JPG"), {"type": "success"})
         steps = []
-        r = sd.send_card(self.items, steps.append)
-        self.assertEqual((r["count"], r["missed"], r["copied"]), (3, 0, 2))      # the unstarred one isn't copied
-        day = self.items[0]["date"]
-        self.assertEqual(sorted(p.name for p in (BASE / "Camera" / day).iterdir()), ["A.JPG", "B.MOV"])
-        after = sd.listing(BASE / "card")
-        self.assertEqual(([m["star"] for m in after], [m["sent"] for m in after]), ([False] * 3, [True] * 3))
-        self.assertEqual([s["state"] for s in steps][:2] + [steps[-1]["state"]], ["looking", "waiting", "copying"])
+        r = sd.send_items(self.items, steps.append)
+        self.assertEqual((r["count"], r["missed"]), (3, 0))
+        after = sd.collection()
+        self.assertEqual(([m["star"] for m in after], [m["sent"] for m in after]), ([True, True, False], [True] * 3))
+        self.assertEqual([s["state"] for s in steps][:2], ["looking", "waiting"])
         self.assertEqual([s["sent"] for s in steps if s["state"] == "sending"][-1], sum(m["size"] for m in self.items))
-
-    def test_copies_never_overwrite(self):
-        m = self.items[0]
-        self.assertTrue(sd.keep_copy(m))
-        self.assertFalse(sd.keep_copy(m))                                       # already there
-        dest = BASE / "Camera" / m["date"] / m["name"]
-        dest.write_text("something else")
-        self.assertTrue(sd.keep_copy(m))
-        self.assertEqual(dest.read_text(), "something else")
-        self.assertEqual((dest.parent / "B (2).MOV").stat().st_size, m["size"])
-
-    def test_copy_can_be_off(self):
-        sd.save_config({**sd.config(), "copy": False})
-        self.localgo(0, *self.done("B.MOV", "A.JPG", "A.JPG"), {"type": "success"})
-        self.assertEqual(sd.send_card(self.items)["copied"], 0)
-        self.assertFalse((BASE / "Camera").exists())
 
     def test_only_what_arrived_counts(self):
         self.localgo(1, *self.done("B.MOV", "A.JPG"), {"type": "error", "error": "connection lost"})
-        r = sd.send_card(self.items)                                            # which A.JPG arrived isn't known
+        r = sd.send_items(self.items)                                           # which A.JPG arrived isn't known
         self.assertEqual((r["count"], r["missed"]), (1, 2))
-        self.assertEqual([m["star"] for m in sd.listing(BASE / "card")], [False, True, False])
+        self.assertEqual([m["sent"] for m in sd.collection()], [True, False, False])
+
+    def test_favourites_go_once(self):
+        self.localgo(0, *self.done("B.MOV", "A.JPG"), {"type": "success"})
+        with mock.patch("builtins.print"):
+            sd.main(["send", "--starred"])
+            self.assertEqual(self.sent()[0].count("--file"), 2)
+            with self.assertRaisesRegex(sd.Fail, "sent already"):
+                sd.main(["send", "--starred"])
+            sd.main(["send", "--keys", self.items[0]["key"]])                   # picked by hand: again
+        self.assertEqual(len(self.sent()), 2)
 
     def test_one_send_at_a_time(self):
         with sd.lock("send"), self.assertRaisesRegex(sd.Fail, "busy"):
-            sd.send_card(self.items)
+            sd.send_items(self.items)
         self.assertEqual(self.sent(), [])
+
+
+def jpg(path, taken="2026:01:02 23:30:00", turn=1, colour="red", size=(90, 60)):
+    """left half in colour, right half white; turn None: EXIF without the orientation tag, taken None: no EXIF"""
+    from PIL import Image
+    path.parent.mkdir(parents=True, exist_ok=True)
+    im = Image.new("RGB", size, "white")
+    im.paste(colour, (0, 0, size[0] // 2, size[1]))
+    e = Image.Exif()
+    if turn:
+        e[0x0112] = turn
+    if taken:
+        e[0x010f] = "TESTCAM"
+        e.get_ifd(0x8769)[0x9003] = taken
+        im.save(path, quality=95, exif=e)
+    else:
+        im.save(path, quality=95)
+    os.utime(path, (1767400000, 1767400000))
+    return path
+
+
+def pixels(path):
+    """the stored picture, without its orientation"""
+    from PIL import Image
+    with Image.open(path) as im:
+        return im.size, im.tobytes()
+
+
+def upright(path):
+    from PIL import Image, ImageOps
+    with Image.open(path) as im:
+        return ImageOps.exif_transpose(im)
+
+
+class Backup(Base):
+    def setUp(self):
+        super().setUp()
+        self.d = BASE / "card/DCIM/100"
+        self.a = jpg(self.d / "A.JPG")
+        self.b = jpg(self.d / "B.JPG", "2025:12:24 10:00:00", colour="blue")
+        self.a2 = jpg(BASE / "card/DCIM/101/A.JPG", colour="green")             # same name and day, another picture
+        self.card_in()
+        self.lib = BASE / "Camera"
+        self.before = self.card()
+
+    def card(self):
+        return {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in (BASE / "card").rglob("*") if p.is_file()}
+
+    def tearDown(self):
+        self.assertEqual(self.card(), self.before)              # whatever happened, the card is as it was
+
+    def names(self):
+        return sorted(str(p.relative_to(self.lib)) for p in self.lib.rglob("*") if p.is_file())
+
+    def test_by_date_taken_without_overwriting(self):
+        old = self.lib / "2025-12-24/B.JPG"
+        old.parent.mkdir(parents=True)
+        old.write_bytes(b"mine")
+        out = []
+        r = sd.backup(out.append)
+        self.assertEqual((r["new"], r["already"], r["failed"]), (3, 0, []))
+        self.assertEqual(self.names(), ["2025-12-24/B (2).JPG", "2025-12-24/B.JPG", "2026-01-02/A (2).JPG", "2026-01-02/A.JPG"])
+        self.assertEqual(old.read_bytes(), b"mine")
+        copies = {p.read_bytes() for p in self.lib.rglob("*.JPG")}
+        self.assertTrue({p.read_bytes() for p in (self.a, self.b, self.a2)} <= copies)
+        self.assertEqual((self.lib / "2026-01-02/A.JPG").stat().st_mtime, 1767400000)
+        self.assertEqual((out[0]["count"], out[-1]["done"]), (3, 3))
+        r = sd.backup()
+        self.assertEqual((r["new"], r["already"]), (0, 3))
+        items = sd.collection()
+        self.assertEqual(len(items), 4)                                         # each once, card and computer together
+        self.assertEqual(sum(m["card"] and m["local"] for m in items), 3)
+        self.assertTrue(all(m["path"].startswith(str(self.lib)) for m in items))
+
+    def test_the_key_stays_so_stars_and_sent_do(self):
+        k = {m["path"]: m["key"] for m in sd.collection()}
+        sd.favourite([k[str(self.b)]], True)                                    # starred before it was backed up
+        self.assertFalse((self.lib / "Favorites").exists())
+        sd.backup()
+        self.assertEqual({m["key"] for m in sd.collection()}, set(k.values()))
+        self.assertEqual([p.name for p in (self.lib / "Favorites").iterdir()], ["B.JPG"])
+
+    def test_same_file_already_there_is_taken_over(self):
+        there = self.lib / "2026-01-02/A.JPG"
+        there.parent.mkdir(parents=True)
+        shutil.copy2(self.a, there)
+        sd.collection()                                                         # it has an id of its own by now
+        r = sd.backup()
+        self.assertEqual((r["new"], r["adopted"]), (2, 1))
+        self.assertEqual(len(sd.collection()), 3)
+
+    def test_stopped_in_the_middle(self):
+        real, n = library.sha, []
+
+        def dies(p, fresh=False):
+            n.append(p)
+            if len(n) == 2:
+                raise KeyboardInterrupt
+            return real(p, fresh)
+        with mock.patch.object(library, "sha", dies), self.assertRaises(KeyboardInterrupt):
+            sd.backup()
+        self.assertEqual(len(self.names()), 1)                                  # no half file under any name
+        (self.lib / "2026-01-02").mkdir(exist_ok=True)
+        (self.lib / "2026-01-02/.A.JPG.sdpart").write_bytes(b"half")            # as after a power cut
+        r = sd.backup()
+        self.assertEqual((r["new"], r["already"]), (2, 1))
+        self.assertEqual(self.names(), ["2025-12-24/B.JPG", "2026-01-02/A (2).JPG", "2026-01-02/A.JPG"])
+
+    def test_power_cut_after_the_name_before_the_index(self):
+        with mock.patch.object(library.Library, "done", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            sd.backup()
+        self.assertEqual(len(self.names()), 1)
+        r = sd.backup()
+        self.assertEqual((r["new"], r["adopted"], len(self.names())), (2, 1, 3))
+
+    def test_a_copy_that_differs_never_gets_its_name(self):
+        real = library.sha
+        with mock.patch.object(library, "sha", lambda p, fresh=False: "bad" if fresh and ".B.JPG" in str(p) else real(p)):
+            r = sd.backup()
+        self.assertEqual((r["new"], len(r["failed"])), (2, 1))
+        self.assertIn("doesn't match", r["failed"][0])
+        self.assertNotIn("B.JPG", " ".join(self.names()))
+        self.assertFalse(self.all()["B.JPG"]["local"])
+        self.assertEqual(sd.backup()["new"], 1)
+
+    def test_not_enough_room(self):
+        with mock.patch.object(library.Library, "free", return_value=library.SPARE + 100), self.assertRaisesRegex(sd.Fail, "not enough room"):
+            sd.backup()
+        self.assertEqual(self.names(), [])
+
+    def test_disk_full_on_the_way(self):
+        real, n = library.os.fsync, []
+
+        def full(fd):
+            n.append(fd)
+            if len(n) == 3:
+                raise OSError(library.errno.ENOSPC, "No space left on device")
+            return real(fd)
+        with mock.patch.object(library.os, "fsync", full), self.assertRaisesRegex(sd.Fail, "disk is full: 1 of 3"):
+            sd.backup()
+        self.assertEqual(len(self.names()), 1)
+        self.assertEqual(sd.backup()["new"], 2)
+
+    def test_card_pulled_out(self):
+        real = library.Library.copy_in
+
+        def pulled(lib, m, *a):
+            if m["path"] == str(self.b):
+                self.disks = []
+                raise OSError(5, "Input/output error")
+            return real(lib, m, *a)
+        with mock.patch.object(library.Library, "copy_in", pulled), self.assertRaisesRegex(sd.Fail, "taken out"):
+            sd.backup()
+
+    def test_waits_on_a_low_battery(self):
+        out, low = [], [True, True, False]
+        with mock.patch.object(sd, "low_battery", lambda: low.pop(0) if low else False), mock.patch.object(sd.time, "sleep"):
+            sd.backup(out.append)
+        self.assertEqual([e["paused"] for e in out if "paused" in e], [True, False])
+
+    def test_shifted_card_times_are_not_new_photos(self):
+        sd.backup()
+        m = sd.media(BASE / "card")
+        for x in m:
+            x["key"] = "other-" + x["key"]
+        r = sd.library().backup(m)
+        self.assertEqual((r["new"], r["already"]), (0, 3))
+
+    def test_eject_waits_for_it(self):
+        with sd.lock("backup"), self.assertRaisesRegex(sd.Fail, "still backing up"):
+            sd.unmount()
+        self.assertFalse([c for c in self.calls if c[0] == "udisksctl"])
+
+
+class Albums(Backup):
+    """also: everything Backup checks still holds when it's run from here"""
+    def setUp(self):
+        super().setUp()
+        self.day = self.lib / "2026-01-02"
+
+    def go(self):
+        sd.backup()
+        self.k = {m["name"]: m["key"] for m in sd.collection()}
+        return sd.library()
+
+    def test_move_and_undo(self):
+        lib = self.go()
+        (self.lib / "Trip").mkdir()
+        (self.lib / "Trip/A.JPG").write_bytes(b"other")
+        r = lib.move([self.k["A.JPG"], self.k["B.JPG"], "unknown"], "Trip")
+        self.assertEqual((r["count"], r["missing"]), (2, 1))
+        self.assertEqual(self.names(), ["2026-01-02/A (2).JPG", "Trip/A (2).JPG", "Trip/A.JPG", "Trip/B.JPG"])
+        self.assertEqual((self.lib / "Trip/A.JPG").read_bytes(), b"other")
+        m = {x["key"]: x for x in sd.collection()}
+        self.assertEqual((m[self.k["B.JPG"]]["album"], m[self.k["B.JPG"]]["date"]), ("Trip", "2025-12-24"))
+        self.assertEqual(sd.backup()["new"], 0)                                 # moved isn't missing
+        self.assertEqual(lib.albums(), ["Trip"])
+        self.assertEqual(lib.undo(), {"count": 2, "missing": 0})
+        self.assertEqual(self.names(), ["2025-12-24/B.JPG", "2026-01-02/A (2).JPG", "2026-01-02/A.JPG", "Trip/A.JPG"])
+        with self.assertRaisesRegex(sd.Fail, "nothing to undo"):
+            lib.undo()
+
+    def test_undo_when_the_old_name_is_taken(self):
+        lib = self.go()
+        lib.move([self.k["B.JPG"]], "Trip")
+        (self.lib / "2025-12-24").mkdir(exist_ok=True)
+        (self.lib / "2025-12-24/B.JPG").write_bytes(b"new")
+        lib.undo()
+        self.assertEqual((self.lib / "2025-12-24/B.JPG").read_bytes(), b"new")
+        self.assertEqual((self.lib / "2025-12-24/B (2).JPG").read_bytes(), self.b.read_bytes())
+
+    def test_moved_or_renamed_elsewhere_is_still_known(self):
+        self.go()
+        (self.lib / "By hand").mkdir()
+        (self.lib / "2025-12-24/B.JPG").rename(self.lib / "By hand/Best.JPG")
+        m = {x["key"]: x for x in sd.collection()}
+        self.assertEqual(m[self.k["B.JPG"]]["path"], str(self.lib / "By hand/Best.JPG"))
+        self.assertEqual(sd.backup()["new"], 0)
+
+    def test_folder_outside_the_library(self):
+        lib = self.go()
+        with mock.patch.object(library.Path, "home", return_value=BASE):
+            lib.move([self.k["B.JPG"]], str(BASE / "elsewhere/x"))
+            self.assertTrue((BASE / "elsewhere/x/B.JPG").exists())
+            self.assertEqual(sd.backup()["new"], 0)
+            self.assertTrue(self.all()["B.JPG"]["local"])
+            for bad in ("", "  ", "../up", "/etc/x", ".hidden", "Favorites", "Favorites/x"):
+                with self.assertRaises(sd.Fail, msg=bad):
+                    lib.move([self.k["A.JPG"]], bad)
+        self.assertTrue((self.day / "A.JPG").exists())
+
+    def test_card_only_photos_are_not_moved_or_turned(self):
+        k = [m["key"] for m in sd.collection()]
+        lib = sd.library()
+        self.assertEqual((lib.move(k, "Trip")["missing"], lib.rotate(k, 1)["missing"], lib.copy(k, "Trip")["missing"]), (3, 3, 3))
+        self.assertFalse((self.lib / "Trip").exists())
+
+    def test_copy_leaves_the_original(self):
+        lib = self.go()
+        lib.copy([self.k["B.JPG"]], "Best")
+        lib.copy([self.k["B.JPG"]], "Best")
+        self.assertEqual([n for n in self.names() if "B" in n], ["2025-12-24/B.JPG", "Best/B (2).JPG", "Best/B.JPG"])
+        self.assertEqual({m["album"] for m in sd.collection()}, {"", "Best"})
+
+    def test_deleted_on_the_computer_comes_back_from_the_card(self):
+        self.go()
+        (self.lib / "2025-12-24/B.JPG").unlink()
+        self.assertFalse(self.all()["B.JPG"]["local"])
+        self.assertEqual(sd.backup()["new"], 1)
+
+
+class Favourites(Backup):
+    def fav(self):
+        f = self.lib / "Favorites"
+        return sorted(p.name for p in f.iterdir()) if f.exists() else []
+
+    def test_folder_follows_the_star(self):
+        for links in (False, True):                                             # reflinks, and a disk without them
+            with self.subTest(links=links), mock.patch.object(library, "reflink", (lambda a, b: False) if links else library.reflink):
+                sd.backup()
+                ks = [m["key"] for m in sd.collection()]
+                sd.favourite(ks, True)
+                sd.favourite(ks, True)
+                self.assertEqual(self.fav(), ["A (2).JPG", "A.JPG", "B.JPG"])
+                self.assertEqual(len(self.fav()), 3)
+                self.assertEqual(len(sd.collection()), 3)                       # not listed a second time
+                (self.lib / "Favorites" / self.fav()[-1]).rename(self.lib / "Favorites/Renamed.JPG")
+                (self.lib / "Favorites/mine.txt").write_text("x")
+                sd.favourite(ks, False)
+                self.assertEqual(self.fav(), ["mine.txt"])
+                (self.lib / "Favorites/mine.txt").unlink()
+                self.assertEqual(len([p for p in self.lib.rglob("*.JPG")]), 3)  # the originals
+
+    def test_a_changed_one_is_left(self):
+        sd.backup()
+        k = self.all()["B.JPG"]["key"]
+        sd.favourite([k], True)
+        (self.lib / "Favorites/B.JPG").write_bytes(b"edited by hand")
+        self.assertNotEqual((self.lib / "2025-12-24/B.JPG").read_bytes(), b"edited by hand")
+        sd.favourite([k], False)
+        self.assertEqual(self.fav(), ["B.JPG"])
+
+
+class Rotation(Base):
+    def setUp(self):
+        super().setUp()
+        self.lib = BASE / "Camera"
+        self.day = self.lib / "2026-01-02"
+
+    def turn(self, p, quarter):
+        k = next(m["key"] for m in sd.collection() if m["path"] == str(p))
+        r = sd.library().rotate([k], quarter)
+        return r
+
+    def test_every_orientation(self):
+        from PIL import Image
+        for t in (*range(1, 9), None):
+            for taken in ("2026:01:02 23:30:00", None):
+                if taken is None and t is not None:
+                    continue
+                for q in (1, 2, 3):
+                    with self.subTest(turn=t, exif=bool(taken), quarter=q):
+                        p = jpg(self.day / f"T{t}{q}{bool(taken)}.JPG", taken, t)
+                        want = upright(p).rotate(-90 * q, expand=True)
+                        stored, first = pixels(p), sd.collection()
+                        self.assertEqual(self.turn(p, q)["count"], 1)
+                        self.assertEqual(pixels(p), stored)                     # the same picture data
+                        got = upright(p)
+                        self.assertEqual((got.size, got.getpixel((5, 5)), got.getpixel((got.width - 6, got.height - 6))),
+                                         (want.size, want.getpixel((5, 5)), want.getpixel((want.width - 6, want.height - 6))))
+                        self.assertEqual(p.stat().st_mtime, 1767400000)
+                        if taken:
+                            self.assertEqual(library.taken_of(p, 0), "2026-01-02 23:30:00")
+                            with Image.open(p) as im:
+                                self.assertEqual(im.getexif()[0x010f], "TESTCAM")
+                        self.assertEqual(self.turn(p, 4 - q)["count"], 1)
+                        self.assertEqual(pixels(p), stored)
+                        after = next(m for m in sd.collection() if m["path"] == str(p))
+                        self.assertEqual((after["key"], after["pic"]),
+                                         (next(m["key"] for m in first if m["path"] == str(p)), after["key"] + "-2"))
+                        p.unlink()
+
+    def test_favourite_is_turned_too(self):
+        p = jpg(self.day / "A.JPG")
+        k = sd.collection()[0]["key"]
+        sd.favourite([k], True)
+        sd.library().rotate([k], 1)
+        f = self.lib / "Favorites/A.JPG"
+        self.assertEqual((library.exif(f)["turn"], f.read_bytes()), (6, p.read_bytes()))
+        self.assertEqual([x.name for x in (self.lib / "Favorites").iterdir()], ["A.JPG"])
+
+    def test_video(self):
+        import subprocess
+        self.day.mkdir(parents=True)
+        for ext in ("mov", "mp4"):
+            p = self.day / f"V.{ext}"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x90:rate=5:duration=1", "-pix_fmt", "yuv420p",
+                            "-metadata", "creation_time=2026-01-02T20:00:00Z", str(p)], check=True)
+            probe = lambda: subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream_side_data=rotation", "-of", "csv=p=0", str(p)],
+                                           capture_output=True, text=True).stdout.strip().strip(",")
+            frames = lambda: subprocess.run(["ffmpeg", "-v", "error", "-noautorotate", "-i", str(p), "-f", "md5", "-"], capture_output=True).stdout
+            before = frames()
+            self.assertEqual(library.taken_of(p, 0), "2026-01-02 20:00:00")
+            for want in ("-90", "-180", "90", ""):
+                self.assertEqual(self.turn(p, 1)["count"], 1)
+                self.assertIn(probe(), (want, want.replace("-180", "180"), "0" if not want else want))
+                self.assertEqual(frames(), before)
+
+    def test_what_cannot_be_turned_is_left(self):
+        self.day.mkdir(parents=True)
+        for n in ("a.HEIC", "b.NEF", "c.JPG", "d.MOV"):
+            (self.day / n).write_bytes(b"not really one")
+        r = sd.library().rotate([m["key"] for m in sd.collection()], 1)
+        self.assertEqual((r["count"], len(r["failed"])), (0, 4))
+        self.assertEqual({p.read_bytes() for p in self.day.iterdir()}, {b"not really one"})
+
+    def test_a_turned_photo_is_not_new_and_is_what_gets_sent(self):
+        jpg(BASE / "card/DCIM/A.JPG")
+        self.card_in()
+        sd.backup()
+        m = sd.collection()[0]
+        sd.library().rotate([m["key"]], 1)
+        self.assertEqual((sd.backup()["new"], len(sd.collection())), (0, 1))
+        self.assertEqual(library.exif(sd.collection()[0]["path"])["turn"], 6)
 
 
 class Phone(Base):

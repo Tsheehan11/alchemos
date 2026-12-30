@@ -1028,6 +1028,8 @@ PanelWindow {
 
                     DownloadsSettings { width: parent.width }     // the Downloads sorter (Sort.qml)
 
+                    PhotoSettings { width: parent.width }         // the camera card's backup (Sd.qml)
+
                     Text { text: "CONFIG"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
                     Row {
                         spacing: 10

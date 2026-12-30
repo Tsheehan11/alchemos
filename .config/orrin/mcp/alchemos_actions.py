@@ -757,7 +757,8 @@ def clear_snow():
 
 # ── the camera's SD card → iPhone (the HUD's Sd.qml, alchemos-sd) ──
 SD_ACTIONS = ["send", "open", "eject", "status"]
-_SD_WHY = {"no card": "There's no SD card in, sir.", "nothing starred": "Nothing is starred on the card, sir. Shall I open it?",
+_SD_WHY = {"no card": "There's no SD card in, sir.", "nothing starred": "Nothing is starred yet, sir. Shall I open your photos?",
+           "all sent": "Your starred ones are all on your phone already, sir.", "still backing up": "I'm still copying from it, sir.",
            "no phone saved": "I don't have your phone saved for that yet, sir.", "already sending": "Those are already on their way, sir.",
            "still sending": "I'm still sending from it, sir."}
 
@@ -768,14 +769,17 @@ def _sd_status():
 
 @safe
 def sd_photos(action):
-    """The camera's SD card: send = its starred photos and videos to his iPhone over the local network (he accepts
-    on the phone), open = the picker (to star them), eject = make the card safe to take out, status."""
+    """Photos, on the computer and the camera's SD card: send = the starred ones not sent yet to his iPhone over the
+    local network (he accepts on the phone), open = the picker (to look and star), eject = make the card safe to take
+    out, status."""
     action = _choice(action, SD_ACTIONS, "action")
     if action == "status":
         st = _sd_status()
         if not st.get("card"):
             return {"ok": bool(st), "say": _SD_WHY["no card"] if st else "The desktop isn't answering, sir."}
-        return {**st, "say": f"{st.get('photos', 0)} photos and {st.get('videos', 0)} videos on the card, {st.get('starred', 0)} starred, sir."}
+        left = int(st.get("not_backed_up") or 0)
+        return {**st, "say": f"{st.get('photos', 0)} photos and {st.get('videos', 0)} videos on the card, "
+                             + (f"{left} still to copy, sir." if left else "all on the computer, sir.")}
     if DRY_RUN:
         return {"ok": True, "dry_run": True, "would": f"sd card: {action}"}
     r = _qs_json("sd", action)
@@ -1940,7 +1944,7 @@ def confirmation_prompt(tool, args):
         n = downloads_pending()
         return f"Sort {n} file{'s' if n != 1 else ''} out of your downloads, sir?" if n else None
     if tool == "sd_photos" and str(a.get("action", "")).lower() == "send":
-        n = int(_sd_status().get("starred") or 0)
+        n = int(_sd_status().get("unsent") or 0)
         return f"Send {n} starred {'photo' if n == 1 else 'photos'} to your phone, sir?" if n else None   # none: it says so
     if tool == "cancel_reminder":
         return "Cancel that reminder, sir?"
