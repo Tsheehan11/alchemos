@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""alchemos-sd: photos from a camera's SD card (or any files) to the iPhone, over the local network.
+"""alchemos-sd: photos and videos from a camera's SD card (or any files) to the iPhone, over the local network.
 
   alchemos-sd status [--json]              card, saved phone, network
   alchemos-sd devices [--json]             LocalSend devices on this network
   alchemos-sd target [show | set NAME | clear]   the phone photos go to (its LocalSend app must be open to set it)
   alchemos-sd mount | unmount              the card, always read-only
-  alchemos-sd list [--json] [--latest N]   photos on the card, newest first
-  alchemos-sd send FILE... | --latest N    send to the saved phone
+  alchemos-sd list [--json] [--latest N]   photos and videos on the card, newest first
+  alchemos-sd star | unstar KEY...         mark favourites (KEY: from list --json); the HUD's picker does this
+  alchemos-sd send FILE... | --latest N | --starred    send to the saved phone
                    [--dry-run]             say what would be sent, send nothing
+                   [--json]                progress as JSON lines
+  alchemos-sd copy [on | off]              also keep sent favourites in ~/Pictures/Camera/<date>/ (default on)
+  alchemos-sd thumbs [--serve]             fill the thumbnail cache (--serve: for the HUD, see thumbs())
+  alchemos-sd watch                        a JSON line per change of card (the HUD runs it); mounts a new card
 
 The card is never written to: it is mounted read-only, and a card something else mounted read-write is refused
 (even reading can update access times there). Only card readers count: a built-in SD slot (mmcblk*, not eMMC), a USB
@@ -18,23 +23,44 @@ Sending uses localgo (LocalSend protocol) and stays on the LAN: only private sub
 interface are scanned, and the phone's address must be reached directly on that interface (no router, no VPN).
 The phone is recognised by its LocalSend fingerprint, not its name or address.
 
-Config: ~/.config/alchemos/sd.json (target, readers). It names your phone, so it isn't in the repo.
+Thumbnails are cached in ~/.cache/alchemos/sd-thumbs, stars and what was sent in ~/.local/state/alchemos/sd.json,
+both by a key made of the file's place on the card, size and time. A sent favourite loses its star.
+
+Config: ~/.config/alchemos/sd.json (target, readers, copy). It names your phone, so it isn't in the repo.
 """
 import argparse
+import fcntl
+import hashlib
 import ipaddress
 import json
 import os
 import re
+import select
+import shutil
+import signal
 import subprocess
 import sys
+import threading
 import time
+from collections import Counter
+from contextlib import contextmanager
 from pathlib import Path
 
 CONFIG = Path(os.environ.get("ALCHEMOS_SD_CONFIG") or Path.home() / ".config/alchemos/sd.json")
 SYS = Path(os.environ.get("ALCHEMOS_SD_SYS") or "/sys")
+STATE = Path(os.environ.get("ALCHEMOS_SD_STATE") or
+             Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "alchemos/sd.json")
+CACHE = Path(os.environ.get("ALCHEMOS_SD_CACHE") or
+             Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "alchemos/sd-thumbs")
+KEEP = Path(os.environ.get("ALCHEMOS_SD_KEEP") or Path.home() / "Pictures/Camera")
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
 SHOWN = {".jpg", ".jpeg", ".heic", ".heif", ".hif"}
 RAW = {".cr2", ".cr3", ".crw", ".nef", ".nrw", ".arw", ".raf", ".rw2", ".orf", ".dng", ".pef", ".srw", ".raw"}
 PHOTO = SHOWN | RAW | {".png"}
+VIDEO = {".mov", ".mp4", ".m4v"}     # what the iPhone's Photos takes
+THUMB = 400                          # px, longest side
+CACHE_MAX = 300e6                    # bytes; the least recently used thumbnails go first
+LOW_BATTERY = 20                     # % on battery below which thumbnails wait
 CARD_FS = {"vfat", "exfat"}          # what cameras write; a journalled filesystem may replay even when mounted ro
 READER = re.compile(r"card.?reader|\bsd(hc|xc)?\b|\bmmc\b|\bmicro.?sd\b|\bcompact.?flash\b", re.I)
 MIN_PREFIX = 22                      # don't scan anything bigger (campus networks)
@@ -72,12 +98,58 @@ def config():
     return c if isinstance(c, dict) else {}
 
 
-def save_config(c):
-    CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    tmp = CONFIG.with_name(CONFIG.name + ".tmp")
-    tmp.write_text(json.dumps(c, indent=2, ensure_ascii=False) + "\n")
+def write_json(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
     tmp.chmod(0o600)
-    os.replace(tmp, CONFIG)
+    os.replace(tmp, path)
+
+
+def save_config(c):
+    write_json(CONFIG, c)
+
+
+def load_state():
+    try:
+        st = json.loads(STATE.read_text())
+    except (OSError, ValueError):
+        st = {}
+    st = st if isinstance(st, dict) else {}
+    return {"stars": dict(st.get("stars") or {}), "sent": dict(st.get("sent") or {})}
+
+
+@contextmanager
+def lock(name, wait=True):
+    """An flock in the runtime dir holding our pid; Fail when wait is off and another process has it."""
+    RUNTIME.mkdir(parents=True, exist_ok=True)
+    with open(RUNTIME / f"alchemos-sd-{name}.lock", "a+") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        except BlockingIOError:
+            raise Fail(f"already busy ({name})")
+        f.seek(0)
+        f.truncate()
+        f.write(str(os.getpid()))
+        f.flush()
+        yield
+
+
+@contextmanager
+def edit_state():
+    with lock("state"):
+        st = load_state()
+        yield st
+        write_json(STATE, st)
+
+
+def set_stars(keys, on):
+    with edit_state() as st:
+        for k in keys:
+            if on:
+                st["stars"][k] = int(time.time())
+            else:
+                st["stars"].pop(k, None)
 
 
 # ── card ────────────────────────────────────────
@@ -128,13 +200,14 @@ def the_card():
     c = cards()
     if not c:
         raise Fail("no SD card found")
-    if len(c) > 1:
-        raise Fail("more than one card: " + ", ".join(x["device"] for x in c))
-    return c[0]
+    # two cards (the laptop's slot and the dock's reader): the one in use, else the first
+    return next((x for x in c if x["mount"] and x["read_only"]), c[0])
 
 
-def mount():
-    c = the_card()
+def mount(device=None):
+    c = next((x for x in cards() if x["device"] == device), None) if device else the_card()
+    if not c:
+        raise Fail(f"{device} is gone")
     if c["mount"]:
         if not c["read_only"]:
             raise Fail(f"{c['device']} is already mounted read-write at {c['mount']}: eject it there first")
@@ -142,27 +215,53 @@ def mount():
     rc, _, err = run(["udisksctl", "mount", "-b", c["device"], "-o", "ro", "--no-user-interaction"], 30)
     if rc:
         raise Fail(f"mount failed: {err.strip()}")
-    c = the_card()
-    if not c["mount"] or not c["read_only"]:
-        raise Fail(f"{c['device']} didn't mount read-only: not touching it")
+    dev = c["device"]
+    c = next((x for x in cards() if x["device"] == dev), None)
+    if not c or not c["mount"] or not c["read_only"]:
+        raise Fail(f"{dev} didn't mount read-only: not touching it")
     return c
 
 
-def unmount():
-    c = the_card()
+def stop_thumbs():
+    """The thumbnailer reads the card, so it has to stop before an unmount. Its lock says whether it runs."""
+    try:
+        with lock("thumbs", wait=False):
+            return
+    except Fail:
+        pass
+    try:
+        os.kill(int((RUNTIME / "alchemos-sd-thumbs.lock").read_text()), signal.SIGTERM)
+    except (OSError, ValueError):
+        pass
+
+
+def unmount(device=None):
+    c = next((x for x in cards() if x["device"] == device), None) if device else the_card()
+    if not c:
+        raise Fail(f"{device} is gone")
     if c["mount"]:
-        rc, _, err = run(["udisksctl", "unmount", "-b", c["device"], "--no-user-interaction"], 60)
+        with lock("send", wait=False):
+            stop_thumbs()
+            for wait in (0, 0.5, 1, 2):           # the thumbnailer may need a moment to let go
+                time.sleep(wait)
+                rc, _, err = run(["udisksctl", "unmount", "-b", c["device"], "--no-user-interaction"], 60)
+                if not rc:
+                    break
         if rc:
             raise Fail(f"unmount failed: {err.strip()}")
     return c
 
 
-def photos(root):
-    """Photos under root, newest first; a RAW with a JPG / HEIC of the same name in its folder is left out."""
+def key_of(root, path, st):
+    return hashlib.sha1(f"{os.path.relpath(path, root)}|{st.st_size}|{int(st.st_mtime)}".encode()).hexdigest()[:16]
+
+
+def media(root):
+    """Photos and videos under root, newest first; a RAW with a JPG / HEIC of the same name in its folder is left out."""
     out = []
     for folder, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if not d.startswith(".")]
-        names = [f for f in files if not f.startswith(".") and Path(f).suffix.lower() in PHOTO]
+        names = [f for f in files if not f.startswith(".") and Path(f).suffix.lower() in PHOTO | VIDEO]
         shown = {Path(f).stem.lower() for f in names if Path(f).suffix.lower() in SHOWN}
         for f in names:
             raw = Path(f).suffix.lower() in RAW
@@ -172,8 +271,199 @@ def photos(root):
             if p.is_symlink():
                 continue
             st = p.stat()
-            out.append({"path": str(p), "size": st.st_size, "mtime": st.st_mtime, "raw": raw})
+            out.append({"key": key_of(root, p, st), "path": str(p), "name": f, "size": st.st_size, "mtime": st.st_mtime,
+                        "date": time.strftime("%Y-%m-%d", time.localtime(st.st_mtime)), "raw": raw,
+                        "video": Path(f).suffix.lower() in VIDEO})
     return sorted(out, key=lambda x: (-x["mtime"], x["path"]))
+
+
+def listing(root):
+    """media() with each one's star, whether it was sent, and its best cached thumbnail (full | quick | "")."""
+    st = load_state()
+    have = {p.name for p in CACHE.glob("*.jpg")} if CACHE.is_dir() else set()
+    out = media(root)
+    for m in out:
+        k = m["key"]
+        m["star"], m["sent"] = k in st["stars"], k in st["sent"]
+        m["thumb"] = "full" if f"{k}.jpg" in have else "quick" if f"{k}.q.jpg" in have else ""
+    return out
+
+
+# ── thumbnails ──────────────────────────────────
+def low_battery():
+    for b in (SYS / "class/power_supply").glob("BAT*"):
+        try:
+            if (b / "status").read_text().strip() == "Discharging" and int((b / "capacity").read_text()) < LOW_BATTERY:
+                return True
+        except (OSError, ValueError):
+            pass
+    return False
+
+
+def save_thumb(im, turn, dest):
+    from PIL import Image, ImageOps
+    im = im.convert("RGB")
+    if turn != 1:
+        im.getexif()[0x0112] = turn
+        im = ImageOps.exif_transpose(im)
+    im.thumbnail((THUMB, THUMB), Image.Resampling.BILINEAR)
+    tmp = dest.with_name(f"{dest.name}.{threading.get_ident()}.tmp")
+    im.save(tmp, "JPEG", quality=80)
+    os.replace(tmp, dest)
+
+
+def exif_thumb(path):
+    """(orientation, JPEG bytes or None) from a JPG's EXIF, reading only its first 64 kB block."""
+    with open(path, "rb", buffering=0) as f:
+        head = f.read(65536 + 4096)
+    at = 2
+    while head[at:at + 1] == b"\xff" and head[at + 1:at + 2] not in (b"\xda", b""):
+        n = int.from_bytes(head[at + 2:at + 4], "big")
+        if head[at + 1] == 0xe1 and head[at + 4:at + 10] == b"Exif\0\0":
+            break
+        at += 2 + n
+    else:
+        return 1, None
+    tiff = head[at + 10:at + 2 + n]
+    order = "little" if tiff[:2] == b"II" else "big"
+
+    def num(a, n):
+        return int.from_bytes(tiff[a:a + n], order)
+
+    def ifd(a):                                  # {tag: value} for short / long tags, and the next IFD's offset
+        count = num(a, 2)
+        tags = {num(e, 2): num(e + 8, 2 if num(e + 2, 2) == 3 else 4) for e in range(a + 2, a + 2 + 12 * count, 12)}
+        return tags, num(a + 2 + 12 * count, 4)
+    first, following = ifd(num(4, 4))
+    small, _ = ifd(following) if following else ({}, 0)
+    a, n = small.get(0x0201), small.get(0x0202)
+    data = tiff[a:a + n] if a and n else b""
+    return first.get(0x0112, 1), data if data[:2] == b"\xff\xd8" and len(data) == n else None
+
+
+def quick_thumb(m):
+    """The small picture the camera put in the JPG's EXIF: reads a few kB, not the whole file."""
+    if Path(m["path"]).suffix.lower() not in (".jpg", ".jpeg"):
+        return False
+    import io
+    from PIL import Image
+    turn, data = exif_thumb(m["path"])
+    if not data:
+        return False
+    with Image.open(io.BytesIO(data)) as small:
+        save_thumb(small, turn, CACHE / f"{m['key']}.q.jpg")
+    return True
+
+
+def full_thumb(m):
+    dest = CACHE / f"{m['key']}.jpg"
+    if Path(m["path"]).suffix.lower() in (".jpg", ".jpeg", ".png"):
+        from PIL import Image
+        with Image.open(m["path"]) as im:
+            turn = im.getexif().get(0x0112, 1)
+            im.draft("RGB", (THUMB, THUMB))      # the JPEG decoder scales while it decodes
+            save_thumb(im, turn, dest)
+        return True
+    tmp = dest.with_name(f"{m['key']}.{threading.get_ident()}.tmp.jpg")
+    cmd = (["ffmpegthumbnailer", "-i", m["path"], "-o", str(tmp), "-s", str(THUMB), "-q", "8"] if m["video"]
+           else ["magick", m["path"] + "[0]", "-auto-orient", "-thumbnail", f"{THUMB}x{THUMB}", "-strip", str(tmp)])
+    rc, _, _ = run(cmd, 60)
+    if rc or not tmp.exists() or not tmp.stat().st_size:
+        tmp.unlink(missing_ok=True)
+        return False
+    os.replace(tmp, dest)
+    return True
+
+
+def prune_cache():
+    files = sorted(((p.stat().st_atime, p.stat().st_size, p) for p in CACHE.glob("*.jpg")), reverse=True)
+    total = 0
+    for _, size, p in files:
+        total += size
+        if total > CACHE_MAX:
+            p.unlink(missing_ok=True)
+
+
+def thumbs(serve, emit):
+    """Quick thumbnails for everything, then sharp ones: all of them, or with serve only the keys that come in on
+    stdin (one a line, the last asked first: what the picker shows now) until stdin closes.
+    emit({"key", "thumb": "quick" | "full" | "none"}) as each is ready, {"paused": bool} around a low battery."""
+    from concurrent.futures import ThreadPoolExecutor
+    items = media(mount()["mount"])
+    CACHE.mkdir(parents=True, exist_ok=True)
+    os.nice(10)
+    by_key = {m["key"]: m for m in items}
+    want, done = [], set()
+    cond, closed = threading.Condition(), threading.Event()
+
+    def reader():
+        for line in sys.stdin:
+            k = line.strip()
+            with cond:
+                if k in by_key and k not in done:
+                    if k in want:
+                        want.remove(k)
+                    want.append(k)
+                    cond.notify()
+        closed.set()
+        with cond:
+            cond.notify_all()
+
+    pause_lock, paused = threading.Lock(), [False]
+
+    def power():
+        while True:
+            low = low_battery()
+            with pause_lock:
+                if low != paused[0]:
+                    paused[0] = low
+                    emit({"paused": low})
+            if not low:
+                return
+            time.sleep(10)
+
+    def make(m, how, fn):
+        power()
+        try:
+            ok = fn(m)
+        except Exception:                        # one broken file must not stop the rest
+            ok = False
+        if ok or how == "full":
+            emit({"key": m["key"], "thumb": how if ok else "none"})
+
+    def worker():
+        while True:
+            with cond:
+                while not want:
+                    if closed.is_set():
+                        return
+                    cond.wait()
+                k = want.pop()
+                if k in done:
+                    continue
+                done.add(k)
+            if (CACHE / f"{k}.jpg").exists():
+                emit({"key": k, "thumb": "full"})
+            else:
+                make(by_key[k], "full", full_thumb)
+
+    if serve:
+        threading.Thread(target=reader, daemon=True).start()
+    missing = [m for m in items if not (CACHE / f"{m['key']}.jpg").exists()]
+    pool = [threading.Thread(target=worker, daemon=True) for _ in range(2)]
+    if serve:
+        for t in pool:
+            t.start()
+    with ThreadPoolExecutor(2) as ex:
+        list(ex.map(lambda m: make(m, "quick", quick_thumb),
+                    [m for m in missing if not (CACHE / f"{m['key']}.q.jpg").exists()]))
+    if not serve:
+        with ThreadPoolExecutor(2) as ex:
+            list(ex.map(lambda m: make(m, "full", full_thumb), missing))
+    prune_cache()
+    if serve:
+        for t in pool:
+            t.join()
 
 
 # ── network ─────────────────────────────────────
@@ -257,28 +547,176 @@ def check_files(files):
     return out
 
 
-def send(files):
-    d = find_target()
-    cmd = ["localgo", "send", "--ip", f"{d['ip']}:{d['port']}", "--timeout", "600", "--json"]
-    for f in files:
-        cmd += ["--file", f]
-    rc, out, err = run(cmd, 660)
-    events = []
-    for line in out.splitlines():
+def keep_copy(m):
+    """A sent favourite into ~/Pictures/Camera/<date>/: never overwrites, skips one that's already there."""
+    src, folder = Path(m["path"]), KEEP / m["date"]
+    folder.mkdir(parents=True, exist_ok=True)
+    for n in range(1, 1000):
+        dest = folder / (src.name if n == 1 else f"{src.stem} ({n}){src.suffix}")
+        if not dest.exists():
+            break
+        st = dest.stat()
+        if st.st_size == m["size"] and abs(st.st_mtime - m["mtime"]) <= 2:
+            return False
+    tmp = folder / f".{dest.name}.part"
+    try:
+        shutil.copyfile(src, tmp)
+        if tmp.stat().st_size != m["size"]:
+            raise Fail(f"copy of {src.name} is incomplete")
+        os.utime(tmp, (m["mtime"], m["mtime"]))
+        os.link(tmp, dest)                       # fails rather than replace a file that appeared meanwhile
+    finally:
+        tmp.unlink(missing_ok=True)
+    return True
+
+
+def arrived(files, complete):
+    """Which of files the phone took: localgo names them without a folder, and two folders can hold the same name."""
+    if len(complete) >= len(files):
+        return list(files)
+    names, got = Counter(Path(f).name for f in files), Counter(complete)
+    return [f for f in files if got[Path(f).name] >= names[Path(f).name]]
+
+
+def send(files, emit=lambda e: None):
+    """Send files to the saved phone; emit({"sent": bytes, "total": bytes, "done": files, "count": files}).
+    Returns (device, the files that arrived)."""
+    with lock("send", wait=False):
+        emit({"state": "looking"})
+        d = find_target()
+        sizes = [os.path.getsize(f) for f in files]
+        total = sum(sizes)
+        limit = int(max(600, total / 1e6))       # at least 1 MB/s
+        cmd = ["localgo", "send", "--ip", f"{d['ip']}:{d['port']}", "--timeout", str(limit), "--json"]
+        for f in files:
+            cmd += ["--file", f]
+        emit({"state": "waiting", "to": d["alias"], "total": total, "count": len(files)})
+        at, complete, ok, why, last = {}, [], False, "", 0.0
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        killer = threading.Timer(limit + 60, p.kill)
+        killer.start()
+        errs = []
+        drain = threading.Thread(target=lambda: errs.append(p.stderr.read()), daemon=True)
+        drain.start()
         try:
-            events.append(json.loads(line))
-        except ValueError:
-            pass
-    if rc or not any(e.get("type") == "success" for e in events):
-        why = next((e.get("error") or e.get("message") for e in reversed(events) if e.get("error") or e.get("message")), "")
-        raise Fail(f"not sent: {why or err.strip()[-300:] or 'declined or no answer on the phone'}")
-    return d
+            for line in p.stdout:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                kind = e.get("type")
+                if kind == "progress":
+                    at[e.get("file")] = int(e.get("bytes") or 0)
+                elif kind == "file_complete":
+                    complete.append(e.get("file"))
+                    at.pop(e.get("file"), None)
+                elif kind == "success":
+                    ok = True
+                why = e.get("error") or e.get("message") or why
+                done = sum(sizes[files.index(f)] for f in arrived(files, complete)) if len(complete) < len(files) else total
+                if kind == "file_complete" or (kind == "progress" and time.time() - last > 0.15):
+                    last = time.time()
+                    emit({"state": "sending", "sent": min(total, done + sum(at.values())), "total": total,
+                          "done": len(complete), "count": len(files)})
+            rc = p.wait()
+        finally:                                 # also when we are told to stop
+            killer.cancel()
+            if p.poll() is None:
+                p.terminate()
+                p.wait(5)
+            drain.join(2)
+            p.stdout.close()
+            p.stderr.close()
+        got = arrived(files, complete)
+        if not got and ok and not rc:
+            got = list(files)                    # a success that named no files
+        if not got:
+            raise Fail(f"not sent: {why or ''.join(errs).strip()[-300:] or 'declined or no answer on the phone'}")
+        return d, got
+
+
+def send_card(items, emit=lambda e: None):
+    """send() for things on the card: then unstar them, remember them as sent, and keep a copy of the favourites."""
+    d, got = send([m["path"] for m in items], emit)
+    took = [m for m in items if m["path"] in set(got)]
+    copied, copy_error = 0, ""
+    if config().get("copy", True):
+        emit({"state": "copying"})
+        for m in took:
+            if m.get("star"):
+                try:
+                    copied += keep_copy(m)
+                except (OSError, Fail) as e:
+                    copy_error = str(e)
+    with edit_state() as st:
+        for m in took:
+            st["stars"].pop(m["key"], None)
+            st["sent"][m["key"]] = int(time.time())
+    return {"state": "done", "to": d["alias"], "count": len(took), "missed": len(items) - len(took),
+            "copied": copied, "copyError": copy_error, "keys": [m["key"] for m in took]}
+
+
+# ── watching for a card (the HUD's child process) ─
+def has_dcim(path):
+    return any(x.name.upper() == "DCIM" and x.is_dir() for x in Path(path).iterdir())
+
+
+def die_with_parent():
+    """The HUD's child processes go when it does, also after a crash."""
+    import ctypes
+    ctypes.CDLL(None).prctl(1, signal.SIGTERM)   # PR_SET_PDEATHSIG
+
+
+def watch(emit, stop=lambda: False):
+    """emit(status + "inserted": device or "") now and whenever the cards change. A card that is put in is mounted
+    read-only; one without a DCIM folder is let go again. One that was already in, or was ejected, is left as it is."""
+    mon = subprocess.Popen(["udevadm", "monitor", "--udev", "--subsystem-match=block"], stdout=subprocess.PIPE)
+    try:
+        seen, last = None, None
+        while not stop():
+            inserted, now = "", cards()
+            devices_now = {c["device"] for c in now}
+            for c in now if seen is not None else []:
+                if c["device"] in seen or c["mount"]:
+                    continue
+                try:
+                    m = mount(c["device"])
+                    if has_dcim(m["mount"]):
+                        inserted = c["device"]
+                    else:
+                        unmount(c["device"])
+                except (Fail, OSError) as e:
+                    print(f"alchemos-sd: {e}", file=sys.stderr, flush=True)
+            seen = devices_now
+            st = status()
+            if st != last or inserted:
+                last = st
+                emit({**st, "inserted": inserted})
+            if stop():
+                break
+            # wait for a change, then until it has been quiet for a moment
+            if not select.select([mon.stdout], [], [], None)[0] or not os.read(mon.stdout.fileno(), 65536):
+                raise Fail("udevadm monitor stopped")
+            while select.select([mon.stdout], [], [], 0.7)[0]:
+                if not os.read(mon.stdout.fileno(), 65536):
+                    raise Fail("udevadm monitor stopped")
+    finally:
+        mon.terminate()
 
 
 # ── command line ────────────────────────────────
 def status():
     c = config()
-    return {"cards": cards(), "target": c.get("target"), "networks": [f"{d} {n}" for d, n in lans()]}
+    return {"cards": cards(), "target": c.get("target"), "copy": bool(c.get("copy", True)),
+            "networks": [f"{d} {n}" for d, n in lans()]}
+
+
+_out = threading.Lock()
+
+
+def say(e):
+    with _out:
+        print(json.dumps(e, ensure_ascii=False), flush=True)
 
 
 def main(argv=None):
@@ -291,14 +729,22 @@ def main(argv=None):
     t.add_argument("action", nargs="?", choices=("show", "set", "clear"), default="show")
     t.add_argument("name", nargs="*")
     sub.add_parser("mount")
-    sub.add_parser("unmount")
+    sub.add_parser("unmount").add_argument("device", nargs="?")
+    for n in ("star", "unstar"):
+        sub.add_parser(n).add_argument("keys", nargs="+")
+    sub.add_parser("copy").add_argument("value", nargs="?", choices=("on", "off"))
+    sub.add_parser("thumbs").add_argument("--serve", action="store_true")
+    sub.add_parser("watch")
     s = sub.add_parser("send")
     s.add_argument("files", nargs="*")
     s.add_argument("--latest", type=int)
+    s.add_argument("--starred", action="store_true")
     s.add_argument("--dry-run", action="store_true")
+    s.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     if getattr(a, "latest", None) is not None and a.latest < 1:
         ap.error("--latest needs 1 or more")
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))      # so finally: blocks run
 
     if a.cmd == "status":
         st = status()
@@ -329,32 +775,71 @@ def main(argv=None):
     elif a.cmd == "mount":
         print(mount()["mount"])
     elif a.cmd == "unmount":
-        unmount()
+        unmount(a.device)
         print("safe to take out")
     elif a.cmd == "list":
-        ps = photos(mount()["mount"])[:a.latest]
+        ps = listing(mount()["mount"])[:a.latest]
         if a.json:
             print(json.dumps(ps))
         else:
             for p in ps:
                 print(f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(p['mtime']))}  {p['size'] / 1e6:6.1f} MB  {p['path']}")
+    elif a.cmd in ("star", "unstar"):
+        set_stars(a.keys, a.cmd == "star")
+    elif a.cmd == "copy":
+        c = config()
+        if a.value:
+            c["copy"] = a.value == "on"
+            save_config(c)
+        print("on" if c.get("copy", True) else "off")
+    elif a.cmd == "thumbs":
+        with lock("thumbs", wait=False):
+            signal.signal(signal.SIGTERM, lambda *_: os._exit(143))      # at once, not after the queued pictures
+            for p in CACHE.glob("*.tmp*"):                               # ours alone: we hold the lock
+                p.unlink(missing_ok=True)
+            if a.serve:
+                die_with_parent()
+            thumbs(a.serve, say)
+    elif a.cmd == "watch":
+        die_with_parent()
+        watch(say)
     elif a.cmd == "send":
-        if bool(a.files) == bool(a.latest):
-            ap.error("give files, or --latest N")
-        files = check_files(a.files or [p["path"] for p in photos(mount()["mount"])[:a.latest]])
+        if bool(a.files) + bool(a.latest) + a.starred != 1:
+            ap.error("give files, --latest N or --starred")
+        if a.files:
+            files, items = check_files(a.files), None
+        else:
+            items = listing(mount()["mount"])
+            items = [m for m in items if m["star"]] if a.starred else items[:a.latest]
+            files = [m["path"] for m in items]
         if not files:
-            raise Fail("no photos on the card")
+            raise Fail("nothing starred on this card" if a.starred else "no photos on the card")
         if a.dry_run:
             print("\n".join(files))
             return
-        d = send(files)
-        print(f"sent {len(files)} to {d['alias']}")
+        emit = say if a.json else lambda e: None
+        if items is None:
+            d, got = send(files, emit)
+            r = {"state": "done", "to": d["alias"], "count": len(got), "missed": len(files) - len(got)}
+        else:
+            r = send_card(items, emit)
+        if a.json:
+            say(r)
+        else:
+            print(f"sent {r['count']} to {r['to']}" + (f", {r['missed']} not taken" if r["missed"] else "")
+                  + (f", {r['copied']} kept in {KEEP}" if r.get("copied") else ""))
+            if r.get("copyError"):
+                print(f"alchemos-sd: not copied: {r['copyError']}", file=sys.stderr)
 
 
 if __name__ == "__main__":
     try:
         main()
     except Fail as e:
+        if "--json" in sys.argv:
+            say({"state": "failed", "error": str(e)})
         sys.exit(f"alchemos-sd: {e}")
+    except BrokenPipeError:                      # the HUD went away
+        os._exit(1)
     except KeyboardInterrupt:
         sys.exit(130)

@@ -434,7 +434,10 @@ touched, and nothing outside the folder is.
   `alchemos-sd devices` and `alchemos-sd target set "Phone Name"`. The phone is remembered by its LocalSend
   fingerprint in `~/.config/alchemos/sd.json` (not in this repo).
 - **Commands:** `alchemos-sd status | devices | target | mount | unmount | list [--latest N] |
-  send FILE… | send --latest N [--dry-run]`.
+  star KEY… | unstar KEY… | copy on|off | send FILE… | send --latest N | send --starred [--dry-run]`.
+- **Photos and videos** (JPG, HEIC, PNG, RAW, MOV, MP4). Sent favourites lose their star and are also copied to
+  `~/Pictures/Camera/<date>/` (never over another file); `alchemos-sd copy off` turns that off.
+- **Thumbnails** are kept in `~/.cache/alchemos/sd-thumbs` (at most 300 MB) and wait on battery below 20 %.
 - **The card is never written to.** It is mounted read-only, and refused if something else mounted it
   read-write. Only card readers count; USB sticks are left alone. If your reader isn't recognised, add its
   `lsusb` id to `sd.json`: `"readers": ["05e3:0749"]`.
