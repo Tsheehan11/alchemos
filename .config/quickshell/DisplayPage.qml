@@ -353,6 +353,7 @@ Column {
     }
     Text {
         visible: Profiles.status !== ""
+        width: parent.width; wrapMode: Text.Wrap
         text: Profiles.status
         color: Theme.secondary; font.family: Style.fonts.body; font.pixelSize: 12
     }
@@ -646,6 +647,7 @@ Column {
     }
     Text {
         visible: dp.status !== ""
+        width: parent.width; wrapMode: Text.Wrap
         text: dp.status
         color: Theme.secondary; font.family: Style.fonts.body; font.pixelSize: 12
     }

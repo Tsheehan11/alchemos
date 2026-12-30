@@ -86,5 +86,5 @@ Column {
             onClicked: Sort.installAppImages()
         }
     }
-    Text { visible: Sort.lastResult !== ""; text: Sort.lastResult; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11 }
+    Text { visible: Sort.lastResult !== ""; width: parent.width; wrapMode: Text.Wrap; text: Sort.lastResult; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11 }
 }

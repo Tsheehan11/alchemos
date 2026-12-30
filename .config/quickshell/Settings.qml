@@ -27,7 +27,7 @@ PanelWindow {
 
     // A finished action's result (✓ / ✕ line at the bottom) is cleared on close, so an old
     // error doesn't greet you next time; one still running keeps its "…" until it ends.
-    onVisibleChanged: if (visible) { focusCatcher.forceActiveFocus(); refreshAll(); } else if (!actProc.running) status = ""
+    onVisibleChanged: if (visible) { focusCatcher.forceActiveFocus(); refreshAll(); } else { wifi.editing = ""; wifi.draft = ""; wifi.note = ""; if (!actProc.running) status = ""; }
 
     function refreshAll() {
         wifiPoll.running = true;
@@ -35,21 +35,74 @@ PanelWindow {
         sysPoll.running = true;
     }
 
-    // Run a command (array, no shell) and show its result
-    function act(cmd, label) {
+    // Run a command (array, no shell) and show its result. done(ok, error) may return the text to show instead of
+    // a failure's own. A new action replaces one still running (a wrong Wi-Fi password takes a while to fail).
+    function act(cmd, label, done) {
         st.status = label + "…";
-        actProc.label = label;
-        actProc.command = cmd;
-        actProc.running = true;
+        const a = { cmd: cmd, label: label, done: done || null };
+        if (actProc.running) { actProc.next = a; actProc.running = false; }
+        else actProc.start(a);
+    }
+    // A failure in one line: the last line that isn't nmcli's "Hint: use journalctl…"
+    function failure(text) {
+        const l = text.trim().split("\n").filter(x => x.trim() && !/^Hint:/.test(x));
+        return (l.pop() || "").replace(/^Error: /, "");
+    }
+
+    // ── Wi-Fi passwords ──
+    // The field under a network: for a new one, a saved one's CHANGE PASSWORD, or by itself after a refused password
+    function editPassword(ssid) {
+        if (wifi.editing !== ssid) { wifi.draft = ""; wifi.note = ""; }
+        wifi.editing = ssid;
+    }
+    function cancelPassword() { wifi.editing = ""; wifi.draft = ""; wifi.note = ""; focusCatcher.forceActiveFocus(); }
+    function wifiDone(ssid) {
+        return (ok, err) => {
+            if (ok) { if (wifi.editing === "") wifi.draft = ""; return ""; }
+            if (!/secrets were required|no secrets|supplicant|802-11-wireless-security|802-1x\.password/i.test(err)) return "";
+            if (st.visible && (wifi.editing === "" || wifi.editing === ssid)) {
+                wifi.editing = ssid;
+                wifi.note = "Couldn't sign in with this password. Type it again (SHOW lets you check it).";
+            }
+            return "Couldn't sign in to " + ssid + ": check the password";
+        };
+    }
+    function wifiUp(n) {
+        wifi.draft = "";
+        st.act(["env", "LC_ALL=C.UTF-8", "nmcli", "-w", "45", "connection", "up", "uuid", n.uuid], "Connecting to " + n.ssid, st.wifiDone(n.ssid));
+    }
+    function submitPassword(n, text) {
+        if (text === "") { wifi.note = "Type the password first."; return; }
+        if (n.secret !== "eap" && (text.length < 8 || text.length > 64)) { wifi.note = "Wi-Fi passwords are 8 to 63 characters long."; return; }
+        wifi.draft = text; wifi.note = ""; wifi.editing = "";
+        focusCatcher.forceActiveFocus();
+        // a saved network: replace the password in its own profile (stored by the system, so no wallet or agent has
+        // to answer for it), then connect with it
+        const key = n.secret === "eap" ? "802-1x.password" : "802-11-wireless-security.psk";
+        const cmd = n.saved
+            ? ["sh", "-c", "export LC_ALL=C.UTF-8; nmcli connection modify uuid \"$1\" \"$2-flags\" 0 \"$2\" \"$3\" && exec nmcli -w 45 connection up uuid \"$1\"", "sh", n.uuid, key, text]
+            : ["env", "LC_ALL=C.UTF-8", "nmcli", "-w", "45", "dev", "wifi", "connect", n.ssid, "password", text];
+        st.act(cmd, "Connecting to " + n.ssid, st.wifiDone(n.ssid));
     }
     Process {
         id: actProc
         property string label: ""
+        property var done: null
+        property var next: null          // the action waiting for this one to stop
+        function start(a) { label = a.label; done = a.done; command = a.cmd; running = true; }
         stdout: StdioCollector { id: actOut }
         stderr: StdioCollector { id: actErr }
         onExited: (code, status) => {
-            const msg = (actErr.text || actOut.text || "").trim().split("\n").pop();
-            st.status = (code === 0 ? "✓ " : "✕ ") + actProc.label + (msg && code !== 0 ? " — " + msg : "");
+            if (actProc.next) {
+                const a = actProc.next;
+                actProc.next = null;
+                Qt.callLater(() => actProc.start(a));
+                return;
+            }
+            const ok = code === 0;
+            const msg = ok ? "" : st.failure(actErr.text || actOut.text || "");
+            const said = actProc.done ? actProc.done(ok, ok ? "" : actErr.text + actOut.text) : "";
+            st.status = ok ? "✓ " + actProc.label : "✕ " + (said || actProc.label + (msg ? " — " + msg : ""));
             st.refreshAll();
         }
     }
@@ -164,9 +217,11 @@ PanelWindow {
                         }
                     }
                     Item {
-                        width: parent.width; height: 44
+                        width: parent.width; height: Math.max(44, vpnText.implicitHeight + 4)
                         Column {
+                            id: vpnText
                             anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left; anchors.right: vpnButton.left; anchors.rightMargin: 16
                             spacing: 3
                             Text {
                                 text: VPN.state === "disabled" ? "Not set up"
@@ -175,6 +230,7 @@ PanelWindow {
                                 font.family: Style.fonts.body; font.pixelSize: 13
                             }
                             Text {
+                                width: parent.width; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight
                                 text: VPN.current.error ? "✕ " + VPN.current.error
                                     : VPN.blocked ? "The VPN dropped and the kill switch is holding the internet off"
                                     : VPN.state === "disabled" ? "Fill in ~/.config/alchemos-vpn/providers.json to enable it"
@@ -186,6 +242,7 @@ PanelWindow {
                             }
                         }
                         SmallButton {
+                            id: vpnButton
                             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                             visible: VPN.state !== "disabled"
                             text: VPN.blocked ? "RESTORE INTERNET" : VPN.connected || VPN.state === "connecting" ? "DISCONNECT" : VPN.busy ? "…" : "CONNECT"
@@ -204,15 +261,21 @@ PanelWindow {
 
                     Text { visible: wifi.on; text: "WI-FI NETWORKS"; topPadding: 10; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
                     Repeater {
-                        model: wifi.on ? wifi.networks : []
+                        // keyed by name, so a refresh updates the rows in place (it doesn't rebuild them under the typing)
+                        model: ScriptModel { values: wifi.on ? wifi.networks.map(n => n.ssid) : [] }
                         delegate: Rectangle {
                             id: net
-                            required property var modelData
-                            property bool askPw: false
+                            required property string modelData
+                            readonly property var info: wifi.networks.find(n => n.ssid === modelData)
+                                || ({ ssid: modelData, inUse: false, signal: 0, secure: false, saved: false, uuid: "", secret: "" })
+                            readonly property bool askPw: wifi.editing === modelData
+                            function takeFocus() { pw.text = wifi.draft; pw.forceActiveFocus(); pw.selectAll(); }
+                            onAskPwChanged: if (askPw) takeFocus(); else { pw.text = ""; pw.shown = false; }
+                            Component.onCompleted: if (askPw) takeFocus()
                             width: pageCol.width
-                            height: askPw ? 96 : 52
-                            color: modelData.inUse ? Theme.p(0.14) : (nma.containsMouse ? Theme.p(0.06) : Theme.d(0.6))
-                            border.color: modelData.inUse ? Theme.p(0.6) : Theme.p(0.15)
+                            height: askPw ? 52 + pwBox.height + 12 : 52
+                            color: info.inUse ? Theme.p(0.14) : (nma.containsMouse ? Theme.p(0.06) : Theme.d(0.6))
+                            border.color: info.inUse ? Theme.p(0.6) : Theme.p(0.15)
 
                             Row {
                                 x: 14; y: 14
@@ -227,28 +290,29 @@ PanelWindow {
                                             required property int index
                                             width: 4; height: 6 + index * 4
                                             anchors.bottom: parent.bottom
-                                            color: net.modelData.signal > index * 25 ? Theme.primary : Theme.p(0.2)
+                                            color: net.info.signal > index * 25 ? Theme.primary : Theme.p(0.2)
                                         }
                                     }
                                 }
                                 Text {
-                                    text: net.modelData.ssid
+                                    text: net.modelData; textFormat: Text.PlainText
                                     color: Theme.text
                                     font.family: Style.fonts.body; font.pixelSize: 14
-                                    width: 360; elide: Text.ElideRight
+                                    width: Math.max(80, Math.min(360, net.width - 430)); elide: Text.ElideRight
                                 }
                                 Text {
-                                    text: (net.modelData.secure ? "🔒 " : "") + (net.modelData.saved ? "SAVED" : "")
+                                    text: (net.info.secure ? "🔒 " : "") + (net.info.saved ? "SAVED" : "")
                                     color: Theme.dim
                                     font.family: Style.fonts.body; font.pixelSize: 11
                                 }
                             }
                             Text {
+                                id: netAction
                                 anchors.right: parent.right; anchors.rightMargin: 14; y: 17
-                                text: net.modelData.inUse ? "DISCONNECT" : "CONNECT"
-                                color: net.modelData.inUse ? Theme.secondary : Theme.primary
+                                text: net.info.inUse ? "DISCONNECT" : "CONNECT"
+                                color: net.info.inUse ? Theme.secondary : Theme.primary
                                 font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2
-                                visible: nma.containsMouse || net.modelData.inUse
+                                visible: nma.containsMouse || net.info.inUse
                             }
                             MouseArea {
                                 id: nma
@@ -256,32 +320,62 @@ PanelWindow {
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    const n = net.modelData;
-                                    if (n.inUse) st.act(["nmcli", "connection", "down", "id", n.ssid], "Disconnecting");
-                                    else if (n.saved) st.act(["nmcli", "connection", "up", "id", n.ssid], "Connecting to " + n.ssid);
+                                    const n = net.info;
+                                    if (n.inUse) st.act(["nmcli", "connection", "down"].concat(n.uuid ? ["uuid", n.uuid] : ["id", n.ssid]), "Disconnecting");
+                                    else if (n.saved) st.wifiUp(n);
                                     else if (!n.secure) st.act(["nmcli", "dev", "wifi", "connect", n.ssid], "Connecting to " + n.ssid);
-                                    else { net.askPw = true; pw.forceActiveFocus(); }
+                                    else st.editPassword(n.ssid);
                                 }
                             }
+                            // a saved network's password can be replaced here, connected or not
+                            SmallButton {
+                                visible: net.info.saved && net.info.secret !== "" && !net.askPw
+                                anchors.right: parent.right; anchors.rightMargin: 116; y: 10
+                                text: "CHANGE PASSWORD"
+                                onClicked: st.editPassword(net.modelData)
+                            }
                             // Password entry
-                            Rectangle {
+                            Item {
+                                id: pwBox
                                 visible: net.askPw
                                 x: 14; y: 52
-                                width: parent.width - 28; height: 34
-                                color: Theme.d(0.9)
-                                border.color: pw.activeFocus ? Theme.primary : Theme.p(0.4)
-                                TextInput {
-                                    id: pw
-                                    anchors.fill: parent; anchors.margins: 8
-                                    echoMode: TextInput.Password
-                                    color: Theme.text
-                                    font.family: Style.fonts.body; font.pixelSize: 14
-                                    Keys.onReturnPressed: {
-                                        st.act(["nmcli", "dev", "wifi", "connect", net.modelData.ssid, "password", text], "Connecting to " + net.modelData.ssid);
-                                        text = ""; net.askPw = false;
+                                width: parent.width - 28; height: 34 + (pwNote.visible ? pwNote.height + 6 : 0)
+                                Rectangle {
+                                    anchors.left: parent.left; anchors.right: pwButtons.left; anchors.rightMargin: 8
+                                    height: 34
+                                    color: Theme.d(0.9)
+                                    border.color: pw.activeFocus ? Theme.primary : Theme.p(0.4)
+                                    TextInput {
+                                        id: pw
+                                        property bool shown: false
+                                        anchors.fill: parent; anchors.margins: 8
+                                        clip: true; selectByMouse: true
+                                        selectionColor: Theme.p(0.4)
+                                        echoMode: shown ? TextInput.Normal : TextInput.Password
+                                        inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+                                        color: Theme.text
+                                        font.family: Style.fonts.body; font.pixelSize: 14
+                                        onTextEdited: { wifi.draft = text; wifi.note = ""; }
+                                        Keys.onReturnPressed: st.submitPassword(net.info, text)
+                                        Keys.onEnterPressed: st.submitPassword(net.info, text)
+                                        Keys.onEscapePressed: st.cancelPassword()
+                                        Text { visible: pw.text === ""; width: parent.width; elide: Text.ElideRight; text: net.info.saved ? "New password" : "Password"; color: Theme.faint; font: pw.font }
                                     }
-                                    Keys.onEscapePressed: { text = ""; net.askPw = false; focusCatcher.forceActiveFocus(); }
-                                    Text { visible: pw.text === ""; text: "Password — Enter to connect"; color: Theme.faint; font: pw.font }
+                                }
+                                Row {
+                                    id: pwButtons
+                                    anchors.right: parent.right; y: 1
+                                    spacing: 8
+                                    SmallButton { text: pw.shown ? "HIDE" : "SHOW"; onClicked: { pw.shown = !pw.shown; pw.forceActiveFocus(); } }
+                                    SmallButton { text: net.info.saved ? "SAVE + CONNECT" : "CONNECT"; active: true; onClicked: st.submitPassword(net.info, pw.text) }
+                                    SmallButton { text: "CANCEL"; onClicked: st.cancelPassword() }
+                                }
+                                Text {
+                                    id: pwNote
+                                    visible: wifi.note !== ""
+                                    y: 40; width: parent.width; wrapMode: Text.WordWrap
+                                    text: wifi.note; textFormat: Text.PlainText
+                                    color: "#ff6b6b"; font.family: Style.fonts.body; font.pixelSize: 11
                                 }
                             }
                         }
@@ -518,14 +612,14 @@ PanelWindow {
                         SmallButton { visible: look.naming && look.suggestions.length > 1; text: "↻"; onClicked: look.suggestNext() }
                         SmallButton { visible: look.naming; text: "SAVE"; onClicked: look.finishNaming(true) }
                         SmallButton { visible: look.naming; text: "CANCEL"; onClicked: look.finishNaming(false) }
-                        Text {
-                            visible: look.naming
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: look.saveError !== "" ? "✕ " + look.saveError
-                                : (Theme.cfg.customPresets || []).some(c => c.name === Theme.presetName(presetIn.text)) ? "overwrites existing preset" : ""
-                            color: look.saveError !== "" ? Theme.secondary : Theme.dim
-                            font.family: Style.fonts.body; font.pixelSize: 11
-                        }
+                    }
+                    Text {
+                        visible: look.naming && text !== ""
+                        width: parent.width; wrapMode: Text.Wrap
+                        text: look.saveError !== "" ? "✕ " + look.saveError
+                            : (Theme.cfg.customPresets || []).some(c => c.name === Theme.presetName(presetIn.text)) ? "overwrites existing preset" : ""
+                        color: look.saveError !== "" ? Theme.secondary : Theme.dim
+                        font.family: Style.fonts.body; font.pixelSize: 11
                     }
 
                     Text { text: "CUSTOM — MAIN COLOR"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
@@ -955,10 +1049,14 @@ PanelWindow {
             }
         }
 
+        // The last action's result: wraps inside the page (the page above gives it the room), three lines at most
         Text {
             id: statusLine
             anchors.left: nav.right; anchors.leftMargin: 28
+            anchors.right: parent.right; anchors.rightMargin: 14      // clear of the frame's corner
             anchors.bottom: parent.bottom
+            wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight
+            textFormat: Text.PlainText
             text: st.status
             color: st.status.startsWith("✕") ? "#ff6b6b" : Theme.secondary
             font.family: Style.fonts.body; font.pixelSize: 12
@@ -972,7 +1070,10 @@ PanelWindow {
         id: wifi
         property bool on: false
         property string current: ""
-        property var networks: []
+        property var networks: []       // [{ ssid, inUse, signal, secure, saved, uuid, secret: "psk" | "eap" | "" }]
+        property string editing: ""     // the network whose password field is open
+        property string draft: ""       // what's typed there (kept to correct a refused one, gone on close)
+        property string note: ""        // what was wrong with it
     }
     function splitTerse(line) {
         // nmcli -t output: fields split by ":" with literal colons escaped as "\:"
@@ -988,11 +1089,12 @@ PanelWindow {
     }
     Process {
         id: wifiPoll
-        command: ["sh", "-c", "echo \"RADIO $(nmcli radio wifi)\"; nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list 2>/dev/null; echo '---SAVED---'; nmcli -t -f NAME,TYPE connection show 2>/dev/null"]
+        command: ["sh", "-c", "echo \"RADIO $(nmcli radio wifi)\"; nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list 2>/dev/null; echo '---SAVED---'; ids=$(nmcli -t -f UUID,TYPE connection show 2>/dev/null | sed -n 's/:802-11-wireless$//p'); [ -z \"$ids\" ] || nmcli -t -f connection.uuid,802-11-wireless.ssid,802-11-wireless-security.key-mgmt connection show $ids 2>/dev/null"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const lines = text.split("\n");
-                const saved = new Set();
+                const saved = {};            // ssid → { uuid, secret } (a profile's name can differ from its network)
+                let prof = null;
                 const seen = {};
                 let inSaved = false, current = "";
                 const nets = [];
@@ -1000,18 +1102,31 @@ PanelWindow {
                     if (l.startsWith("RADIO ")) { wifi.on = l.slice(6).trim() === "enabled"; continue; }
                     if (l === "---SAVED---") { inSaved = true; continue; }
                     if (!l.trim()) continue;
+                    if (inSaved) {               // one "field:value" per line, not escaped
+                        const at = l.indexOf(":"), key = l.slice(0, at), val = l.slice(at + 1);
+                        if (key === "connection.uuid") prof = { uuid: val, secret: "" };
+                        else if (key === "802-11-wireless.ssid" && prof && !saved[val]) saved[val] = prof;
+                        else if (key === "802-11-wireless-security.key-mgmt" && prof)
+                            prof.secret = val === "wpa-psk" || val === "sae" ? "psk" : val.startsWith("wpa-eap") ? "eap" : "";
+                        continue;
+                    }
                     const f = st.splitTerse(l);
-                    if (inSaved) { if ((f[1] || "").includes("wireless")) saved.add(f[0]); continue; }
                     const ssid = f[1] || "";
                     if (!ssid) continue;
                     const n = { ssid: ssid, inUse: f[0] === "*", signal: Number(f[2]) || 0, secure: (f[3] || "") !== "" && f[3] !== "--" };
                     if (n.inUse) current = ssid;
                     if (!seen[ssid] || n.inUse || n.signal > seen[ssid].signal) seen[ssid] = n;
                 }
-                for (const k in seen) { seen[k].saved = saved.has(k); nets.push(seen[k]); }
+                // a scan can miss the network being typed for: it stays
+                const typing = wifi.networks.find(n => n.ssid === wifi.editing);
+                if (typing && !seen[typing.ssid]) seen[typing.ssid] = Object.assign({}, typing, { inUse: false });
+                for (const k in seen) {
+                    const p = saved[k];
+                    nets.push(Object.assign(seen[k], { saved: !!p, uuid: p ? p.uuid : "", secret: p ? p.secret : "" }));
+                }
                 nets.sort((a, b) => (b.inUse - a.inUse) || (b.saved - a.saved) || (b.signal - a.signal));
                 wifi.current = current;
-                wifi.networks = nets.slice(0, 14);
+                wifi.networks = nets.filter((n, i) => i < 14 || n.ssid === wifi.editing);
             }
         }
     }

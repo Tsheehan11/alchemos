@@ -56,6 +56,7 @@ qs ipc call settings open appearance     # open a Settings tab
 | Numpad workspace keys | SYSTEM → KEYBOARD | `numpadWorkspaces` · `qs ipc call binds numpad on\|off\|status` |
 | Battery saver | SYSTEM | `autoSaver`, `batteryFps`, `saverNoBlur`, `saverLowRefresh`, `saverStopOrrin` |
 | Combat mode | Control center | `game*` keys · `alchemos-game/games.conf` (extra game window classes) |
+| Wi-Fi networks and their passwords | NETWORK → WI-FI NETWORKS → CHANGE PASSWORD | NetworkManager's saved profiles · a refused password opens the field again by itself |
 | VPN providers | NETWORK → VPN | `alchemos-vpn/providers.json` |
 | Downloads sorter | SYSTEM → DOWNLOADS · control center | `~/.config/alchemos/sort.json` over `alchemos-sort/defaults.json` |
 | Seasons (once unlocked) | APPEARANCE → SEASONS | `season*` keys · `qs ipc call season …` · `quickshell/seasons/<pack>/` |

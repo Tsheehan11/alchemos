@@ -56,7 +56,7 @@ Column {
 
     // ── Actions: PREVIEW / SAVE, or KEEP / REVERT while a preview counts down ──
     Rectangle {
-        width: ed.width; height: 52
+        width: ed.width; height: Math.max(52, actionText.implicitHeight + 16)
         color: ThemeEdit.pending ? Theme.s(0.08) : "transparent"
         border.color: ThemeEdit.pending ? Theme.secondary : Theme.p(0.2)
         Rectangle {
@@ -67,18 +67,23 @@ Column {
             Behavior on width { NumberAnimation { duration: 950 } }
         }
         Row {
+            id: actionRow
             x: 10; anchors.verticalCenter: parent.verticalCenter
             spacing: 10
             SmallButton { text: ed.tx.preview; active: !ThemeEdit.pending; onClicked: ThemeEdit.preview() }
             SmallButton { visible: ThemeEdit.pending; text: ed.tx.keep; active: true; onClicked: ThemeEdit.keep() }
             SmallButton { visible: ThemeEdit.pending; text: ed.tx.revert; onClicked: ThemeEdit.revert() }
             SmallButton { text: ed.tx.save; onClicked: ThemeEdit.save() }
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: ThemeEdit.pending ? ed.fill(ed.tx.revertIn, "s", ThemeEdit.countdown) : ThemeEdit.message
-                color: ThemeEdit.pending ? Theme.text : ThemeEdit.message.charAt(0) === "✕" ? Theme.secondary : Theme.dim
-                font.family: Style.fonts.body; font.pixelSize: 11
-            }
+        }
+        Text {
+            id: actionText
+            anchors.left: actionRow.right; anchors.leftMargin: 10
+            anchors.right: parent.right; anchors.rightMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight; textFormat: Text.PlainText
+            text: ThemeEdit.pending ? ed.fill(ed.tx.revertIn, "s", ThemeEdit.countdown) : ThemeEdit.message
+            color: ThemeEdit.pending ? Theme.text : ThemeEdit.message.charAt(0) === "✕" ? Theme.secondary : Theme.dim
+            font.family: Style.fonts.body; font.pixelSize: 11
         }
     }
 
