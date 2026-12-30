@@ -755,6 +755,40 @@ def clear_snow():
     return _do("clear the snowballs and snowmen", _qs("season", "clear"), "snowballs and snowmen cleared")
 
 
+# ── the camera's SD card → iPhone (the HUD's Sd.qml, alchemos-sd) ──
+SD_ACTIONS = ["send", "open", "eject", "status"]
+_SD_WHY = {"no card": "There's no SD card in, sir.", "nothing starred": "Nothing is starred on the card, sir. Shall I open it?",
+           "no phone saved": "I don't have your phone saved for that yet, sir.", "already sending": "Those are already on their way, sir.",
+           "still sending": "I'm still sending from it, sir."}
+
+
+def _sd_status():
+    return _qs_json("sd", "status") or {}
+
+
+@safe
+def sd_photos(action):
+    """The camera's SD card: send = its starred photos and videos to his iPhone over the local network (he accepts
+    on the phone), open = the picker (to star them), eject = make the card safe to take out, status."""
+    action = _choice(action, SD_ACTIONS, "action")
+    if action == "status":
+        st = _sd_status()
+        if not st.get("card"):
+            return {"ok": bool(st), "say": _SD_WHY["no card"] if st else "The desktop isn't answering, sir."}
+        return {**st, "say": f"{st.get('photos', 0)} photos and {st.get('videos', 0)} videos on the card, {st.get('starred', 0)} starred, sir."}
+    if DRY_RUN:
+        return {"ok": True, "dry_run": True, "would": f"sd card: {action}"}
+    r = _qs_json("sd", action)
+    if r is None:
+        return {"ok": False, "error": "the HUD isn't answering", "say": "The desktop isn't answering, sir."}
+    if not r.get("ok"):
+        why = str(r.get("error") or "")
+        return {"ok": False, "error": why, "say": _SD_WHY.get(why, "I couldn't do that with the card, sir.")}
+    n = int(r.get("count") or 0)
+    return {**r, "say": {"open": "Your photos, sir.", "eject": "Letting go of the card, sir.",
+                         "send": f"Sending {n} to your phone, sir. Accept them there."}[action]}
+
+
 # ── iPad screen (alchemos-ipad) ───────────────────
 IPAD_ACTIONS = ["on", "off", "status"]
 # how the iPad is reached, as said aloud (state.json "path")
@@ -1876,7 +1910,7 @@ def project_status(name=""):
 # ── registry, confirmation policy, HUD labels ──
 TOOLS = {f.__name__: f for f in [
     open_app, close_focused_window, switch_workspace, move_window_to_workspace, set_theme, lights,
-    media, what_is_playing, system_status, vpn, ipad_screen, combat, downloads, open_uwcs, lock_screen, power,
+    media, what_is_playing, system_status, vpn, ipad_screen, combat, downloads, sd_photos, open_uwcs, lock_screen, power,
     set_timer, set_reminder, list_reminders, cancel_reminder, remember, recall, forget, open_in_browser, weather,
     widget_add, widget_remove, widget_move, widget_reset, widget_list, set_screen_role, set_profile_theme, orrin_volume, orrin_persona, set_skin, start_task, screenshot,
     set_audio_output, set_audio_input, list_audio_devices, eq, clear_snow,
@@ -1905,6 +1939,9 @@ def confirmation_prompt(tool, args):
             return "Undo the last downloads sort, sir?"
         n = downloads_pending()
         return f"Sort {n} file{'s' if n != 1 else ''} out of your downloads, sir?" if n else None
+    if tool == "sd_photos" and str(a.get("action", "")).lower() == "send":
+        n = int(_sd_status().get("starred") or 0)
+        return f"Send {n} starred {'photo' if n == 1 else 'photos'} to your phone, sir?" if n else None   # none: it says so
     if tool == "cancel_reminder":
         return "Cancel that reminder, sir?"
     if tool == "undo_last":
@@ -1937,6 +1974,7 @@ def tool_label(tool, args):
         "ipad_screen": lambda: f"IPAD → {v('action')}",
         "combat": lambda: _combat_label(v("action")),
         "downloads": lambda: _combat_label(v("action"), "DOWNLOADS"),
+        "sd_photos": lambda: f"SD CARD → {v('action')}",
         "open_uwcs": lambda: f"UW CS → {v('host') or 'UWCS'}",
         "lock_screen": lambda: "SYSTEM → LOCK",
         "screenshot": lambda: f"SCREENSHOT → {v('mode') or 'REGION'}",
@@ -2008,7 +2046,7 @@ WHY_NOT = {"open_app": "opened", "open_in_browser": "opened", "open_uwcs": "open
            "widget_reset": "reset", "clear_snow": "cleared", "vpn": "network", "ipad_screen": "screen", "combat": "combat",
            "set_skin": "skin", "orrin_persona": "persona", "spotify_play": "spotify", "spotify_queue": "spotify",
            "spotify_transfer": "spotify", "dj_stop": "dj", "dj_adjust": "dj", "dj_keep": "dj", "dj_chatter": "dj",
-           "dj_save_mood": "dj", "downloads": "downloads", "set_profile_theme": "profile"}
+           "dj_save_mood": "dj", "downloads": "downloads", "set_profile_theme": "profile", "sd_photos": "sent"}
 _rec = _threading.local()
 
 

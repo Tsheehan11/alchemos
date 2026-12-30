@@ -509,6 +509,7 @@ DESCRIBE = {
     "eq.bass_up": "turn the bass up", "eq.bass_down": "turn the bass down", "eq.bass_set": "set the bass to {value} dB",
     "eq.bass_reset": "reset the bass",
     "season.clear": "clear the snowballs and snowmen",
+    "sd.send": "send your starred photos to your phone", "sd.open": "open the SD card", "sd.eject": "eject the SD card",
 }
 
 

@@ -12,6 +12,8 @@ sys.path[:0] = [os.path.join(ROOT, "mcp"), ROOT]
 import academic  # noqa: E402
 import google_api as G  # noqa: E402
 
+G.local_tz = lambda: "America/Toronto"     # the times below are Toronto's, wherever the laptop is
+
 FAILS = []
 
 

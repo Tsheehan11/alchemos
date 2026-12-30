@@ -904,6 +904,62 @@
         "clean the downloads up"
       ]
     },
+    "sd.send": {
+      "tool": "sd_photos",
+      "args": {
+        "action": "send"
+      },
+      "must": "^(?=.*\\b(?:photos?|pictures?|pics|shots|favou?rites|videos?|starred)\\b)(?=.*\\b(?:i?phone)\\b)(?=.*\\b(?:send|transfer|beam|share|put|get|move|copy|transmit)\\b)",
+      "must_not": "\\b(?:screenshots?|email|mail|text|message|how|did|don't|not|from my (?:i?phone))\\b|\\?",
+      "say": "@say",
+      "examples": [
+        "send my starred photos to my phone",
+        "send the starred photos to my iphone",
+        "send my favourite photos to my phone",
+        "transfer the starred pictures to my phone",
+        "send the photos from the sd card to my phone",
+        "put my starred pictures on my phone",
+        "get the starred photos onto my iphone",
+        "send the videos i starred to my phone",
+        "beam my starred photos to my iphone",
+        "send my camera photos to my phone"
+      ]
+    },
+    "sd.open": {
+      "tool": "sd_photos",
+      "args": {
+        "action": "open"
+      },
+      "must": "^(?=.*\\b(?:sd card|memory card|camera card|camera)\\b)(?=.*\\b(?:open|show|browse|see|view|look)\\b)",
+      "must_not": "\\b(?:eject|remove|unmount|send|web ?cam|privacy)\\b",
+      "say": "@say",
+      "examples": [
+        "open the sd card",
+        "show me the photos on the sd card",
+        "browse the sd card",
+        "show the pictures on my camera card",
+        "open my camera photos",
+        "let me see the memory card",
+        "open the sd card picker",
+        "show my sd card photos"
+      ]
+    },
+    "sd.eject": {
+      "tool": "sd_photos",
+      "args": {
+        "action": "eject"
+      },
+      "must": "^(?=.*\\b(?:sd card|memory card|camera card)\\b)(?=.*\\b(?:eject|unmount|remove|take out|pull out|let go)\\b)",
+      "say": "@say",
+      "examples": [
+        "eject the sd card",
+        "unmount the sd card",
+        "eject my memory card",
+        "safely remove the sd card",
+        "eject the camera card",
+        "i want to take out the sd card"
+      ]
+    },
     "open_uwcs": {
       "tool": "open_uwcs",
       "slots": {

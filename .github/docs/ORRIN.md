@@ -137,6 +137,12 @@ Bass (the shelf on top of the EQ, 0 to +10 dB): "more bass" / "less bass" (±2 d
 `eq` with `action: bass` and a `value` of dB, `+N` / `-N` or `reset`; the HUD's Bass stepper follows. A level
 outside 0 to 10 ("bass to 20") goes to Claude. If the EQ is off, Orrin says the bass applies once it's back on.
 
+## SD card photos
+
+"Send my starred photos to my phone" (asks first, with the count, then you accept on the phone), "open the SD
+card", "eject the SD card": the tool `sd_photos` (router intents `sd.send`, `sd.open`, `sd.eject`), which runs
+`qs ipc call sd …`. With no card in, or nothing starred, he says so. The picker itself: `CUSTOMIZE.md` → SD card to iPhone.
+
 ## Seasons
 
 "Clear the snow", "melt the snowmen", "get rid of the snowballs": fast-path commands (and the router intent
