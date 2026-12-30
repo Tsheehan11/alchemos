@@ -104,7 +104,7 @@ Singleton {
         if (!c || (was && was.device !== c.device)) clear();
         if (c && c.mount && c.read_only && (st.inserted || !items.length)) load(st.inserted ? true : false);
     }
-    function clear() { thumbProc.running = false; items = []; stars = {}; sent = {}; thumbs = {}; pending = {}; error = ""; }
+    function clear() { thumbProc.ready = false; thumbProc.running = false; asked = {}; items = []; stars = {}; sent = {}; thumbs = {}; pending = {}; error = ""; }
 
     // what's on the card (mounts it if it isn't); announce: a card just went in
     function load(announce) {
@@ -152,9 +152,14 @@ Singleton {
                 else { root.fresh[d.key] = d.thumb; if (!freshTimer.running) freshTimer.start(); }
             }
         }
-        onStarted: { root.asked = {}; if (!LauncherState.sdOpen) stdinEnabled = false; }
+        property bool ready: false              // started, and not being replaced: it takes keys
+        onStarted: {
+            if (!LauncherState.sdOpen) { stdinEnabled = false; return; }
+            ready = true;                       // what the cells asked for while it was starting (or another one was ending)
+            for (const k in root.asked) if (root.thumbs[k] !== "full" && root.thumbs[k] !== "none") write(k + "\n");
+        }
         // 1: the one before it still held the lock
-        onExited: code => { root.thumbsPaused = false; if (code === 1 && root.items.length && root.thumbTries++ < 5) thumbRetry.start(); }
+        onExited: code => { ready = false; root.thumbsPaused = false; if (code === 1 && root.items.length && root.thumbTries++ < 5) thumbRetry.start(); }
     }
     property int thumbTries: 0
     property var fresh: ({})
@@ -169,7 +174,7 @@ Singleton {
             root.thumbs = t;
         }
     }
-    function runThumbs() { thumbTries = 0; thumbProc.running = false; startThumbs(); }
+    function runThumbs() { thumbTries = 0; thumbProc.ready = false; thumbProc.running = false; startThumbs(); }
     function startThumbs() {
         if (thumbProc.running) { thumbRetry.start(); return; }
         if (!card || !items.length || ejected) return;
@@ -177,15 +182,16 @@ Singleton {
         thumbProc.running = true;
     }
     function want(key) {
-        if (asked[key] || !thumbProc.running || !thumbProc.stdinEnabled) return;
+        if (asked[key]) return;
         asked[key] = true;
-        thumbProc.write(key + "\n");
+        if (thumbProc.ready) thumbProc.write(key + "\n");
     }
     Connections {
         target: LauncherState
         function onSdOpenChanged() {
+            root.asked = {};
             if (LauncherState.sdOpen) root.runThumbs();
-            else { thumbProc.stdinEnabled = false; if (!root.sending) root.job = { state: "" }; }     // it finishes the small ones, then ends
+            else { thumbProc.ready = false; thumbProc.stdinEnabled = false; if (!root.sending) root.job = { state: "" }; }     // it finishes the small ones, then ends
         }
     }
 
