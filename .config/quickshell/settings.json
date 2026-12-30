@@ -52,9 +52,9 @@
     "idleSleep": 45,
     "launcherApps": [
         {
-            "exec": "zen-browser --new-window https://claude.ai",
+            "exec": "~/.local/bin/alchemos-claude",
             "group": "AI",
-            "icon": "",
+            "icon": "claude-desktop",
             "id": "seed-claude",
             "name": "CLAUDE"
         },

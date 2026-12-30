@@ -1,0 +1,19 @@
+#!/bin/sh
+# Launcher → CLAUDE: open the Claude app, or a NEW window if it is already open.
+# The app is single-instance; its own New Window link only opens a (Code) window while the main
+# window is on the Code page. From a chat, the first link just switches to that page, so ask again.
+LINK='claude://code/new?window=new&source=desktop_action'
+count() { hyprctl clients -j | jq '[.[] | select(.class == "com.anthropic.Claude")] | length'; }
+
+before=$(count)
+[ "${before:-0}" -eq 0 ] && exec claude-desktop
+
+for try in 1 2 3; do
+    claude-desktop "$LINK" >/dev/null 2>&1
+    i=0
+    while [ $i -lt 15 ]; do
+        [ "$(count)" -gt "$before" ] && exit 0
+        sleep 0.2; i=$((i + 1))
+    done
+done
+exit 1
