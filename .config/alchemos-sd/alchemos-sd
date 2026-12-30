@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+"""alchemos-sd: photos from a camera's SD card (or any files) to the iPhone, over the local network.
+
+  alchemos-sd status [--json]              card, saved phone, network
+  alchemos-sd devices [--json]             LocalSend devices on this network
+  alchemos-sd target [show | set NAME | clear]   the phone photos go to (its LocalSend app must be open to set it)
+  alchemos-sd mount | unmount              the card, always read-only
+  alchemos-sd list [--json] [--latest N]   photos on the card, newest first
+  alchemos-sd send FILE... | --latest N    send to the saved phone
+                   [--dry-run]             say what would be sent, send nothing
+
+The card is never written to: it is mounted read-only, and a card something else mounted read-write is refused
+(even reading can update access times there). Only card readers count: a built-in SD slot (mmcblk*, not eMMC), a USB
+reader udev or its model name identifies, or a "vendor:product" USB id listed under "readers" in the config.
+USB sticks are left alone. A RAW file with a JPG / HEIC of the same name beside it is skipped.
+
+Sending uses localgo (LocalSend protocol) and stays on the LAN: only private subnets of a physical network
+interface are scanned, and the phone's address must be reached directly on that interface (no router, no VPN).
+The phone is recognised by its LocalSend fingerprint, not its name or address.
+
+Config: ~/.config/alchemos/sd.json (target, readers). It names your phone, so it isn't in the repo.
+"""
+import argparse
+import ipaddress
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+CONFIG = Path(os.environ.get("ALCHEMOS_SD_CONFIG") or Path.home() / ".config/alchemos/sd.json")
+SYS = Path(os.environ.get("ALCHEMOS_SD_SYS") or "/sys")
+SHOWN = {".jpg", ".jpeg", ".heic", ".heif", ".hif"}
+RAW = {".cr2", ".cr3", ".crw", ".nef", ".nrw", ".arw", ".raf", ".rw2", ".orf", ".dng", ".pef", ".srw", ".raw"}
+PHOTO = SHOWN | RAW | {".png"}
+CARD_FS = {"vfat", "exfat"}          # what cameras write; a journalled filesystem may replay even when mounted ro
+READER = re.compile(r"card.?reader|\bsd(hc|xc)?\b|\bmmc\b|\bmicro.?sd\b|\bcompact.?flash\b", re.I)
+MIN_PREFIX = 22                      # don't scan anything bigger (campus networks)
+
+
+class Fail(Exception):
+    pass
+
+
+def run(cmd, timeout=30):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, r.stdout, r.stderr
+    except FileNotFoundError:
+        return 127, "", f"{cmd[0]} is not installed"
+    except subprocess.TimeoutExpired:
+        return 124, "", f"{cmd[0]} timed out"
+
+
+def run_json(cmd, timeout=30):
+    rc, out, err = run(cmd, timeout)
+    try:
+        return json.loads(out)
+    except ValueError:
+        raise Fail(f"{cmd[0]}: {(err or out).strip()[:300] or f'exit code {rc}'}")
+
+
+def config():
+    try:
+        c = json.loads(CONFIG.read_text())
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        raise Fail(f"can't read {CONFIG}: {e}")
+    return c if isinstance(c, dict) else {}
+
+
+def save_config(c):
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CONFIG.with_name(CONFIG.name + ".tmp")
+    tmp.write_text(json.dumps(c, indent=2, ensure_ascii=False) + "\n")
+    tmp.chmod(0o600)
+    os.replace(tmp, CONFIG)
+
+
+# ── card ────────────────────────────────────────
+def udev(name):
+    _, out, _ = run(["udevadm", "info", "--query=property", f"--name={name}"], 5)
+    return dict(l.split("=", 1) for l in out.splitlines() if "=" in l)
+
+
+def is_reader(disk, extra=()):
+    name = disk["name"]
+    if name.startswith("mmcblk"):
+        try:
+            return (SYS / "block" / name / "device/type").read_text().strip() == "SD"
+        except OSError:
+            return False
+    if disk.get("tran") != "usb":
+        return False
+    p = udev("/dev/" + name)
+    if f"{p.get('ID_VENDOR_ID', '')}:{p.get('ID_MODEL_ID', '')}".lower() in {str(x).lower() for x in extra}:
+        return True
+    if any(k.startswith(("ID_DRIVE_FLASH", "ID_DRIVE_MEDIA_FLASH")) and v == "1" for k, v in p.items()):
+        return True
+    text = " ".join(str(disk.get(k) or "") for k in ("vendor", "model")).replace("_", " ")
+    return bool(READER.search(text))
+
+
+def cards():
+    data = run_json(["lsblk", "-J", "-b", "-o", "NAME,PATH,TRAN,TYPE,SIZE,FSTYPE,LABEL,MODEL,VENDOR,MOUNTPOINTS"], 10)
+    extra = config().get("readers") or []
+    out = []
+    for d in data.get("blockdevices", []):
+        if d.get("type") != "disk" or not int(d.get("size") or 0) or not is_reader(d, extra):
+            continue
+        for p in d.get("children") or [d]:
+            if p.get("fstype") not in CARD_FS:
+                continue
+            mount = next((m for m in p.get("mountpoints") or [] if m), None)
+            out.append({"device": p["path"], "label": p.get("label") or "", "size": int(p.get("size") or 0),
+                        "mount": mount, "read_only": is_ro(mount) if mount else None})
+    return out
+
+
+def is_ro(path):
+    return bool(os.statvfs(path).f_flag & os.ST_RDONLY)
+
+
+def the_card():
+    c = cards()
+    if not c:
+        raise Fail("no SD card found")
+    if len(c) > 1:
+        raise Fail("more than one card: " + ", ".join(x["device"] for x in c))
+    return c[0]
+
+
+def mount():
+    c = the_card()
+    if c["mount"]:
+        if not c["read_only"]:
+            raise Fail(f"{c['device']} is already mounted read-write at {c['mount']}: eject it there first")
+        return c
+    rc, _, err = run(["udisksctl", "mount", "-b", c["device"], "-o", "ro", "--no-user-interaction"], 30)
+    if rc:
+        raise Fail(f"mount failed: {err.strip()}")
+    c = the_card()
+    if not c["mount"] or not c["read_only"]:
+        raise Fail(f"{c['device']} didn't mount read-only: not touching it")
+    return c
+
+
+def unmount():
+    c = the_card()
+    if c["mount"]:
+        rc, _, err = run(["udisksctl", "unmount", "-b", c["device"], "--no-user-interaction"], 60)
+        if rc:
+            raise Fail(f"unmount failed: {err.strip()}")
+    return c
+
+
+def photos(root):
+    """Photos under root, newest first; a RAW with a JPG / HEIC of the same name in its folder is left out."""
+    out = []
+    for folder, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        names = [f for f in files if not f.startswith(".") and Path(f).suffix.lower() in PHOTO]
+        shown = {Path(f).stem.lower() for f in names if Path(f).suffix.lower() in SHOWN}
+        for f in names:
+            raw = Path(f).suffix.lower() in RAW
+            if raw and Path(f).stem.lower() in shown:
+                continue
+            p = Path(folder) / f
+            if p.is_symlink():
+                continue
+            st = p.stat()
+            out.append({"path": str(p), "size": st.st_size, "mtime": st.st_mtime, "raw": raw})
+    return sorted(out, key=lambda x: (-x["mtime"], x["path"]))
+
+
+# ── network ─────────────────────────────────────
+def lans():
+    """[(interface, subnet)]: private IPv4 subnets of physical interfaces (so no VPN, tailnet or container)."""
+    out = []
+    for i in run_json(["ip", "-j", "-4", "addr", "show", "up"], 5):
+        dev = SYS / "class/net" / i.get("ifname", "?")
+        if not ((dev / "device").exists() or (dev / "phy80211").exists()):
+            continue
+        for a in i.get("addr_info", []):
+            net = ipaddress.ip_network(f"{a['local']}/{a['prefixlen']}", strict=False)
+            if any(net.subnet_of(ipaddress.ip_network(n)) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
+                out.append((i["ifname"], net))
+    return out
+
+
+def on_lan(ip):
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    dev = next((d for d, net in lans() if addr in net), None)
+    if not dev:
+        return False
+    r = run_json(["ip", "-j", "route", "get", str(addr)], 5)
+    return bool(r) and r[0].get("dev") == dev and "gateway" not in r[0]
+
+
+def devices():
+    nets = lans()
+    if not nets:
+        raise Fail("not on a local network")
+    small = [n for _, n in nets if MIN_PREFIX <= n.prefixlen <= 30]
+    if not small:
+        raise Fail("this network is too big to scan (a campus or public one?)")
+    found = {}
+    for net in small:
+        data = run_json(["localgo", "scan", "--range", str(net), "--timeout", "15", "--json", "--quiet"], 40)
+        for d in data.get("devices") or []:
+            if d.get("fingerprint"):
+                found[d["fingerprint"]] = {k: d.get(k) for k in ("alias", "ip", "port", "fingerprint", "deviceModel", "deviceType")}
+    return list(found.values())
+
+
+def set_target(name):
+    seen = devices()
+    hits = [d for d in seen if (d["alias"] or "").lower() == name.lower()]
+    if len(hits) != 1:
+        names = ", ".join(d["alias"] or "?" for d in seen) or "none"
+        raise Fail(f"{len(hits)} devices called \"{name}\" (found: {names}). Is LocalSend open on the phone?")
+    c = config()
+    c["target"] = {k: hits[0][k] for k in ("alias", "fingerprint", "deviceModel")}
+    save_config(c)
+    return c["target"]
+
+
+def find_target():
+    t = config().get("target") or {}
+    if not t.get("fingerprint"):
+        raise Fail("no phone saved: alchemos-sd target set NAME")
+    d = next((d for d in devices() if d["fingerprint"] == t["fingerprint"]), None)
+    if not d:
+        raise Fail(f"{t.get('alias') or 'the phone'} isn't answering: open LocalSend on it, on this Wi-Fi")
+    if not on_lan(d["ip"]):
+        raise Fail(f"{d['ip']} isn't directly on this network: not sending")
+    return d
+
+
+def check_files(files):
+    out = []
+    card = [c for c in cards() if c["mount"]]
+    for f in files:
+        p = Path(f).expanduser().resolve()
+        if not p.is_file():
+            raise Fail(f"not a file: {f}")
+        for c in card:
+            if p.is_relative_to(c["mount"]) and not c["read_only"]:
+                raise Fail(f"the card is mounted read-write at {c['mount']}: eject it, then alchemos-sd mount")
+        out.append(str(p))
+    return out
+
+
+def send(files):
+    d = find_target()
+    cmd = ["localgo", "send", "--ip", f"{d['ip']}:{d['port']}", "--timeout", "600", "--json"]
+    for f in files:
+        cmd += ["--file", f]
+    rc, out, err = run(cmd, 660)
+    events = []
+    for line in out.splitlines():
+        try:
+            events.append(json.loads(line))
+        except ValueError:
+            pass
+    if rc or not any(e.get("type") == "success" for e in events):
+        why = next((e.get("error") or e.get("message") for e in reversed(events) if e.get("error") or e.get("message")), "")
+        raise Fail(f"not sent: {why or err.strip()[-300:] or 'declined or no answer on the phone'}")
+    return d
+
+
+# ── command line ────────────────────────────────
+def status():
+    c = config()
+    return {"cards": cards(), "target": c.get("target"), "networks": [f"{d} {n}" for d, n in lans()]}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="alchemos-sd", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for n in ("status", "devices", "list"):
+        sub.add_parser(n).add_argument("--json", action="store_true")
+    sub.choices["list"].add_argument("--latest", type=int)
+    t = sub.add_parser("target")
+    t.add_argument("action", nargs="?", choices=("show", "set", "clear"), default="show")
+    t.add_argument("name", nargs="*")
+    sub.add_parser("mount")
+    sub.add_parser("unmount")
+    s = sub.add_parser("send")
+    s.add_argument("files", nargs="*")
+    s.add_argument("--latest", type=int)
+    s.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args(argv)
+    if getattr(a, "latest", None) is not None and a.latest < 1:
+        ap.error("--latest needs 1 or more")
+
+    if a.cmd == "status":
+        st = status()
+        if a.json:
+            print(json.dumps(st))
+            return
+        for c in st["cards"]:
+            where = f"{c['mount']} ({'read-only' if c['read_only'] else 'READ-WRITE'})" if c["mount"] else "not mounted"
+            print(f"card     {c['device']} {c['label']} {c['size'] / 1e9:.0f} GB, {where}")
+        if not st["cards"]:
+            print("card     none")
+        print(f"phone    {(st['target'] or {}).get('alias') or 'not set'}")
+        print(f"network  {', '.join(st['networks']) or 'none'}")
+    elif a.cmd == "devices":
+        ds = devices()
+        print(json.dumps(ds) if a.json else "\n".join(f"{d['alias']}  {d['deviceModel'] or ''}  {d['ip']}" for d in ds) or "none")
+    elif a.cmd == "target":
+        if a.action == "set":
+            if not a.name:
+                ap.error("target set NAME")
+            print(f"photos go to {set_target(' '.join(a.name))['alias']}")
+        elif a.action == "clear":
+            c = config()
+            c.pop("target", None)
+            save_config(c)
+        else:
+            print((config().get("target") or {}).get("alias") or "not set")
+    elif a.cmd == "mount":
+        print(mount()["mount"])
+    elif a.cmd == "unmount":
+        unmount()
+        print("safe to take out")
+    elif a.cmd == "list":
+        ps = photos(mount()["mount"])[:a.latest]
+        if a.json:
+            print(json.dumps(ps))
+        else:
+            for p in ps:
+                print(f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(p['mtime']))}  {p['size'] / 1e6:6.1f} MB  {p['path']}")
+    elif a.cmd == "send":
+        if bool(a.files) == bool(a.latest):
+            ap.error("give files, or --latest N")
+        files = check_files(a.files or [p["path"] for p in photos(mount()["mount"])[:a.latest]])
+        if not files:
+            raise Fail("no photos on the card")
+        if a.dry_run:
+            print("\n".join(files))
+            return
+        d = send(files)
+        print(f"sent {len(files)} to {d['alias']}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Fail as e:
+        sys.exit(f"alchemos-sd: {e}")
+    except KeyboardInterrupt:
+        sys.exit(130)
