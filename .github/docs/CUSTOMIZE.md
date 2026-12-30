@@ -436,8 +436,9 @@ local network, with [LocalSend](https://localsend.org) on the phone and `localgo
   deleted. It checks for room first (2 GB stay free), waits on battery below 20 % and goes on where it was after an
   interruption. Then the picker says "All … backed up · safe to eject". Toggle: AUTO BACKUP in the picker or
   Settings → SYSTEM → PHOTOS. A photo deleted from the folder is copied again while it's still on the card.
-- **The picker:** from the "Card detected" notification, the **PHOTOS** tile in the control center (`Super + C`,
-  under MORE until pinned) or `qs ipc call sd open`; it works without a card too. Tabs: LIBRARY (everything), SD CARD,
+- **The picker:** search for **Photos** like any app (`Super + R`, or type while the radial launcher is open; "pictures",
+  "camera" and "gallery" find it too), use the "Card detected" notification or `qs ipc call sd open`; it works without a
+  card too. Tabs: LIBRARY (everything), SD CARD,
   FAVOURITES, and one per album.
 - **Look:** click or `Enter` opens a photo large, `←` `→` browse, `Esc` goes back; `Space` or PLAY opens a video in the
   default player. `R` / `Shift + R` turn it.

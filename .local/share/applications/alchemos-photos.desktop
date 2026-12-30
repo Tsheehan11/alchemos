@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Photos
+GenericName=Pictures
+Comment=Look through camera photos, pick favourites, send them to the iPhone
+Exec=qs ipc call sd open
+Icon=alchemos-photos
+Categories=Graphics;Photography;Viewer;
+Keywords=photos;pictures;camera;sd card;gallery;iphone;
+StartupNotify=false

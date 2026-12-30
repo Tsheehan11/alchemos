@@ -40,6 +40,7 @@ PanelWindow {
         if (n.split(/[\s\-_.]+/).some(w => w.startsWith(q))) return 80;
         if (n.includes(q)) return 60;
         if (g.includes(q)) return 45;
+        if ((e.keywords || []).some(k => k.toLowerCase().startsWith(q))) return 30;
         // loose "fuzzy" match: letters in order (e.g. "sttg" → Settings)
         let i = 0;
         for (const ch of n) if (ch === q[i]) i++;

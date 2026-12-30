@@ -15,7 +15,7 @@ pragma Singleton
 //   editor              the theme editor's wording (title, buttons, sections, labels)
 //   text.combat         combat (gaming) mode's wording (toast, bar marker, telemetry wall, control tile)
 //   text.sort           the Downloads sorter's toast and control center tile (Sort.qml)
-//   text.sd             the SD card picker, its notification and control center tile (Sd.qml)
+//   text.sd             the photo picker and the SD card's notification (Sd.qml)
 //   hidden              listed in Settings only once skins have been unlocked (the legacy skin)
 //
 //   alchemos   skins/alchemos (this repo; the default)
@@ -89,7 +89,7 @@ Singleton {
                 fans: "COOLING", noFans: "NO FAN SENSOR",
                 power: "POWER", disk: "GAME DISK // {disk}"
             },
-            // photos (Sd.qml, SdPicker.qml): the SD card's notification, the picker, the control center tile, a backup's and a
+            // photos (Sd.qml, SdPicker.qml): the SD card's notification, the picker, a backup's and a
             // send's steps; {label} {n} {phone} {done} {mb} {of} {gb} {p} {to}
             sd: {
                 found: "Card detected", foundBackup: "Backing up {n} to the computer", open: "OPEN", title: "PHOTOS // {label}", starred: "{n} favourites",
@@ -115,7 +115,7 @@ Singleton {
                 noFav: "NO FAVOURITES YET", noFavHint: "F or the star on a photo adds it, here and in Pictures/Camera/Favorites",
                 reading: "READING PHOTOS…", unreadable: "CAN'T READ THE PHOTOS",
                 ejected: "SAFE TO TAKE OUT", ejectedHint: "the card isn't in use any more", again: "READ THE CARD AGAIN",
-                tile: "PHOTOS", tileStars: "{n} to send", tileSending: "sending · {p} %", tileBackup: "backing up · {p} %"
+                toast: "PHOTOS"
             },
             // the Downloads sorter (Sort.qml, alchemos-sort): its toast, the control center tile; {n} {dest}
             sort: {

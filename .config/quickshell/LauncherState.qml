@@ -76,7 +76,8 @@ Singleton {
         root.powerOpen = true;
     }
 
-    function openSd() { root.closeAll(); root.sdOpen = true; }
+    // already open: it stays as it is (the photo shown large, the scroll position)
+    function openSd() { if (root.sdOpen) return; root.closeAll(); root.sdOpen = true; }
 
     function closeAll() {
         root.powerOpen = false;

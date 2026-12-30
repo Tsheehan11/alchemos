@@ -57,10 +57,6 @@ Singleton {
         if (v) out.push(v + (v === 1 ? " video" : " videos"));
         return out.join(" · ");
     }
-    // the control center tile's second line
-    readonly property string tileText: sending ? Skin.sdText("tileSending", { p: Math.round(progress * 100) })
-        : backingUp ? Skin.sdText("tileBackup", { p: Math.round(backupProgress * 100) })
-        : ejected ? Skin.sdText("ejected") : unsent ? Skin.sdText("tileStars", { n: unsent }) : countOf(card && card.mount ? cardItems : all)
     // the picker's status line: a send, else what was just done, else the backup
     readonly property string jobText: {
         const j = job, w = Skin.sdText;
@@ -208,7 +204,7 @@ Singleton {
             if (!LauncherState.sdOpen && !Notifications.dnd && (root.backup.new || root.backupBad)) backupNote.start();
         }
     }
-    Timer { id: backupNote; interval: 1500; onTriggered: OsdState.note(Skin.sdText("tile"), root.backupText) }       // once the list is read again
+    Timer { id: backupNote; interval: 1500; onTriggered: OsdState.note(Skin.sdText("toast"), root.backupText) }       // once the list is read again
 
     // ── thumbnails: the camera's small ones for everything as soon as the list is read; while the picker is open, sharp
     // ones for the cells on screen (want) ──
@@ -371,7 +367,7 @@ Singleton {
             if (!d.missed) picked = {};
         }
         if (!LauncherState.sdOpen && !Notifications.dnd)
-            OsdState.note(Skin.sdText("tile"), jobText);
+            OsdState.note(Skin.sdText("toast"), jobText);
     }
 
     // ── the picker, eject ──

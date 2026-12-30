@@ -1,6 +1,6 @@
 // Photos (Sd.qml has the data, alchemos-sd does the work): the library on the computer and the camera's SD card, by date
 // taken, newest first. Look at them large, make favourites, select, move to albums, turn, send to the iPhone, eject.
-// Opens from the "card detected" notification, the control center's tile, `qs ipc call sd open`, or Orrin.
+// Opens from the "card detected" notification, the app search ("Photos"), `qs ipc call sd open`, or Orrin.
 // Grid:  click / Enter opens · F or the star favourite · Space, the box, Ctrl-click select · Shift-click a range ·
 //        Ctrl+A all · R / Shift+R turn · Ctrl+Z undo a move · arrows move · Esc clears the selection, then closes
 // Large: ← → browse · F · R · Space plays a video, else selects · Esc back                 (a send or backup goes on)

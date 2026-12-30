@@ -15,7 +15,6 @@ Singleton {
     property string jobText; property string backupText
     readonly property int starred: all.filter(m => stars[m.key]).length
     readonly property int unsent: all.filter(m => stars[m.key] && !sent[m.key]).length
-    readonly property string tileText: "46 photos · 2 videos"
     signal aboutToChange()
     function countOf(l) { return l.filter(m => !m.video).length + " photos · " + l.filter(m => m.video).length + " videos"; }
     function indexOf(k) { return items.findIndex(m => m.key === k); }
