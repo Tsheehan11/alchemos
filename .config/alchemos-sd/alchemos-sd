@@ -14,7 +14,10 @@
   alchemos-sd backup [run | on | off] [--json]    copy what's new on the card to ~/Pictures/Camera/<date taken>/ (on: by
                                           itself when a card goes in, the default; run: now)
   alchemos-sd library [--json]             everything in ~/Pictures/Camera and on the card, newest first
-  alchemos-sd move | copy FOLDER KEY...    into an album (a folder in ~/Pictures/Camera, or a path); undo: the last move back
+  alchemos-sd move | copy FOLDER KEY...    into an album (a folder in ~/Pictures/Camera, or a path)
+  alchemos-sd delete KEY...            the computer's copy to the trash; the backup then leaves it on the card
+  alchemos-sd undo                     the last move or delete back
+  alchemos-sd restore KEY...           copy photos deleted here from the card again
   alchemos-sd rotate left | right | half KEY...    the computer's copy, without loss
   alchemos-sd thumbs [--serve]             fill the thumbnail cache (--serve: for the HUD, see thumbs())
   alchemos-sd watch                        a JSON line per change of card (the HUD runs it); mounts a new card
@@ -306,7 +309,7 @@ def collection(lib=None):
         ext = Path(path).suffix.lower()
         pic = f"{key}-{rev}" if rev else key
         out[key] = {"key": key, "path": path, "name": Path(path).name, "size": size, "taken": taken, "date": taken[:10], "raw": ext in RAW,
-                    "video": ext in VIDEO, "album": lib.album(path) if local else "", "local": local, "card": card,
+                    "video": ext in VIDEO, "album": lib.album(path) if local else "", "local": local, "card": card, "deleted": False,
                     "star": key in st["stars"], "sent": key in st["sent"], "pic": pic,
                     "thumb": "full" if f"{pic}.jpg" in have else "quick" if f"{pic}.q.jpg" in have else ""}
     for r in lib.scan():
@@ -314,6 +317,7 @@ def collection(lib=None):
     c = next((x for x in cards() if x["mount"] and x["read_only"]), None)
     if c:
         backed = {r["key"]: r["id"] for r in lib.db.execute("SELECT key, id FROM backed")}
+        deleted = lib.deleted_keys()
         for m in media(c["mount"]):
             i = backed.get(m["key"])
             if i in out:
@@ -322,6 +326,7 @@ def collection(lib=None):
                 add(i, r["path"], r["size"], r["taken"], r["rev"], True, True)
             else:
                 add(m["key"], m["path"], m["size"], time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(m["mtime"])), 0, False, True)
+                out[m["key"]]["deleted"] = m["key"] in deleted
     return sorted(out.values(), key=lambda m: (m["taken"], m["name"]), reverse=True)
 
 
@@ -332,8 +337,30 @@ def favourite(keys, on):
         lib.favourite(k, on)
 
 
-def backup(emit=lambda e: None):
-    """The card's new photos and videos to the library, then the favourites among them to its Favorites folder."""
+def delete(keys):
+    lib = library()
+    r = lib.delete(keys, load_state()["stars"])
+    set_stars(r["keys"], False)
+    return r
+
+
+def undo():
+    lib = library()
+    r = lib.undo()
+    if r.get("stars"):
+        favourite(r["stars"], True)
+    return r
+
+
+def restore(keys):
+    """Card photos deleted here before: copied from the card again."""
+    r = backup(only=set(keys))
+    return {"count": r["new"] + r["adopted"], "missing": 0, "failed": r["failed"]}
+
+
+def backup(emit=lambda e: None, only=None):
+    """The card's new photos and videos to the library, then the favourites among them to its Favorites folder.
+    only: these keys, also when they were deleted here."""
     with lock("backup", wait=False):
         c = mount()
         lib = library()
@@ -349,7 +376,11 @@ def backup(emit=lambda e: None):
             if paused:
                 paused = False
                 emit({"state": "backup", "paused": False})
-        r = lib.backup(media(c["mount"]), emit, wait, gone=lambda: not any(x["device"] == c["device"] and x["mount"] for x in cards()))
+        items = media(c["mount"])
+        if only is not None:
+            lib.forget(only)
+            items = [m for m in items if m["key"] in only]
+        r = lib.backup(items, emit, wait, gone=lambda: not any(x["device"] == c["device"] and x["mount"] for x in cards()))
         lib.sync_favourites(load_state()["stars"])
         return r
 
@@ -747,6 +778,8 @@ def main(argv=None):
     x.add_argument("way", choices=("left", "right", "half"))
     x.add_argument("keys", nargs="+")
     sub.add_parser("undo")
+    for n in ("delete", "restore"):
+        sub.add_parser(n).add_argument("keys", nargs="+")
     sub.add_parser("thumbs").add_argument("--serve", action="store_true")
     sub.add_parser("watch")
     s = sub.add_parser("send")
@@ -822,11 +855,15 @@ def main(argv=None):
             print(json.dumps({"items": items, "albums": lib.albums(), "undo": lib.can_undo()}))
         else:
             for m in items:
-                print(f"{m['taken']}  {'★' if m['star'] else ' '} {'' if m['local'] else '(card only) '}{m['path']}")
+                print(f"{m['taken']}  {'★' if m['star'] else ' '} {'' if m['local'] else '(deleted, on the card) ' if m['deleted'] else '(card only) '}{m['path']}")
     elif a.cmd in ("move", "copy"):
         print(json.dumps(getattr(library(), a.cmd)(a.keys, a.folder)))
     elif a.cmd == "undo":
-        print(json.dumps(library().undo()))
+        print(json.dumps(undo()))
+    elif a.cmd == "delete":
+        print(json.dumps(delete(a.keys)))
+    elif a.cmd == "restore":
+        print(json.dumps(restore(a.keys)))
     elif a.cmd == "rotate":
         print(json.dumps(library().rotate(a.keys, {"right": 1, "half": 2, "left": 3}[a.way])))
     elif a.cmd == "thumbs":

@@ -2,8 +2,8 @@
 // taken, newest first. Look at them large, make favourites, select, move to albums, turn, send to the iPhone, eject.
 // Opens from the "card detected" notification, the app search ("Photos"), `qs ipc call sd open`, or Orrin.
 // Grid:  click / Enter opens · F or the star favourite · Space, the box, Ctrl-click select · Shift-click a range ·
-//        Ctrl+A all · R / Shift+R turn · Ctrl+Z undo a move · arrows move · Esc clears the selection, then closes
-// Large: ← → browse · F · R · Space plays a video, else selects · Esc back                 (a send or backup goes on)
+//        Ctrl+A all · R / Shift+R turn · Delete to the trash · Ctrl+Z undo a move or delete · arrows move · Esc clears the selection, then closes
+// Large: ← → browse · F · R · Delete · Space plays a video, else selects · Esc back                 (a send or backup goes on)
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
@@ -53,7 +53,7 @@ PanelWindow {
             property int anchor: 0               // where a Shift-click's range starts
             property bool keys: false            // show the keyboard's cell once it's been used
             property string big: ""              // the photo shown large ("": the grid)
-            property string ask: ""              // the folder question: "move" | "copy"
+            property string ask: ""              // the question on top: "move" | "copy" (which folder) | "delete"
             readonly property int bigAt: big ? Sd.indexOf(big) : -1
             readonly property var shown: bigAt >= 0 ? Sd.items[bigAt] : null
             readonly property int picks: Sd.pickedKeys.length
@@ -88,6 +88,13 @@ PanelWindow {
             function fav(i) { const m = Sd.items[i]; if (m) Sd.star([m.key], Sd.stars[m.key] !== true); }
             // what R turns: the large photo, else the selection, else the keyboard's cell
             function target() { return big ? [big] : picks ? Sd.pickedKeys : keys && Sd.items[current] ? [Sd.items[current].key] : []; }
+            readonly property var gone: big ? (shown && shown.deleted ? [big] : []) : Sd.items.filter(m => m.deleted && Sd.picked[m.key] === true).map(m => m.key)
+            readonly property int deletable: big ? (shown && shown.local ? 1 : 0) : Sd.items.filter(m => m.local && Sd.picked[m.key] === true).length
+            // one goes at once (UNDO brings it back), several after a yes
+            function del() {
+                const k = target();
+                if (!big && deletable > 1) ask = "delete"; else Sd.del(k);
+            }
             function step(d) {
                 const i = Math.max(0, Math.min(Sd.items.length - 1, bigAt + d));
                 if (Sd.items[i]) { current = i; anchor = i; big = Sd.items[i].key; }
@@ -133,13 +140,20 @@ PanelWindow {
                 list.contentY = Math.max(list.originY, Math.min(list.contentY + s.off, list.originY + list.contentHeight - list.height));
             }
 
-            Keys.onPressed: event => {
+            Keys.onPressed: event => press(event)
+            function press(event) {
                 const ctrl = event.modifiers & Qt.ControlModifier, shift = event.modifiers & Qt.ShiftModifier;
                 event.accepted = true;
+                if (ask === "delete") {
+                    if (event.key === Qt.Key_Escape) ask = "";
+                    else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) sure.yes();
+                    return;
+                }
                 if (event.key === Qt.Key_Escape) {
                     if (big) closeBig(); else if (picks) Sd.clearPicked(); else LauncherState.closeAll();
                 } else if (ctrl && event.key === Qt.Key_Z) Sd.undo();
                 else if (!Sd.items.length) event.accepted = false;
+                else if (event.key === Qt.Key_Delete) { if (!event.isAutoRepeat) del(); }
                 else if (event.key === Qt.Key_F) fav(big ? bigAt : current);
                 else if (event.key === Qt.Key_R) Sd.rotate(target(), shift ? "left" : "right");
                 else if (big) {
@@ -304,7 +318,8 @@ PanelWindow {
                 Tag {
                     anchors { right: parent.right; bottom: parent.bottom; margins: 6 }
                     visible: Sd.sent[c.m.key] === true || c.m.local === false
-                    text: Sd.sent[c.m.key] === true ? "✓ " + Skin.sdText("wasSent") : Skin.sdText("cardOnly")
+                    readonly property string where: Skin.sdText(c.m.deleted === true ? "wasDeleted" : "cardOnly")
+                    text: Sd.sent[c.m.key] === true ? "✓ " + Skin.sdText("wasSent") : where
                 }
                 MouseArea {
                     id: ma
@@ -389,7 +404,7 @@ PanelWindow {
                         id: about
                         anchors.centerIn: parent; textFormat: Text.PlainText
                         text: single.m.name + "  ·  " + (single.m.taken || "").slice(0, 16) + (single.m.album ? "  ·  " + single.m.album : "") + "  ·  " + (frame.bigAt + 1) + " / " + Sd.items.length
-                              + (Sd.sent[single.m.key] === true ? "  ·  ✓ " + Skin.sdText("wasSent") : "") + (single.m.local === false ? "  ·  " + Skin.sdText("cardOnly") : "")
+                              + (Sd.sent[single.m.key] === true ? "  ·  ✓ " + Skin.sdText("wasSent") : "") + (single.m.local === false ? "  ·  " + Skin.sdText(single.m.deleted === true ? "wasDeleted" : "cardOnly") : "")
                         color: Theme.textSoft; font.family: Style.fonts.body; font.pixelSize: 12
                     }
                 }
@@ -426,6 +441,9 @@ PanelWindow {
                     visible: single.visible
                     anchors.right: parent.right; anchors.bottom: parent.bottom
                     spacing: 10
+                    SmallButton { visible: Sd.undoable > 0; text: Skin.sdText("undo"); onClicked: Sd.undo() }
+                    SmallButton { visible: frame.gone.length > 0; text: Skin.sdText("bringBack"); onClicked: Sd.bringBack(frame.gone) }
+                    SmallButton { text: Skin.sdText(Sd.view === "fav" ? "delPhoto" : "del"); opacity: frame.deletable ? 1 : 0.4; onClicked: frame.del() }
                     SmallButton { text: Skin.sdText("left"); onClicked: Sd.rotate([frame.big], "left") }
                     SmallButton { text: Skin.sdText("right"); onClicked: Sd.rotate([frame.big], "right") }
                     SmallButton { readonly property bool on: Sd.stars[frame.big] === true; text: Skin.sdText(on ? "favOn" : "favOff"); active: on; onClicked: frame.fav(frame.bigAt) }
@@ -446,6 +464,8 @@ PanelWindow {
                     spacing: 8
                     SmallButton { text: Skin.sdText("all"); onClicked: Sd.pickAll() }
                     SmallButton { text: Skin.sdText("clear"); onClicked: Sd.clearPicked() }
+                    SmallButton { visible: frame.gone.length > 0; text: Skin.sdText("bringBack"); onClicked: Sd.bringBack(frame.gone) }
+                    SmallButton { text: Skin.sdText(Sd.view === "fav" ? "delPhoto" : "del"); opacity: frame.deletable ? 1 : 0.4; onClicked: frame.del() }
                     SmallButton { text: Skin.sdText("left"); onClicked: Sd.rotate(Sd.pickedKeys, "left") }
                     SmallButton { text: Skin.sdText("right"); onClicked: Sd.rotate(Sd.pickedKeys, "right") }
                     SmallButton { text: Skin.sdText("fav"); onClicked: Sd.star(Sd.pickedKeys, true) }
@@ -495,9 +515,37 @@ PanelWindow {
                 }
             }
 
+            // ── delete several? ──
+            Rectangle {
+                visible: frame.ask === "delete"
+                anchors.fill: parent
+                color: Theme.back(0.7)
+                MouseArea { anchors.fill: parent; onClicked: frame.ask = "" }
+                HudFrame {
+                    id: sure
+                    anchors.centerIn: parent
+                    width: 520; height: 150
+                    fill: 0.97
+                    title: Skin.sdText("delTitle", { n: frame.deletable })
+                    function yes() { frame.ask = ""; Sd.del(Sd.pickedKeys); }
+                    MouseArea { anchors.fill: parent }
+                    Text {
+                        anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 8 }
+                        wrapMode: Text.Wrap; text: Skin.sdText("delHint")
+                        color: Theme.textSoft; font.family: Style.fonts.body; font.pixelSize: 12
+                    }
+                    Row {
+                        anchors { right: parent.right; bottom: parent.bottom }
+                        spacing: 10
+                        SmallButton { text: Skin.sdText("back"); onClicked: frame.ask = "" }
+                        SmallButton { text: Skin.sdText("del") + " · " + frame.deletable; active: true; onClicked: sure.yes() }
+                    }
+                }
+            }
+
             // ── which folder ──
             Rectangle {
-                visible: frame.ask !== ""
+                visible: frame.ask === "move" || frame.ask === "copy"
                 anchors.fill: parent
                 color: Theme.back(0.7)
                 MouseArea { anchors.fill: parent; onClicked: question.close() }
@@ -513,7 +561,7 @@ PanelWindow {
                         if (frame.ask === "copy") Sd.copy(Sd.pickedKeys, name.trim()); else Sd.move(Sd.pickedKeys, name.trim());
                         close();
                     }
-                    Connections { target: frame; function onAskChanged() { if (frame.ask) { folderName.text = ""; folderName.focusInput(); } } }
+                    Connections { target: frame; function onAskChanged() { if (frame.ask === "move" || frame.ask === "copy") { folderName.text = ""; folderName.focusInput(); } } }
                     MouseArea { anchors.fill: parent }
                     HudInput {
                         id: folderName

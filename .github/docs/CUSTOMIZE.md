@@ -435,7 +435,8 @@ local network, with [LocalSend](https://localsend.org) on the phone and `localgo
   videos). Each copy is read back and compared before it gets its name; nothing is overwritten (`A (2).JPG`) or ever
   deleted. It checks for room first (2 GB stay free), waits on battery below 20 % and goes on where it was after an
   interruption. Then the picker says "All … backed up · safe to eject". Toggle: AUTO BACKUP in the picker or
-  Settings → SYSTEM → PHOTOS. A photo deleted from the folder is copied again while it's still on the card.
+  Settings → SYSTEM → PHOTOS. A photo removed in another program is copied again while it's still on the card; one
+  deleted in the picker isn't.
 - **The picker:** search for **Photos** like any app (`Super + R`, or type while the radial launcher is open; "pictures",
   "camera" and "gallery" find it too), use the "Card detected" notification or `qs ipc call sd open`; it works without a
   card too. Tabs: LIBRARY (everything), SD CARD,
@@ -446,7 +447,12 @@ local network, with [LocalSend](https://localsend.org) on the phone and `localgo
   space (btrfs reflinks; hard links on other disks). Removing the star removes only that entry.
 - **Select:** the box on a photo, `Space` or `Ctrl` + click, `Shift` + click for a range, a date's heading for the day,
   `Ctrl + A` for all. Then send, favourite, turn, or move / copy to an album (a folder in `~/Pictures/Camera`, or a path in
-  your home folder). UNDO MOVE or `Ctrl + Z` puts the last move back. Only the computer's copies are moved or turned.
+  your home folder). UNDO or `Ctrl + Z` puts the last move back. Only the computer's copies are moved or turned.
+- **Delete:** DELETE or the `Delete` key moves the computer's copy to the desktop's Trash, with its star and Favorites entry;
+  several at once ask first. UNDO or `Ctrl + Z` puts them back with the star, and so does restoring them in Dolphin (without
+  the star). Nothing on the card is ever deleted: there the photo shows as DELETED HERE and the backup skips it, also after the
+  Trash is emptied; select it under SD CARD and COPY BACK FROM CARD to get it again. The Trash takes up space until it's
+  emptied.
 - **Turning** changes the orientation tag (JPG) or the track matrix (MOV, MP4), never the picture data or the date. HEIC,
   PNG and RAW can't be turned here.
 - **Send:** SEND FAVOURITES sends the ones that weren't sent yet, SEND TO IPHONE the selection; accept on the phone. Closing
@@ -456,7 +462,8 @@ local network, with [LocalSend](https://localsend.org) on the phone and `localgo
   `alchemos-sd devices` and `alchemos-sd target set "Phone Name"`. The phone is remembered by its LocalSend
   fingerprint in `~/.config/alchemos/sd.json` (not in this repo).
 - **Commands:** `alchemos-sd status | devices | target | mount | unmount [--force] | list [--latest N] | library |
-  backup [on|off] | star KEY… | unstar KEY… | move FOLDER KEY… | copy FOLDER KEY… | undo | rotate left|right|half KEY… |
+  backup [on|off] | star KEY… | unstar KEY… | move FOLDER KEY… | copy FOLDER KEY… |
+  delete KEY… | restore KEY… | undo | rotate left|right|half KEY… |
   send FILE… | send --latest N | send --starred | send --keys KEY… [--dry-run]` (keys: `library --json`).
 - **Thumbnails** are kept in `~/.cache/alchemos/sd-thumbs` (at most 300 MB) and wait on battery below 20 %. Which photo is
   which is kept in `~/.local/state/alchemos/sd-library.db`, so a photo moved in Dolphin is still known.

@@ -58,7 +58,7 @@ class Base(unittest.TestCase):
         self.found = [dict(PHONE)]
         self.localgo(0, {"type": "success"})
         (BASE / "localgo.log").unlink(missing_ok=True)
-        for d in ("thumbs", "Camera", "DCIM", "card", "elsewhere"):
+        for d in ("thumbs", "Camera", "DCIM", "card", "elsewhere", "data"):
             shutil.rmtree(BASE / d, ignore_errors=True)
         for f in [sd.STATE, *BASE.glob("sd-library.db*")]:
             f.unlink(missing_ok=True)
@@ -70,6 +70,9 @@ class Base(unittest.TestCase):
         (BASE / "sys/class/net/tun0").mkdir(parents=True, exist_ok=True)
         sd.CONFIG.unlink(missing_ok=True)
         p = mock.patch.object(sd, "run", self.run_fake)
+        p.start()
+        self.addCleanup(p.stop)
+        p = mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(BASE / "data")})   # never the real trash
         p.start()
         self.addCleanup(p.stop)
 
@@ -601,6 +604,147 @@ class Favourites(Backup):
         self.assertNotEqual((self.lib / "2025-12-24/B.JPG").read_bytes(), b"edited by hand")
         sd.favourite([k], False)
         self.assertEqual(self.fav(), ["B.JPG"])
+
+
+class Deleting(Backup):
+    def setUp(self):
+        super().setUp()
+        self.trash = BASE / "data/Trash"
+
+    def go(self):
+        sd.backup()
+        self.k = {m["name"]: m["key"] for m in sd.collection()}
+        self.start = self.names()
+
+    def trashed(self):
+        self.assertEqual(sorted(p.name + ".trashinfo" for p in (self.trash / "files").iterdir()), sorted(p.name for p in (self.trash / "info").iterdir()))
+        return sorted(p.name for p in (self.trash / "files").iterdir())
+
+    def test_to_the_trash_and_not_copied_again(self):
+        self.go()
+        want = (self.lib / "2025-12-24/B.JPG").read_bytes()
+        r = sd.delete([self.k["B.JPG"], "unknown"])
+        self.assertEqual((r["count"], r["missing"], r["failed"]), (1, 1, []))
+        self.assertEqual((self.trashed(), (self.trash / "files/B.JPG").read_bytes()), (["B.JPG"], want))
+        info = (self.trash / "info/B.JPG.trashinfo").read_text()
+        self.assertRegex(info, r"^\[Trash Info\]\nPath=/.*/Camera/2025-12-24/B\.JPG\nDeletionDate=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\n$")
+        self.assertTrue((self.lib / "2025-12-24").is_dir())                     # Dolphin restores into it
+        for _ in range(2):
+            self.assertEqual(sd.backup()["new"], 0)
+            shutil.rmtree(self.trash, ignore_errors=True)                       # also once the trash is emptied
+        m = self.all()["B.JPG"]
+        self.assertEqual((m["local"], m["card"], m["deleted"], m["path"]), (False, True, True, str(self.b)))
+        self.assertFalse(self.all()["A.JPG"]["deleted"])
+        self.disks = []
+        self.assertNotIn("B.JPG", self.all())
+
+    def test_also_when_the_cards_times_shift(self):
+        self.go()
+        sd.delete([self.k["B.JPG"]])
+        st = self.b.stat()
+        os.utime(self.b, (st.st_mtime + 3600,) * 2)
+        self.assertEqual(sd.backup()["new"], 0)
+        self.assertTrue(self.all()["B.JPG"]["deleted"])
+        self.before = self.card()
+
+    def test_undo_with_its_star(self):
+        self.go()
+        k = self.k["B.JPG"]
+        sd.favourite([k], True)
+        before = self.names()
+        sd.delete([k, self.k["A.JPG"]])
+        self.assertFalse((self.lib / "Favorites/B.JPG").exists())
+        self.assertNotIn(k, sd.load_state()["stars"])
+        self.assertEqual(sd.undo()["count"], 2)
+        self.assertEqual((self.names(), self.trashed()), (before, []))
+        self.assertEqual(list(sd.load_state()["stars"]), [k])
+        self.assertTrue(all(m["local"] and not m["deleted"] for m in sd.collection()))
+        self.assertEqual(sd.backup()["new"], 0)
+
+    def test_undo_order_and_an_emptied_trash(self):
+        self.go()
+        lib, k = sd.library(), self.k["B.JPG"]
+        lib.move([k], "Trip")
+        sd.delete([k])
+        self.assertEqual(lib.can_undo(), 1)
+        sd.undo()
+        self.assertTrue((self.lib / "Trip/B.JPG").exists())
+        sd.undo()
+        self.assertEqual(self.names(), self.start)
+        sd.delete([k])
+        shutil.rmtree(self.trash)
+        self.assertEqual(sd.undo(), {"count": 0, "missing": 1})
+        self.assertEqual(sd.backup()["new"], 0)
+
+    def test_names_taken_in_the_trash(self):
+        self.go()
+        for d in ("files", "info"):
+            (self.trash / d).mkdir(parents=True)
+        (self.trash / "files/B.JPG").write_bytes(b"other")                      # without an info file
+        (self.trash / "files/A.JPG").write_bytes(b"other")
+        (self.trash / "info/A.JPG.trashinfo").write_text("other")
+        self.assertEqual(sd.delete(list(self.k.values()))["count"], 3)
+        self.assertEqual(len(list((self.trash / "files").iterdir())), 5)
+        self.assertEqual([(self.trash / "files" / n).read_bytes() for n in ("A.JPG", "B.JPG")], [b"other"] * 2)
+        self.assertEqual((self.trash / "info/A.JPG.trashinfo").read_text(), "other")
+        sd.undo()
+        self.assertEqual(self.names(), self.start)
+        self.assertEqual((self.trash / "info/A.JPG.trashinfo").read_text(), "other")
+
+    def test_restored_by_another_program(self):
+        self.go()
+        k = self.k["B.JPG"]
+        sd.library().move([k], "Trip")
+        sd.delete([k])
+        sd.collection()
+        os.rename(self.trash / "files/B.JPG", self.lib / "Trip/B.JPG")
+        (self.trash / "info/B.JPG.trashinfo").unlink()
+        m = self.all()["B.JPG"]
+        self.assertEqual((m["key"], m["local"], m["deleted"]), (k, True, False))
+        self.assertEqual(sd.backup()["new"], 0)
+        sd.delete([k])                                                          # and again
+        os.rename(self.trash / "files/B.JPG", self.lib / "Elsewhere.JPG")
+        self.assertEqual((self.all()["Elsewhere.JPG"]["key"], sd.backup()["new"]), (k, 0))
+
+    def test_copied_back_on_purpose(self):
+        self.go()
+        sd.delete([self.k["A.JPG"], self.k["B.JPG"]])
+        self.assertEqual(sd.restore([self.k["B.JPG"]]), {"count": 1, "missing": 0, "failed": []})
+        self.assertEqual((self.lib / "2025-12-24/B.JPG").read_bytes(), self.b.read_bytes())
+        m = {x["key"]: x for x in sd.collection()}
+        self.assertEqual((m[self.k["B.JPG"]]["local"], m[self.k["A.JPG"]]["deleted"]), (True, True))
+        self.assertEqual(sd.backup()["new"], 0)
+
+    def test_a_rotated_one(self):
+        self.go()
+        k, lib = self.k["B.JPG"], sd.library()
+        lib.rotate([k], 1)
+        turned = (self.lib / "2025-12-24/B.JPG").read_bytes()
+        sd.favourite([k], True)
+        sd.delete([k])
+        self.assertEqual(sd.backup()["new"], 0)
+        sd.undo()
+        self.assertEqual((self.lib / "2025-12-24/B.JPG").read_bytes(), turned)
+        self.assertEqual((self.lib / "Favorites/B.JPG").read_bytes(), turned)
+        self.assertTrue(self.all()["B.JPG"]["pic"].endswith("-1"))
+
+    def test_nothing_else_reaches_into_the_trash(self):
+        self.go()
+        k, lib = self.k["B.JPG"], sd.library()
+        sd.delete([k])
+        for r in (lib.move([k], "Trip"), lib.copy([k], "Trip"), lib.rotate([k], 1), sd.delete([k])):
+            self.assertEqual((r["count"], r["missing"]), (0, 1))
+        sd.favourite([k], True)
+        self.assertFalse((self.lib / "Favorites").exists())
+
+    def test_one_that_cant_go_stays(self):
+        self.go()
+        with mock.patch.object(library.os, "link", side_effect=OSError(18, "x")):
+            r = sd.delete([self.k["B.JPG"]])
+        self.assertEqual(r["count"], 0)
+        self.assertIn("another disk", r["failed"][0])
+        self.assertEqual((self.names(), self.trashed()), (self.start, []))
+        self.assertFalse(sd.library().deleted(self.k["B.JPG"]))
 
 
 class Rotation(Base):

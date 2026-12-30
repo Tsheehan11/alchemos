@@ -78,6 +78,8 @@ ShellRoot {
             { pre: () => { Sd.backingUp = true; Sd.backupProgress = 0.3; Sd.backupText = Skin.sdText("backingUp", { done: 281, n: 934, gb: "2.1", of: "7.0" }); }, arm: () => LauncherState.sdOpen = true, settle: 1200 }],
         ["sd-move", 1440, 900, "SdPicker.qml", { modelData: root.screenOf(1440, 900) },
             { pre: () => Sd.picked = { k2: true, k4: true }, arm: () => { LauncherState.sdOpen = true; Qt.callLater(() => root.sdFrame().ask = "move"); }, settle: 1200 }],
+        ["sd-delete", 1440, 900, "SdPicker.qml", { modelData: root.screenOf(1440, 900) },
+            { pre: () => { Sd.picked = { k2: true, k4: true, k10: true }; Sd.undoable = 1; }, arm: () => { LauncherState.sdOpen = true; Qt.callLater(() => root.sdFrame().ask = "delete"); }, settle: 1200 }],
         ["sd-none", 1440, 900, "SdPicker.qml", { modelData: root.screenOf(1440, 900) }, { pre: () => { Sd.all = []; Sd.card = null; Sd.backupText = ""; }, arm: () => LauncherState.sdOpen = true }],
         // Seasons: the WINTER pack on (mocks/Season.qml forced for every "season-" render), in this skin's look
         // combat mode: the toast (on / off), the bar's marker and the telemetry wall, in this skin's wording

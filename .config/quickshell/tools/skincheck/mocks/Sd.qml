@@ -24,7 +24,7 @@ Singleton {
         for (let i = 0; i < 48; i++) {
             const d = i < 17 ? "2026-01-01" : i < 40 ? "2025-12-26" : "2025-12-24";
             l.push({ key: "k" + i, pic: "k" + i, path: "/t/" + i, name: "TEST" + (1048 - i) + (i % 23 === 4 ? ".MOV" : ".JPG"), date: d, taken: d + " 10:08:30", video: i % 23 === 4, raw: i === 9,
-                     card: i < 40, local: i !== 11, album: i === 1 ? "Trip" : "" });
+                     card: i < 40, local: i !== 11 && i !== 10, deleted: i === 10, album: i === 1 ? "Trip" : "" });
             th["k" + i] = i === 13 ? "" : "full";
         }
         all = l; thumbs = th; stars = { k1: true, k2: true, k3: true, k8: true, k19: true }; sent = { k6: true, k20: true }; picked = {};
@@ -42,5 +42,5 @@ Singleton {
     function fullSource(m) { return m && !m.video ? thumbSource(m) : ""; }
     function show(v) { view = v; } function want(k) {} function star(k, on) {} function pick(k, on) {} function pickAll() {} function clearPicked() {} function openPicker() {} function load(a) {}
     function send(k) {} function eject(f) {} function cancel() {} function setBackup(on) {} function runBackup() {} function readAgain() {} function rotate(k, w) {} function move(k, f) {} function copy(k, f) {}
-    function undo() {} function play(m) {} function openFolder(n) {}
+    function undo() {} function del(k) {} function bringBack(k) {} function play(m) {} function openFolder(n) {}
 }

@@ -19,6 +19,7 @@ import struct
 import time
 from contextlib import contextmanager
 from pathlib import Path
+from urllib.parse import quote
 
 JPG = (".jpg", ".jpeg")
 MOV = (".mov", ".mp4", ".m4v")
@@ -274,6 +275,36 @@ def tidy(folder, root):
             pass
 
 
+def trash():
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "Trash"
+
+
+def to_trash(path):
+    """Into the desktop's trash (freedesktop.org Trash spec), so Dolphin lists it and can restore it."""
+    path, t = Path(path), trash()
+    for d in (t, t / "files", t / "info"):
+        d.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for n in range(1, 10000):
+        name = path.name if n == 1 else f"{path.stem} ({n}){path.suffix}"
+        info = t / "info" / f"{name}.trashinfo"
+        try:
+            with open(info, "x") as f:           # the info file reserves the name
+                f.write(f"[Trash Info]\nPath={quote(str(path))}\nDeletionDate={time.strftime('%Y-%m-%dT%H:%M:%S')}\n")
+        except FileExistsError:
+            continue
+        try:
+            os.link(path, t / "files" / name)
+        except FileExistsError:
+            info.unlink()
+            continue
+        except OSError as e:
+            info.unlink()
+            raise Fail(f"{path.name}: the trash is on another disk" if e.errno == errno.EXDEV else f"{path.name}: {e.strerror}")
+        os.unlink(path)
+        return t / "files" / name
+    raise Fail(f"too many files called {path.name} in the trash")
+
+
 class Library:
     def __init__(self, root, db, media):
         """media: suffixes that count as photos or videos"""
@@ -288,6 +319,7 @@ class Library:
             CREATE TABLE IF NOT EXISTS backed (key TEXT PRIMARY KEY, id TEXT, rel TEXT, size INT, sha TEXT);
             CREATE TABLE IF NOT EXISTS favs (id TEXT PRIMARY KEY, ino INT, size INT, mtime INT);
             CREATE TABLE IF NOT EXISTS undo (n INTEGER PRIMARY KEY AUTOINCREMENT, moves TEXT);
+            CREATE TABLE IF NOT EXISTS gone (id TEXT PRIMARY KEY, path TEXT);
         """)
 
     @contextmanager
@@ -323,6 +355,14 @@ class Library:
             return self._scan()
 
     def _scan(self):
+        for g in self.db.execute("SELECT gone.id, gone.path, ino, size, mtime FROM gone JOIN files USING (id)").fetchall():
+            try:                                 # restored from the trash with another program
+                st = os.stat(g["path"])
+            except OSError:
+                continue
+            if (st.st_ino, st.st_size, st.st_mtime_ns) == (g["ino"], g["size"], g["mtime"]):
+                self.db.execute("UPDATE files SET path = ? WHERE id = ?", (g["path"], g["id"]))
+                self.db.execute("DELETE FROM gone WHERE id = ?", (g["id"],))
         rows = [dict(r) for r in self.db.execute("SELECT * FROM files")]
         by_ino = {(r["ino"], r["size"], r["mtime"]): r for r in rows}
         by_path = {r["path"]: r for r in rows}
@@ -354,6 +394,7 @@ class Library:
             here.append(r)
             new.append(r)
         self.db.executemany("INSERT OR REPLACE INTO files VALUES (:id,:path,:ino,:size,:mtime,:taken,:rev)", new)
+        self.db.executemany("DELETE FROM gone WHERE id = ?", [(r["id"],) for r in new])
         return here
 
     def album(self, path):
@@ -375,7 +416,14 @@ class Library:
     def where(self, key):
         """the row of the photo a card key was backed up as, if that file is still on the computer"""
         r = self.db.execute("SELECT files.* FROM backed JOIN files ON files.id = backed.id WHERE backed.key = ?", (key,)).fetchone()
-        return r if r and os.path.exists(r["path"]) else None
+        return r if r and os.path.exists(r["path"]) and not self.deleted(r["id"]) else None
+
+    def deleted(self, i):
+        """deleted here on purpose: the backup leaves it on the card"""
+        return self.db.execute("SELECT 1 FROM gone WHERE id = ?", (i,)).fetchone() is not None
+
+    def deleted_keys(self):
+        return {r["key"] for r in self.db.execute("SELECT key FROM backed JOIN gone ON gone.id = backed.id")}
 
     def backup(self, items, emit=lambda e: None, wait=lambda: None, gone=lambda: False):
         """Copy the card's items (alchemos-sd media()) that aren't on the computer yet into <root>/<date taken>/.
@@ -387,13 +435,13 @@ class Library:
                 if n.startswith(".") and n.endswith(PART):
                     os.unlink(os.path.join(folder, n))
         self.scan()
-        todo = []
+        todo, deleted = [], self.deleted_keys()
         for m in items:
-            if self.where(m["key"]):
+            if m["key"] in deleted or self.where(m["key"]):
                 continue
             # the same file under another key: a card's file times can shift with the time zone
             for r in self.db.execute("SELECT * FROM backed WHERE rel = ? AND size = ?", (m["rel"], m["size"])).fetchall():
-                if self.where(r["key"]) and sha(m["path"]) == r["sha"]:
+                if (r["key"] in deleted or self.where(r["key"])) and sha(m["path"]) == r["sha"]:
                     self.db.execute("INSERT OR REPLACE INTO backed VALUES (?,?,?,?,?)", (m["key"], r["id"], m["rel"], m["size"], r["sha"]))
                     break
             else:
@@ -499,7 +547,7 @@ class Library:
         if old:
             old.unlink()
         self.db.execute("DELETE FROM favs WHERE id = ?", (i,))
-        if on and r and os.path.exists(r["path"]):
+        if on and r and os.path.exists(r["path"]) and not self.deleted(i):
             folder = self.root / FAVORITES
             folder.mkdir(parents=True, exist_ok=True)
             dest = free_name(folder, name or Path(r["path"]).name)
@@ -541,7 +589,7 @@ class Library:
 
     def mine(self, ids):
         """[(id, row)] of those on the computer, and how many aren't"""
-        out = [(i, r) for i in ids if (r := self.row(i)) and os.path.exists(r["path"])]
+        out = [(i, r) for i in ids if (r := self.row(i)) and os.path.exists(r["path"]) and not self.deleted(i)]
         return out, len(ids) - len(out)
 
     def shift(self, i, r, folder, name):
@@ -601,13 +649,44 @@ class Library:
                 tmp.unlink(missing_ok=True)
         return {"count": len(rows), "missing": missing, "folder": str(folder)}
 
+    # ── delete ──
+    def delete(self, ids, stars=()):
+        """To the desktop's trash, out of Favorites too. Remembered, so the backup doesn't copy them again while they're
+        still on the card. Their (then empty) folder stays: a trash can only restore to a folder that exists."""
+        rows, missing = self.mine(ids)
+        log, failed = [], []
+        try:
+            for i, r in rows:
+                try:
+                    with self.alone():
+                        self.db.execute("INSERT OR REPLACE INTO gone VALUES (?,?)", (i, r["path"]))
+                        now = to_trash(r["path"])
+                        self.db.execute("UPDATE files SET path = ? WHERE id = ?", (str(now), i))
+                except (Fail, OSError) as e:
+                    failed.append(str(e))
+                    continue
+                log.append([i, r["path"], str(now), i in stars])
+                self.favourite(i, False)
+        finally:
+            if log:
+                self.db.execute("INSERT INTO undo (moves) VALUES (?)", (json.dumps(log),))
+        return {"count": len(log), "missing": missing, "failed": failed, "keys": [x[0] for x in log]}
+
+    def forget(self, keys):
+        """card keys deleted here before: the next backup copies them again. What's in the trash stays there."""
+        with self.alone():
+            for k in self.deleted_keys() & set(keys):
+                i = self.db.execute("SELECT id FROM backed WHERE key = ?", (k,)).fetchone()["id"]
+                self.db.execute("DELETE FROM gone WHERE id = ?", (i,))
+                self.db.execute("DELETE FROM files WHERE id = ?", (i,))
+
     def undo(self):
-        """Put the last move back."""
+        """Put the last move or delete back."""
         u = self.db.execute("SELECT * FROM undo ORDER BY n DESC LIMIT 1").fetchone()
         if not u:
             raise Fail("nothing to undo")
-        back, lost = 0, 0
-        for i, old, now in reversed(json.loads(u["moves"])):
+        back, lost, stars = 0, 0, []
+        for i, old, now, *star in reversed(json.loads(u["moves"])):
             r, old = self.row(i), Path(old)
             if not r or r["path"] != now or not os.path.exists(now):
                 lost += 1                        # moved again or gone since
@@ -615,10 +694,14 @@ class Library:
             old.parent.mkdir(parents=True, exist_ok=True)
             with self.alone():
                 self.shift(i, r, old.parent, old.name)
+                self.db.execute("DELETE FROM gone WHERE id = ?", (i,))
+            if star:                             # it was deleted, [True] with its star
+                (trash() / "info" / f"{Path(now).name}.trashinfo").unlink(missing_ok=True)
+                stars += [i] if star[0] else []
             tidy(Path(now).parent, self.root)
             back += 1
         self.db.execute("DELETE FROM undo WHERE n = ?", (u["n"],))
-        return {"count": back, "missing": lost}
+        return {"count": back, "missing": lost, **({"stars": stars} if stars else {})}
 
     def can_undo(self):
         u = self.db.execute("SELECT moves FROM undo ORDER BY n DESC LIMIT 1").fetchone()

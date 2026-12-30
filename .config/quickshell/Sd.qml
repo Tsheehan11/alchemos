@@ -15,7 +15,9 @@ Singleton {
     property var card: null                 // { device, label, size, mount, read_only }
     property string phone: ""               // the saved phone's name
     property bool autoBackup: true          // a card is copied to ~/Pictures/Camera when it goes in
-    property var all: []                    // alchemos-sd library --json: the computer and the card, newest first
+    property var every: []                  // the library and the card, each once
+    property var going: ({})                // being deleted: out of sight at once
+    readonly property var all: every.filter(m => !m.deleted && !going[m.key])         // deleted ones can still be on the card
     property var albums: []
     property int undoable: 0                // how many photos the last move took along
     property var stars: ({})                // key → true
@@ -39,13 +41,13 @@ Singleton {
 
     // ── what the picker shows: "library" (everything), "card", "fav" or "album:<folder>" ──
     property string view: "library"
-    readonly property var items: view === "card" ? cardItems : view === "fav" ? all.filter(m => stars[m.key] === true)
+    readonly property var items: view === "card" ? cardItems : view === "fav" ? every.filter(m => stars[m.key] === true)
                                  : view.indexOf("album:") === 0 ? all.filter(m => m.album === view.slice(6)) : all
-    readonly property var cardItems: all.filter(m => m.card)
-    readonly property int notBackedUp: cardItems.filter(m => !m.local).length
+    readonly property var cardItems: every.filter(m => m.card && !going[m.key])
+    readonly property int notBackedUp: cardItems.filter(m => !m.local && !m.deleted).length
     readonly property bool safe: !!card && !!card.mount && cardItems.length > 0 && notBackedUp === 0 && !backingUp
-    readonly property int starred: all.filter(m => stars[m.key] === true).length
-    readonly property int unsent: all.filter(m => stars[m.key] === true && sent[m.key] !== true).length
+    readonly property int starred: every.filter(m => stars[m.key] === true).length
+    readonly property int unsent: every.filter(m => stars[m.key] === true && sent[m.key] !== true).length
     readonly property var pickedKeys: items.filter(m => picked[m.key] === true).map(m => m.key)
     function show(v) { view = v; picked = {}; note = ""; }
     signal aboutToChange()                  // the lists are replaced: the picker remembers where it was
@@ -76,7 +78,7 @@ Singleton {
         if (b.state === "failed") return w("backupFailed") + " · " + b.error;
         if (b.failed && b.failed.length) return w("backupMissed", { n: b.failed.length }) + " · " + b.failed[0];
         if (ejected) return w("ejected") + " · " + w("ejectedHint");
-        if (safe) return w("safe", { n: cardItems.length });
+        if (safe) return w("safe", { n: cardItems.filter(m => m.local).length });
         return card && card.mount && notBackedUp ? w("notBackedUp", { n: notBackedUp }) : "";
     }
     readonly property bool backupBad: !backingUp && (backup.state === "failed" || !!(backup.failed && backup.failed.length))
@@ -152,7 +154,7 @@ Singleton {
             error = ""; loaded = true;
             aboutToChange();
             stars = st; sent = se; thumbs = th; fresh = {}; asked = {}; albums = l.albums; undoable = l.undo;
-            all = l.items;
+            every = l.items;
             if (view.indexOf("album:") === 0 && albums.indexOf(view.slice(6)) < 0) { picked = {}; view = "library"; }     // the album is gone; the note stays
             runThumbs();
             if (then) then();
@@ -247,7 +249,7 @@ Singleton {
     function runThumbs() { thumbTries = 0; thumbProc.ready = false; thumbProc.current = false; thumbProc.running = false; startThumbs(); }
     function startThumbs() {
         if (thumbProc.running) { thumbRetry.start(); return; }
-        if (!all.length) return;
+        if (!every.length) return;
         thumbProc.stdinEnabled = true;
         thumbProc.running = true;
     }
@@ -302,7 +304,7 @@ Singleton {
     function clearPicked() { picked = {}; }
     function say(text, bad) { note = text; noteBad = bad === true; }
     // move / copy / rotate / undo: alchemos-sd answers { count, missing (only on the card), failed }
-    function change(args, word, fields) {
+    function change(args, word, fields, less, then) {           // less: the word for the missing ones
         if (!sending) job = { state: "" };
         say(Skin.sdText("working"));
         cli(args, (ok, out, err) => {
@@ -311,16 +313,40 @@ Singleton {
             if (!ok || !r) say(err || "alchemos-sd gave no answer", true);
             else {
                 const bad = r.failed && r.failed.length ? r.failed.length : 0;
-                say(Skin.sdText(word, Object.assign({ n: r.count }, fields || {})) + (r.missing ? " · " + Skin.sdText("onlyCard", { n: r.missing }) : "")
+                say(Skin.sdText(word, Object.assign({ n: r.count }, fields || {})) + (r.missing ? " · " + Skin.sdText(less || "onlyCard", { n: r.missing }) : "")
                     + (bad ? " · " + Skin.sdText("cannot", { n: bad }) + " (" + r.failed[0] + ")" : ""), bad > 0);
             }
-            load();
+            load(then);
         });
+    }
+    function find(key) { return every.find(m => m.key === key); }
+    // the computer's copies to the trash; the card is never written to
+    function del(keys) {
+        if (sending) { say(Skin.sdText("waitSend"), true); return; }
+        const mine = keys.filter(k => { const m = find(k); return !!m && m.local && !going[k]; });
+        if (!mine.length) { if (keys.length && !keys.every(k => going[k])) say(Skin.sdText("cardKeeps"), true); return; }
+        writeStars();
+        pick(keys, false);
+        aboutToChange();
+        const g = Object.assign({}, going);
+        for (const k of mine) g[k] = true;
+        going = g;
+        change(["delete"].concat(mine), "deleted", {}, "onlyCard", () => {
+            const left = Object.assign({}, going);
+            for (const k of mine) delete left[k];
+            aboutToChange();
+            going = left;
+        });
+    }
+    // deleted here, still on the card: copy them again
+    function bringBack(keys) {
+        if (backingUp) { say(Skin.sdText("waitBackup"), true); return; }
+        if (keys.length) change(["restore"].concat(keys), "broughtBack");
     }
     function move(keys, folder) { if (keys.length) change(["move", "--", folder].concat(keys), "moved", { to: folder }); }
     function copy(keys, folder) { if (keys.length) change(["copy", "--", folder].concat(keys), "copied", { to: folder }); }
     function rotate(keys, way) { if (keys.length) change(["rotate", way].concat(keys), "turned"); }
-    function undo() { if (undoable) change(["undo"], "undone"); }
+    function undo() { if (undoable) change(["undo"], "undone", {}, "lost"); }
     function play(m) { LauncherState.closeAll(); Quickshell.execDetached(["xdg-open", m.path]); }
     function openFolder(name) {
         LauncherState.closeAll();
