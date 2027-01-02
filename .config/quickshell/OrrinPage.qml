@@ -13,8 +13,10 @@ Column {
 
     readonly property var subs: ["GENERAL", "VOICES", "LISTENING", "DECISIONS", "CONNECTIONS", "PRIVACY"]
     property string sub: "GENERAL"
+    readonly property bool advanced: Theme.cfg.advancedSettings === true
+    onAdvancedChanged: if (!advanced && sub === "DECISIONS") sub = "GENERAL"
     // a section title, as on the other settings pages
-    component Title: Text { topPadding: 6; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
+    component Title: Text { topPadding: 6; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 * Style.tracking }
     component Section: Column { width: orrinPage.width; spacing: 12 }
 
     readonly property var models: ["auto", "haiku", "sonnet", "opus"]
@@ -120,7 +122,8 @@ Column {
     Flow {
         width: parent.width; spacing: 8
         Repeater {
-            model: orrinPage.subs
+            // DECISIONS is fine tuning: with the advanced settings only
+            model: orrinPage.subs.filter(x => Theme.cfg.advancedSettings || x !== "DECISIONS")
             delegate: SmallButton { required property string modelData; text: modelData; active: orrinPage.sub === modelData; onClicked: orrinPage.sub = modelData }
         }
     }
@@ -142,17 +145,17 @@ Column {
             onDec: OrrinState.setPersona(OrrinState.persona === "selene" ? "orrin" : "selene")
             onInc: OrrinState.setPersona(OrrinState.persona === "selene" ? "orrin" : "selene")
         }
-        Stepper { width: parent.width; label: "Claude model"; hint: orrinPage.modelHints[Theme.cfg.orrinModel] || ""; valueText: Theme.cfg.orrinModel.toUpperCase(); onDec: Theme.cfg.orrinModel = orrinPage.cycle(orrinPage.models, Theme.cfg.orrinModel, -1); onInc: Theme.cfg.orrinModel = orrinPage.cycle(orrinPage.models, Theme.cfg.orrinModel, 1) }
+        Stepper { visible: Theme.cfg.advancedSettings; width: parent.width; label: "Claude model"; hint: orrinPage.modelHints[Theme.cfg.orrinModel] || ""; valueText: Theme.cfg.orrinModel.toUpperCase(); onDec: Theme.cfg.orrinModel = orrinPage.cycle(orrinPage.models, Theme.cfg.orrinModel, -1); onInc: Theme.cfg.orrinModel = orrinPage.cycle(orrinPage.models, Theme.cfg.orrinModel, 1) }
         Toggle { width: parent.width; label: "Spoken replies"; hint: "Off = replies only show on the toast"; checked: Theme.cfg.orrinSpeak; onToggled: Theme.cfg.orrinSpeak = !Theme.cfg.orrinSpeak }
         Toggle { width: parent.width; label: "Lower music while speaking"; hint: "Spotify and other MPRIS players"; checked: Theme.cfg.orrinDuck; onToggled: Theme.cfg.orrinDuck = !Theme.cfg.orrinDuck }
-        Toggle { width: parent.width; label: "Pause in combat mode"; hint: "Wake word off, mic released · timers still go off"; checked: Theme.cfg.gameOrrin; onToggled: Theme.cfg.gameOrrin = !Theme.cfg.gameOrrin }
-        Toggle { width: parent.width; label: "Confirm sensitive actions"; hint: "Always on · power, closing windows, deleting, kill switch, messages sent as you"; checked: true; enabled: false; opacity: 0.6 }
+        Toggle { visible: Theme.cfg.advancedSettings; width: parent.width; label: "Pause in combat mode"; hint: "Wake word off, mic released · timers still go off"; checked: Theme.cfg.gameOrrin; onToggled: Theme.cfg.gameOrrin = !Theme.cfg.gameOrrin }
+        Toggle { visible: Theme.cfg.advancedSettings; width: parent.width; label: "Confirm sensitive actions"; hint: "Always on · power, closing windows, deleting, kill switch, messages sent as you"; checked: true; enabled: false; opacity: 0.6 }
         Title { text: "TOOLS" }
         Row {
             spacing: 10
             SmallButton { text: "TEST VOICE"; onClicked: Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/orrin", "--say", "At your service, sir."]) }
-            SmallButton { text: "MISSED COMMANDS"; onClicked: { Hyprland.dispatch(Hypr.exec("kitty --hold " + Quickshell.env("HOME") + "/.local/bin/orrin --misses")); LauncherState.closeAll(); } }
-            SmallButton { text: "EDIT " + OrrinState.assistant; onClicked: { Hyprland.dispatch(Hypr.exec("kate ~/.config/orrin")); LauncherState.closeAll(); } }
+            SmallButton { visible: Theme.cfg.advancedSettings; text: "MISSED COMMANDS"; onClicked: { Hyprland.dispatch(Hypr.exec("kitty --hold " + Quickshell.env("HOME") + "/.local/bin/orrin --misses")); LauncherState.closeAll(); } }
+            SmallButton { visible: Theme.cfg.advancedSettings; text: "EDIT " + OrrinState.assistant; onClicked: { Hyprland.dispatch(Hypr.exec("kate ~/.config/orrin")); LauncherState.closeAll(); } }
         }
         Text { width: parent.width; wrapMode: Text.Wrap; text: "Claude runs on your Pro login (no API key). Memory: ~/.local/share/orrin/orrin.db"; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 11 }
     }
@@ -163,14 +166,14 @@ Column {
         Title { text: OrrinState.nameOf("orrin") }
         Stepper { width: parent.width; label: "Voice"; hint: "British voices · audition them all: orrin-voices"; preview: true; onPlay: orrinPage.preview(); valueText: orrinPage.voiceName(Theme.cfg.orrinVoice); onDec: Theme.cfg.orrinVoice = orrinPage.cycle(orrinPage.voices, Theme.cfg.orrinVoice, -1); onInc: Theme.cfg.orrinVoice = orrinPage.cycle(orrinPage.voices, Theme.cfg.orrinVoice, 1) }
         Stepper { width: parent.width; label: "Speech rate"; preview: true; onPlay: orrinPage.preview(); valueText: Theme.cfg.orrinSpeed.toFixed(1) + "×"; onDec: Theme.cfg.orrinSpeed = Math.max(0.7, Math.round((Theme.cfg.orrinSpeed - 0.1) * 10) / 10); onInc: Theme.cfg.orrinSpeed = Math.min(1.5, Math.round((Theme.cfg.orrinSpeed + 0.1) * 10) / 10) }
-        Stepper { width: parent.width; label: "Pitch"; hint: "Semitones, on top of the effect preset"; preview: true; onPlay: orrinPage.preview(); valueText: (Theme.cfg.orrinPitch > 0 ? "+" : "") + Theme.cfg.orrinPitch.toFixed(1); onDec: Theme.cfg.orrinPitch = Math.max(-3, Theme.cfg.orrinPitch - 0.5); onInc: Theme.cfg.orrinPitch = Math.min(2, Theme.cfg.orrinPitch + 0.5) }
-        Stepper { width: parent.width; label: "Effect"; hint: orrinPage.effectHints[Theme.cfg.orrinEffect] || "Custom preset · ~/.config/orrin/effects.json"; preview: true; onPlay: orrinPage.preview(); valueText: Theme.cfg.orrinEffect; onDec: Theme.cfg.orrinEffect = orrinPage.cycle(orrinPage.effects, Theme.cfg.orrinEffect, -1); onInc: Theme.cfg.orrinEffect = orrinPage.cycle(orrinPage.effects, Theme.cfg.orrinEffect, 1) }
+        Stepper { visible: Theme.cfg.advancedSettings; width: parent.width; label: "Pitch"; hint: "Semitones, on top of the effect preset"; preview: true; onPlay: orrinPage.preview(); valueText: (Theme.cfg.orrinPitch > 0 ? "+" : "") + Theme.cfg.orrinPitch.toFixed(1); onDec: Theme.cfg.orrinPitch = Math.max(-3, Theme.cfg.orrinPitch - 0.5); onInc: Theme.cfg.orrinPitch = Math.min(2, Theme.cfg.orrinPitch + 0.5) }
+        Stepper { visible: Theme.cfg.advancedSettings; width: parent.width; label: "Effect"; hint: orrinPage.effectHints[Theme.cfg.orrinEffect] || "Custom preset · ~/.config/orrin/effects.json"; preview: true; onPlay: orrinPage.preview(); valueText: Theme.cfg.orrinEffect; onDec: Theme.cfg.orrinEffect = orrinPage.cycle(orrinPage.effects, Theme.cfg.orrinEffect, -1); onInc: Theme.cfg.orrinEffect = orrinPage.cycle(orrinPage.effects, Theme.cfg.orrinEffect, 1) }
         Title { text: OrrinState.nameOf("selene") }
         Stepper { width: parent.width; label: "Voice"; hint: "No Irish voice in Kokoro · audition: orrin-voices --friday"; preview: true; onPlay: orrinPage.previewSelene(); valueText: orrinPage.voiceName(Theme.cfg.seleneVoice); onDec: Theme.cfg.seleneVoice = orrinPage.cycle(orrinPage.femaleVoices, Theme.cfg.seleneVoice, -1); onInc: Theme.cfg.seleneVoice = orrinPage.cycle(orrinPage.femaleVoices, Theme.cfg.seleneVoice, 1) }
         Stepper { width: parent.width; label: "Speech rate"; preview: true; onPlay: orrinPage.previewSelene(); valueText: Theme.cfg.seleneSpeed.toFixed(2) + "×"; onDec: Theme.cfg.seleneSpeed = Math.max(0.7, Math.round((Theme.cfg.seleneSpeed - 0.05) * 100) / 100); onInc: Theme.cfg.seleneSpeed = Math.min(1.6, Math.round((Theme.cfg.seleneSpeed + 0.05) * 100) / 100) }
-        Stepper { width: parent.width; label: "Pitch"; hint: "Semitones, on top of the effect preset"; preview: true; onPlay: orrinPage.previewSelene(); valueText: (Theme.cfg.selenePitch > 0 ? "+" : "") + Theme.cfg.selenePitch.toFixed(1); onDec: Theme.cfg.selenePitch = Math.max(-3, Theme.cfg.selenePitch - 0.5); onInc: Theme.cfg.selenePitch = Math.min(3, Theme.cfg.selenePitch + 0.5) }
+        Stepper { visible: Theme.cfg.advancedSettings; width: parent.width; label: "Pitch"; hint: "Semitones, on top of the effect preset"; preview: true; onPlay: orrinPage.previewSelene(); valueText: (Theme.cfg.selenePitch > 0 ? "+" : "") + Theme.cfg.selenePitch.toFixed(1); onDec: Theme.cfg.selenePitch = Math.max(-3, Theme.cfg.selenePitch - 0.5); onInc: Theme.cfg.selenePitch = Math.min(3, Theme.cfg.selenePitch + 0.5) }
         // the second persona's own effect (seleneEffect); SAME = the one above
-        Stepper {
+        Stepper { visible: Theme.cfg.advancedSettings
             width: parent.width; label: "Effect"
             hint: Theme.cfg.seleneEffect === "" ? "Same as " + OrrinState.nameOf("orrin") + "'s effect" : Theme.cfg.seleneEffect === "AUTO" ? orrinPage.autoHint("selene") : (orrinPage.effectHints[Theme.cfg.seleneEffect] || "Custom preset · ~/.config/orrin/effects.json")
             preview: true; onPlay: orrinPage.previewSelene()
@@ -202,8 +205,8 @@ Column {
             onDec: Theme.cfg.orrinMic = orrinPage.cycle(orrinPage.micChoices, Theme.cfg.orrinMic === "" ? "default" : Theme.cfg.orrinMic, -1)
             onInc: Theme.cfg.orrinMic = orrinPage.cycle(orrinPage.micChoices, Theme.cfg.orrinMic === "" ? "default" : Theme.cfg.orrinMic, 1)
         }
-        Stepper { width: parent.width; label: "Follow-up window"; hint: "Keeps listening after a reply, no wake word needed"; valueText: Theme.cfg.orrinFollowup > 0 ? Theme.cfg.orrinFollowup + " S" : "OFF"; onDec: Theme.cfg.orrinFollowup = orrinPage.cycle(orrinPage.follows, Theme.cfg.orrinFollowup, -1); onInc: Theme.cfg.orrinFollowup = orrinPage.cycle(orrinPage.follows, Theme.cfg.orrinFollowup, 1) }
-        Toggle { width: parent.width; visible: Theme.cfg.orrinFollowup > 0; label: "Follow-up over music"; hint: Theme.cfg.orrinFollowupMusic ? "While music plays, only commands are taken · lyrics are ignored" : "No follow-up window while music plays"; checked: Theme.cfg.orrinFollowupMusic; onToggled: Theme.cfg.orrinFollowupMusic = !Theme.cfg.orrinFollowupMusic }
+        Stepper { visible: Theme.cfg.advancedSettings; width: parent.width; label: "Follow-up window"; hint: "Keeps listening after a reply, no wake word needed"; valueText: Theme.cfg.orrinFollowup > 0 ? Theme.cfg.orrinFollowup + " S" : "OFF"; onDec: Theme.cfg.orrinFollowup = orrinPage.cycle(orrinPage.follows, Theme.cfg.orrinFollowup, -1); onInc: Theme.cfg.orrinFollowup = orrinPage.cycle(orrinPage.follows, Theme.cfg.orrinFollowup, 1) }
+        Toggle { width: parent.width; visible: Theme.cfg.advancedSettings && (Theme.cfg.orrinFollowup > 0); label: "Follow-up over music"; hint: Theme.cfg.orrinFollowupMusic ? "While music plays, only commands are taken · lyrics are ignored" : "No follow-up window while music plays"; checked: Theme.cfg.orrinFollowupMusic; onToggled: Theme.cfg.orrinFollowupMusic = !Theme.cfg.orrinFollowupMusic }
     }
 
     // ── DECISIONS ──
@@ -214,7 +217,7 @@ Column {
         // ROUTER: what the local router learned and how often it answers without Claude
         // (~/.config/orrin/core/router_learn.py; `orrin router stats --json`, polled with INTEGRATIONS)
         Toggle { width: parent.width; visible: Theme.cfg.orrinDecisions === "local"; label: "Ask when unsure"; hint: "A near miss that undo can't reverse gets \"Did you mean …?\" · anything undoable just runs"; checked: Theme.cfg.orrinRouterAsk; onToggled: Theme.cfg.orrinRouterAsk = !Theme.cfg.orrinRouterAsk }
-        Text { visible: Theme.cfg.orrinDecisions === "local"; text: "ROUTER"; topPadding: 10; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
+        Text { visible: Theme.cfg.orrinDecisions === "local"; text: "ROUTER"; topPadding: 10; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 * Style.tracking }
         Column {
             id: routerBox
             width: parent.width; spacing: 6
@@ -227,7 +230,7 @@ Column {
                     delegate: Column {
                         required property var modelData
                         Text { text: (routerBox.r[modelData[1]] !== undefined ? Math.round(routerBox.r[modelData[1]]) : "—") + "%"; color: modelData[0] === "CLAUDE" ? Theme.textSoft : Theme.primary; font.family: Style.fonts.body; font.pixelSize: 20; font.weight: Font.Light }
-                        Text { text: modelData[0]; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 2 }
+                        Text { text: modelData[0]; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 2 * Style.tracking }
                     }
                 }
             }
@@ -239,7 +242,7 @@ Column {
                         + (Object.keys(parent.r.offsets || {}).length ? " · tuned: " + Object.keys(parent.r.offsets).map(k => k + " " + (parent.r.offsets[k] > 0 ? "+" : "") + parent.r.offsets[k].toFixed(2)).join(", ") : "")
             }
             readonly property var shownEvents: (r.events || []).filter(e => ["promoted", "rejected", "demoted", "deleted", "approved", "threshold", "corrected", "decayed", "forgotten"].indexOf(e.kind) >= 0).slice(0, 6)
-            Text { visible: parent.shownEvents.length > 0; text: "RECENT"; topPadding: 4; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 2 }
+            Text { visible: parent.shownEvents.length > 0; text: "RECENT"; topPadding: 4; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 2 * Style.tracking }
             Repeater {
                 model: parent.shownEvents
                 delegate: Text {
@@ -249,7 +252,7 @@ Column {
                     text: orrinPage.evAge(modelData.ts) + "  " + modelData.kind.toUpperCase() + "  " + (modelData.text ? "\"" + modelData.text + "\" → " : "") + modelData.intent + (modelData.why ? " · " + modelData.why : "")
                 }
             }
-            Text { visible: (parent.r.review || []).length > 0; text: "LEARNED · REVIEW"; topPadding: 4; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 2 }
+            Text { visible: (parent.r.review || []).length > 0; text: "LEARNED · REVIEW"; topPadding: 4; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 2 * Style.tracking }
             Text { visible: parent.r.review !== undefined && parent.r.review.length === 0; text: "Nothing learned yet · it learns from Claude's simple answers, your corrections and \"yes\" to \"Did you mean…\""; width: orrinPage.width; wrapMode: Text.Wrap; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11 }
             Repeater {
                 // waiting on you first (candidates, rejections), then what's live
@@ -278,7 +281,7 @@ Column {
                 }
             }
             Text {
-                width: orrinPage.width; wrapMode: Text.Wrap; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 1
+                width: orrinPage.width; wrapMode: Text.Wrap; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 1 * Style.tracking
                 text: "APPROVE still has to pass the router eval (0 wrong actions) · learned data stays in ~/.local/share/orrin · orrin router stats | review | forget ID | reset-learned"
             }
         }
@@ -305,7 +308,7 @@ Column {
                         Text {
                             text: modelData.state
                             color: modelData.connected ? Theme.primary : Theme.dim
-                            font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2
+                            font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking
                         }
                     }
                     Text { width: parent.width; elide: Text.ElideRight; text: modelData.label + " · " + modelData.detail; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11 }
@@ -337,7 +340,7 @@ Column {
                     Text {
                         text: orrinPage.spotify.connected ? "CONNECTED" : "NOT CONNECTED"
                         color: orrinPage.spotify.connected ? Theme.primary : Theme.dim
-                        font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2
+                        font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking
                     }
                 }
                 Text {
@@ -393,7 +396,7 @@ Column {
             Rectangle {
                 width: parent.width; height: Math.max(32, blockIn.contentHeight + 14)
                 color: Theme.d(0.9)
-                border.color: blockIn.activeFocus ? Theme.primary : Theme.p(0.4)
+                radius: Style.round; border.color: blockIn.activeFocus ? Theme.primary : Theme.p(0.4)
                 TextEdit {
                     id: blockIn
                     anchors.fill: parent; anchors.margins: 7

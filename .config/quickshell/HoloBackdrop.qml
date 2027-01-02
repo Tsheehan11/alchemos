@@ -191,7 +191,7 @@ Item {
         x: 28; y: 58
         spacing: 4
         opacity: 0.4
-        Text { text: (bg.holo ? "SYS.GRID // " : Skin.text.os + " // ") + (bg.live ? "ONLINE" : "STANDBY"); color: Theme.primary; font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2 }
+        Text { text: (bg.holo ? "SYS.GRID // " : Skin.text.os + " // ") + (bg.live ? "ONLINE" : "STANDBY"); color: Theme.primary; font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking }
         Text {
             readonly property int level: Math.round(SysStats.wifi * 8)
             text: "WIFI   " + "▮".repeat(level) + "▯".repeat(8 - level) + "  " + Math.round(SysStats.wifi * 100) + "%"

@@ -37,7 +37,7 @@ Item {
         x: 14; y: 10
         text: f.title
         color: f.cyan
-        font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 3
+        font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 3 * Style.tracking
     }
     // engraved: the title in the display face with a metal rule up to the detail
     Heading {

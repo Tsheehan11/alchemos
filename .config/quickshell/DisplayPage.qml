@@ -292,14 +292,14 @@ Column {
     }
 
     // ── Active profile ──
-    Text { text: "DISPLAY PROFILE"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
+    Text { text: "DISPLAY PROFILE"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 * Style.tracking }
     Column {
         width: parent.width
         spacing: 6
         Text {
             width: parent.width; elide: Text.ElideRight
             text: Profiles.name + (Profiles.saved ? "" : "  ·  DEFAULTS")
-            color: Theme.primary; font.family: Style.fonts.body; font.pixelSize: 15; font.letterSpacing: 2
+            color: Theme.primary; font.family: Style.fonts.body; font.pixelSize: 15; font.letterSpacing: 2 * Style.tracking
         }
         Text {
             width: parent.width; wrapMode: Text.WordWrap
@@ -318,8 +318,9 @@ Column {
         }
     }
     // The profile's own theme: FOLLOW = the global one (APPEARANCE); a preset = this profile always shows it
-    Text { text: "DISPLAY THEME"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
+    Text { visible: Theme.cfg.advancedSettings; text: "DISPLAY THEME"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 * Style.tracking }
     Flow {
+        visible: Theme.cfg.advancedSettings
         width: parent.width
         spacing: 10
         SmallButton {
@@ -331,13 +332,14 @@ Column {
             model: Theme.allPresets
             delegate: SmallButton {
                 required property var modelData
-                text: (modelData.glyph ? modelData.glyph + " " : "") + modelData.name
+                text: (modelData.glyph ? Namer.signOf(modelData) + " " : "") + modelData.name
                 active: Profiles.ownTheme && Profiles.themeInfo.preset.name === modelData.name
                 onClicked: Profiles.setTheme(Profiles.key, modelData.name)
             }
         }
     }
     Text {
+        visible: Theme.cfg.advancedSettings
         width: parent.width; wrapMode: Text.WordWrap
         color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 11
         text: Profiles.ownTheme
@@ -347,6 +349,7 @@ Column {
             : "Follows the theme picked in APPEARANCE."
     }
     Row {
+        visible: Theme.cfg.advancedSettings
         spacing: 10
         SmallButton { text: "SAVE CURRENT AS THIS PROFILE"; onClicked: Profiles.saveCurrent() }
         ConfirmButton { label: "RESET PROFILE"; onConfirmed: { Profiles.reset(); dp.later.restart(); } }
@@ -359,7 +362,7 @@ Column {
     }
 
     // ── Layout mode ──
-    Text { text: "WHAT THE SCREENS SHOW"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
+    Text { text: "WHAT THE SCREENS SHOW"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 * Style.tracking }
     Row {
         spacing: 10
         visible: dp.hasExternal
@@ -426,7 +429,7 @@ Column {
                     spacing: 2
                     Text { anchors.horizontalCenter: parent.horizontalCenter; text: box.modelData === dp.laptop ? "LAPTOP" : "MONITOR " + (dp.order.filter(n => n !== dp.laptop).indexOf(box.modelData) + 1); color: Theme.text; font.family: Style.fonts.body; font.pixelSize: 12 }
                     Text { anchors.horizontalCenter: parent.horizontalCenter; text: dp.edits[box.modelData] ? dp.edits[box.modelData].mode.split("@")[0] + " · " + dp.aspect(dp.edits[box.modelData].mode) : ""; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 10 }
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: dp.roleLabel(box.modelData); color: Theme.secondary; font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 2 }
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: dp.roleLabel(box.modelData); color: Theme.secondary; font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 2 * Style.tracking }
                 }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: dp.selName = box.modelData }
             }
@@ -449,9 +452,9 @@ Column {
                 anchors.centerIn: parent
                 spacing: 2
                 SkinIcon { anchors.horizontalCenter: parent.horizontalCenter; visible: present && ipadBox.height > 60; name: "ipad"; size: 14; color: Theme.secondary }
-                Text { anchors.horizontalCenter: parent.horizontalCenter; text: dp.ipadOn ? "IPAD" : "IPAD · OFF"; color: dp.ipadOn ? Theme.secondary : Theme.dim; font.family: Style.fonts.body; font.pixelSize: 12; font.letterSpacing: 2 }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: dp.ipadOn ? "IPAD" : "IPAD · OFF"; color: dp.ipadOn ? Theme.secondary : Theme.dim; font.family: Style.fonts.body; font.pixelSize: 12; font.letterSpacing: 2 * Style.tracking }
                 Text { anchors.horizontalCenter: parent.horizontalCenter; visible: ipadBox.height > 44; text: dp.ipadEdit ? dp.ipadRes().join("x") : ""; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 10 }
-                Text { anchors.horizontalCenter: parent.horizontalCenter; visible: ipadBox.height > 58; text: dp.roleLabel(dp.ipadName); color: Theme.secondary; font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 2 }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; visible: ipadBox.height > 58; text: dp.roleLabel(dp.ipadName); color: Theme.secondary; font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 2 * Style.tracking }
             }
             MouseArea {
                 id: ipadDrag
@@ -473,7 +476,7 @@ Column {
         }
         Text {
             anchors.bottom: parent.bottom; anchors.right: parent.right; anchors.margins: 8
-            text: dp.ipadShown && !preview.mirror ? "CLICK A SCREEN TO EDIT IT  ·  DRAG THE IPAD TO ANY SIDE" : "CLICK A SCREEN TO EDIT IT"; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 2
+            text: dp.ipadShown && !preview.mirror ? "CLICK A SCREEN TO EDIT IT  ·  DRAG THE IPAD TO ANY SIDE" : "CLICK A SCREEN TO EDIT IT"; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 2 * Style.tracking
         }
     }
 
@@ -485,11 +488,11 @@ Column {
 
         Text {
             text: dp.sel ? (dp.sel.name === dp.laptop ? "LAPTOP SCREEN" : dp.sel.description.toUpperCase()) + "  ·  " + dp.sel.name : ""
-            color: Theme.primary; font.family: Style.fonts.body; font.pixelSize: 13; font.letterSpacing: 2
+            color: Theme.primary; font.family: Style.fonts.body; font.pixelSize: 13; font.letterSpacing: 2 * Style.tracking
             width: parent.width; elide: Text.ElideRight
         }
         // What this screen's HUD shows: live, no APPLY / KEEP
-        Text { text: "HUD ON THIS SCREEN  ·  APPLIES NOW"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
+        Text { text: "HUD ON THIS SCREEN  ·  APPLIES NOW"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 * Style.tracking }
         Repeater {
             model: dp.roleRows(dp.selName)
             delegate: Row {
@@ -501,7 +504,7 @@ Column {
                     width: 150; anchors.verticalCenter: parent.verticalCenter
                     text: roleRow.modelData.label + (roleRow.modelData.now ? "  · NOW" : "")
                     color: roleRow.modelData.now ? Theme.primary : Theme.dim
-                    font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2
+                    font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking
                 }
                 Repeater {
                     model: Roles.picks
@@ -573,7 +576,7 @@ Column {
         Text {
             width: parent.width; elide: Text.ElideRight
             text: "IPAD SCREEN  ·  " + (dp.ipadOn ? dp.ipadName : "OFF") + "  ·  SAVED FOR " + (dp.ipad && dp.ipad.setup === "docked" ? "DOCKED" : "LAPTOP ONLY")
-            color: dp.ipadOn ? Theme.secondary : Theme.dim; font.family: Style.fonts.body; font.pixelSize: 13; font.letterSpacing: 2
+            color: dp.ipadOn ? Theme.secondary : Theme.dim; font.family: Style.fonts.body; font.pixelSize: 13; font.letterSpacing: 2 * Style.tracking
         }
         // on / off from here too (the control center tile does the same)
         Row {
@@ -590,7 +593,7 @@ Column {
                 width: dp.width - 200
             }
         }
-        Text { text: "HUD ON THIS SCREEN  ·  APPLIES NOW"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
+        Text { text: "HUD ON THIS SCREEN  ·  APPLIES NOW"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 * Style.tracking }
         Row {
             spacing: 8
             Repeater {

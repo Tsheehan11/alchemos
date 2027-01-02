@@ -44,7 +44,7 @@ Singleton {
     readonly property real displayScale: pick("displayScale", 1)                   // heading size multiplier
 
     // ── Surfaces ──
-    readonly property string frame: pick("frame", "holo")           // holo: corner brackets | engraved: double line, notched corners
+    readonly property string frame: pick("frame", "holo")           // holo: corner brackets | engraved: double line, notched corners | painted: soft plates in flat paint
     readonly property string texture: pick("texture", "holo")       // holo: scanlines / grid | grain | none
     readonly property real grain: pick("grain", 0)                  // grain strength 0..1 (texture "grain")
     readonly property real grainDark: pick("grainDark", grain)      // …on very dark backgrounds (it shows more there)
@@ -88,7 +88,7 @@ Singleton {
     // ── Control center ──
     // ControlCenter.qml's sizes and marks: panel width, tile height, the gap between tiles, the space between
     // sections, the pin mark on a control in MORE and MORE's fold mark (closed, open).
-    readonly property var controlCenter: Object.assign({ width: 420, tile: 62, gap: 10, section: 16,
+    readonly property var controlCenter: Object.assign({ width: 420, tile: 62, gap: 10, section: 16, icon: 20,
                                                          pin: "☆", fold: ["▸", "▾"] }, pick("controlCenter", {}))
 
     // ── Lock screen ──
@@ -111,5 +111,12 @@ Singleton {
 
     // the background's darkness decides which grain strength applies
     readonly property real grainNow: Theme.luma(Theme.bg) < 0.004 ? grainDark : grain
-    readonly property bool engraved: frame === "engraved"
+    readonly property bool engraved: frame !== "holo"                // the panels are solid plates (engraved or painted), not light
+    readonly property bool painted: frame === "painted"              // …in flat paint: no metal, no cut shadows
+    readonly property real tracking: pick("tracking", 1)             // multiplies the letter spacing of labels and headings
+    readonly property real round: pick("round", 0)                   // corner radius of buttons, tiles, rows and fields
+    readonly property var paints: pick("paints", [])                 // a painted skin's pots, in order (the bar's foot, its own components)
+    readonly property var trail: Object.assign({ width: 6, opacity: 0.5 }, pick("trail", {}))      // the cursor trail's brush: px at the cursor, 0..1
+    readonly property var swatches: pick("swatches", [])             // the colours Settings offers for a custom look ([]: Swatches.qml's own)
+    function paint(i) { return paints.length ? paints[((i % paints.length) + paints.length) % paints.length] : Theme.primary; }
 }

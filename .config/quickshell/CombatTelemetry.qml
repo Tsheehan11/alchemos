@@ -21,7 +21,7 @@ Column {
     Text {
         text: tel.w("header", { screen: tel.screenName })
         color: tel.amber
-        font.family: Style.fonts.display; font.pixelSize: 13; font.letterSpacing: 4
+        font.family: Style.fonts.display; font.pixelSize: 13; font.letterSpacing: 4 * Style.tracking
     }
 
     // Game + session
@@ -68,7 +68,7 @@ Column {
                 Text {
                     text: Telemetry.cpuThrottling ? tel.w("throttle") : tel.w("steady")
                     color: Telemetry.cpuThrottling ? tel.warn : Theme.dim
-                    font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 1
+                    font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 1 * Style.tracking
                 }
             }
             // Per-core bars

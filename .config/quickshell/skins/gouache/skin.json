@@ -1,0 +1,378 @@
+{
+    "id": "gouache",
+    "label": "GOUACHE",
+    "osName": "AlchemOS",
+    "presets": [
+        {
+            "name": "BLOSSOM",
+            "glyph": "✿",
+            "primary": "#c14d7e",
+            "secondary": "#b8662a",
+            "background": "#fdeeea"
+        },
+        {
+            "name": "MINT",
+            "glyph": "☘",
+            "primary": "#2b8068",
+            "secondary": "#c2557c",
+            "background": "#e6f6ec"
+        },
+        {
+            "name": "SKY",
+            "glyph": "☁",
+            "primary": "#3a73b4",
+            "secondary": "#bf5f3f",
+            "background": "#e7f1fc"
+        },
+        {
+            "name": "LILAC",
+            "glyph": "❀",
+            "primary": "#7c59b8",
+            "secondary": "#c2557c",
+            "background": "#f2ecfc"
+        },
+        {
+            "name": "BUTTER",
+            "glyph": "☀",
+            "primary": "#946411",
+            "secondary": "#3f7f5c",
+            "background": "#fff5d9"
+        },
+        {
+            "name": "PEACH",
+            "glyph": "♥",
+            "primary": "#bd5433",
+            "secondary": "#3a73a4",
+            "background": "#ffeee1"
+        }
+    ],
+    "aliases": {
+        "AURUM": "BUTTER",
+        "ARGENT": "SKY",
+        "IRON": "PEACH",
+        "VERDIGRIS": "MINT",
+        "MERCURY": "SKY",
+        "LEAD": "LILAC"
+    },
+    "glyphs": {
+        "ring": [
+            "✿",
+            "☘",
+            "☁",
+            "❀",
+            "☀",
+            "♥"
+        ],
+        "sun": "☀",
+        "own": true
+    },
+    "personas": {
+        "orrin": {
+            "name": "ORRIN",
+            "call": "Orrin",
+            "dotted": "Orrin",
+            "glyph": "☀",
+            "idle": "☀",
+            "starting": "☀",
+            "accent": "#a86a12"
+        },
+        "selene": {
+            "name": "SELENE",
+            "call": "Selene",
+            "dotted": "Selene",
+            "glyph": "☽",
+            "idle": "☽",
+            "starting": "☽",
+            "accent": "#7c59b8"
+        }
+    },
+    "components": {
+        "plate": "GouachePlate.qml",
+        "backdrop": "GouacheBackdrop.qml",
+        "clock": "GouacheClock.qml",
+        "scene": "GouacheScene.qml",
+        "transition": "GouacheTransition.qml",
+        "notifCard": "GouacheNotifCard.qml",
+        "shotEffect": "GouacheShotEffect.qml"
+    },
+    "style": {
+        "mono": "FantasqueSansM Nerd Font",
+        "display": "Cantarell",
+        "fonts": {
+            "display": "Cantarell",
+            "label": "Cantarell",
+            "numeric": "Cantarell",
+            "body": "Cantarell",
+            "prose": "Cantarell",
+            "mono": "FantasqueSansM Nerd Font",
+            "glyph": "Noto Sans",
+            "signs": "Noto Sans Symbols 2",
+            "signs2": "Noto Sans Symbols 2",
+            "field": "Cantarell"
+        },
+        "tabular": true,
+        "displayScale": 1.25,
+        "tracking": 0.2,
+        "frame": "painted",
+        "paper": true,
+        "texture": "none",
+        "glow": 0,
+        "round": 12,
+        "paints": [
+            "#f9b9cc",
+            "#fbcba4",
+            "#f9e2a0",
+            "#b4e2c6",
+            "#b3d8f6",
+            "#d6c5f4"
+        ],
+        "divider": "✿",
+        "gauge": "ring",
+        "metalRule": false,
+        "surface": 1,
+        "icons": {
+            "cpu": "icons/cpu.svg",
+            "gpu": "icons/gpu.svg",
+            "ram": "icons/ram.svg",
+            "temp": "icons/temp.svg",
+            "battery": "icons/battery.svg",
+            "wifi": "icons/wifi.svg",
+            "wifi-off": "icons/wifi-off.svg",
+            "bluetooth": "icons/bluetooth.svg",
+            "volume": "icons/volume.svg",
+            "volume-mute": "icons/volume-mute.svg",
+            "mic": "icons/mic.svg",
+            "mic-off": "icons/mic-off.svg",
+            "vpn": "icons/vpn.svg",
+            "ipad": "icons/ipad.svg",
+            "bell": "icons/bell.svg",
+            "power": "icons/power.svg",
+            "brightness": "icons/brightness.svg",
+            "combatOn": "icons/combat-on.svg",
+            "combatOff": "icons/combat-off.svg"
+        },
+        "barIndicators": [
+            "wifi",
+            "bluetooth",
+            "volume",
+            "mic",
+            "bell"
+        ],
+        "controlCenter": {
+            "icon": 30,
+            "tile": 66,
+            "gap": 12
+        },
+        "lockLayout": {
+            "title": {
+                "outside": 34
+            },
+            "field": {
+                "outside": -55
+            },
+            "prompt": {
+                "outside": -106
+            },
+            "battery": [
+                -76,
+                72
+            ]
+        },
+        "swatches": [
+            "#c14d7e",
+            "#c04a58",
+            "#bd5433",
+            "#b8662a",
+            "#946411",
+            "#6b7a2a",
+            "#3f7f5c",
+            "#2b8068",
+            "#2f7a90",
+            "#3a73b4",
+            "#5a64b6",
+            "#7c59b8"
+        ],
+        "trail": {
+            "width": 11,
+            "opacity": 0.42
+        }
+    },
+    "namer": {
+        "entries": [
+            {
+                "name": "RASPBERRY",
+                "glyph": "✿",
+                "h": 340,
+                "s": 0.5,
+                "l": 0.45
+            },
+            {
+                "name": "STRAWBERRY",
+                "glyph": "♥",
+                "h": 355,
+                "s": 0.65,
+                "l": 0.55
+            },
+            {
+                "name": "APRICOT",
+                "glyph": "❀",
+                "h": 22,
+                "s": 0.65,
+                "l": 0.5
+            },
+            {
+                "name": "HONEY",
+                "glyph": "☀",
+                "h": 42,
+                "s": 0.75,
+                "l": 0.4
+            },
+            {
+                "name": "LEMON",
+                "glyph": "☀",
+                "h": 52,
+                "s": 0.8,
+                "l": 0.55
+            },
+            {
+                "name": "PISTACHIO",
+                "glyph": "☘",
+                "h": 95,
+                "s": 0.35,
+                "l": 0.5
+            },
+            {
+                "name": "CLOVER",
+                "glyph": "☘",
+                "h": 140,
+                "s": 0.45,
+                "l": 0.4
+            },
+            {
+                "name": "SPEARMINT",
+                "glyph": "☘",
+                "h": 165,
+                "s": 0.5,
+                "l": 0.4
+            },
+            {
+                "name": "LAGOON",
+                "glyph": "☁",
+                "h": 188,
+                "s": 0.55,
+                "l": 0.42
+            },
+            {
+                "name": "CORNFLOWER",
+                "glyph": "☁",
+                "h": 214,
+                "s": 0.5,
+                "l": 0.5
+            },
+            {
+                "name": "BLUEBERRY",
+                "glyph": "☁",
+                "h": 236,
+                "s": 0.45,
+                "l": 0.45
+            },
+            {
+                "name": "WISTERIA",
+                "glyph": "❀",
+                "h": 262,
+                "s": 0.45,
+                "l": 0.55
+            },
+            {
+                "name": "PLUM",
+                "glyph": "❀",
+                "h": 300,
+                "s": 0.35,
+                "l": 0.4
+            },
+            {
+                "name": "COCOA",
+                "glyph": "♥",
+                "h": 18,
+                "s": 0.3,
+                "l": 0.35
+            },
+            {
+                "name": "CREAM",
+                "glyph": "✿",
+                "h": 40,
+                "s": 0.5,
+                "l": 0.9
+            }
+        ],
+        "compound": true,
+        "joiner": "-"
+    },
+    "editor": {
+        "title": "PAINTBOX",
+        "hint": "Mix a theme colour by colour. PREVIEW shows it everywhere for 15 s; KEEP it or it washes off.",
+        "tokens": "PAINTS",
+        "generator": "FROM ONE PAINT",
+        "confirm": "KEEP THIS PAINTING?",
+        "revertIn": "Washing off in {s} s  ·  Enter = keep, Esc = revert"
+    },
+    "text": {
+        "host": "gouache",
+        "os": "AlchemOS",
+        "control": "Quick settings",
+        "settings": "Settings",
+        "lockMessage": "locked",
+        "lockSub": "see you soon",
+        "unlockMessage": "welcome back",
+        "unlockSub": "good to see you, {name}",
+        "lockTitle": "locked",
+        "denied": "that didn't match, try again",
+        "lockPrompt": "password",
+        "fprintReady": "or touch the fingerprint reader",
+        "fprintPresent": "checking…",
+        "powerTitle": "Leaving?",
+        "shutdownMessage": "shutting down",
+        "rebootMessage": "restarting",
+        "logoutMessage": "logging out",
+        "powerSub": "letting the paint dry",
+        "logoutSub": "see you soon, {name}",
+        "lockGlyph": "◆",
+        "mark": "",
+        "clockName": "Painted clock",
+        "cursorHint": "The busy cursor turns while apps load · off shows a still frame",
+        "transitionTitle": "Fresh paint",
+        "transitionSub": "one moment",
+        "profileTheme": "✿ {profile} keeps {preset}",
+        "seasonTitle": "a new season",
+        "seasonOn": "{pack}",
+        "seasonOff": "season over",
+        "combat": {
+            "toastOn": "Game mode on",
+            "toastOff": "Game mode off",
+            "subOff": "everything is back",
+            "subBattery": "on battery · plug in for full power",
+            "subPower": "full power",
+            "subEffects": "effects paused",
+            "subSilent": "no interruptions",
+            "subIdle": "ready",
+            "bar": "PLAYING",
+            "barBattery": "PLAYING · LOW BATTERY",
+            "tile": "Game mode",
+            "tileOn": "playing",
+            "header": "Game mode // {screen}",
+            "session": "PLAYING"
+        },
+        "sort": {
+            "toast": "Tidied {n}",
+            "into": "into {dest}",
+            "trashed": "{n} to the trash",
+            "trashedTitle": "Cleared {n}",
+            "tile": "Downloads",
+            "tileOn": "sorting"
+        },
+        "sd": {
+            "title": "Snapshots // {label}"
+        }
+    },
+    "cursor": "cursor"
+}

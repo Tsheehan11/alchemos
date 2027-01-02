@@ -46,10 +46,12 @@ Singleton {
         }
         const e = p ? JSON.parse(JSON.stringify(p)) : Theme.lookRecord();
         delete e.custom;
-        root.duplicate = !!p && !p.custom;
-        root.source = p && p.custom ? p.name : "";
+        const mine = !!p && !!p.custom && !p.repainted;      // repainted: this skin's version of a dark one, so a copy
+        delete e.repainted;
+        root.duplicate = !!p && !mine;
+        root.source = mine ? p.name : "";
         root.origin = p ? p.name : (Theme.cfg.preset || "CUSTOM");
-        if (!p || !p.custom) {                 // a built-in or a hand-mixed look: a new name from the skin's namer
+        if (!mine) {                 // a built-in or a hand-mixed look: a new name from the skin's namer
             const s = Namer.suggest(e.primary, e.secondary, Theme.takenNames());
             e.name = s.length ? s[0].name : "";
             e.glyph = s.length ? s[0].glyph : (e.glyph || "");

@@ -81,7 +81,7 @@ PanelWindow {
             anchors.horizontalCenter: parent.horizontalCenter
             text: pm.confirming ? "CONFIRM // " + pm.items[pm.sel].label + "?" : Skin.text.powerTitle
             color: pm.confirming ? Theme.secondary : Theme.primary
-            font.family: Style.fonts.display; font.pixelSize: 15; font.letterSpacing: 6
+            font.family: Style.fonts.display; font.pixelSize: 15; font.letterSpacing: 6 * Style.tracking
         }
 
         Row {
@@ -137,7 +137,7 @@ PanelWindow {
                         y: 140
                         text: tile.asking ? "CLICK AGAIN" : tile.modelData.label
                         color: tile.asking ? Theme.secondary : (tile.on ? Theme.text : Theme.textSoft)
-                        font.family: Style.fonts.label; font.pixelSize: 13; font.letterSpacing: 3
+                        font.family: Style.fonts.label; font.pixelSize: 13; font.letterSpacing: 3 * Style.tracking
                     }
                     MouseArea {
                         anchors.fill: parent
@@ -154,7 +154,7 @@ PanelWindow {
             anchors.horizontalCenter: parent.horizontalCenter
             text: pm.confirming ? "ENTER CONFIRM   ·   ESC CANCEL" : "← → CHOOSE   ·   ENTER SELECT   ·   ESC CLOSE"
             color: Theme.dim
-            font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 3
+            font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 3 * Style.tracking
         }
     }
 }

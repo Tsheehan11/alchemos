@@ -29,7 +29,7 @@ Row {
         id: sq
         width: 220; height: 140
         color: Qt.hsva(cp.hue, 1, 1, 1)
-        border.color: Theme.p(0.35)
+        radius: Style.round; border.color: Theme.p(0.35)
         Rectangle {
             anchors.fill: parent; anchors.margins: 1
             gradient: Gradient {
@@ -69,7 +69,7 @@ Row {
     Rectangle {
         id: strip
         width: 18; height: sq.height
-        border.color: Theme.p(0.35)
+        radius: Style.round; border.color: Theme.p(0.35)
         gradient: Gradient {
             GradientStop { position: 0 / 6; color: "#ff0000" }
             GradientStop { position: 1 / 6; color: "#ffff00" }
@@ -100,13 +100,13 @@ Row {
         Rectangle {
             width: 96; height: 60
             color: cp.value
-            border.color: Theme.p(0.35)
-            Rectangle { visible: Style.engraved; anchors.fill: parent; anchors.margins: 2; color: "transparent"; border.color: Qt.rgba(0, 0, 0, 0.35) }
+            radius: Style.round; border.color: Theme.p(0.35)
+            Rectangle { visible: Style.engraved; anchors.fill: parent; anchors.margins: 2; color: "transparent"; radius: Style.round; border.color: Qt.rgba(0, 0, 0, 0.35) }
         }
         Rectangle {
             width: 96; height: 30
             color: Theme.d(0.9)
-            border.color: hexIn.activeFocus ? Theme.primary : Theme.p(0.4)
+            radius: Style.round; border.color: hexIn.activeFocus ? Theme.primary : Theme.p(0.4)
             TextInput {
                 id: hexIn
                 anchors.fill: parent; anchors.margins: 7

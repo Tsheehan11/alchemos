@@ -7,6 +7,14 @@ import QtQuick
 
 Item {
     id: e
+    readonly property bool ownPlate: String(Skin.component("plate")) !== ""
+    // a painted skin draws the plate itself (Skin.component "plate"), from the same inputs
+    Loader {
+        anchors.fill: parent
+        active: e.ownPlate
+        source: e.ownPlate ? Skin.component("plate") : ""
+        onLoaded: { item.fillAlpha = Qt.binding(() => e.fillAlpha); item.ember = Qt.binding(() => e.ember); item.emberColor = Qt.binding(() => e.emberColor); }
+    }
     anchors.fill: parent
     property real fillAlpha: Theme.panelAlpha
     property real ember: 0.12 * Style.glow       // rim glow, 0 = none
@@ -17,6 +25,9 @@ Item {
     readonly property color topColor: Theme.mix(Theme.bg, Theme.primary, 0.06)
     readonly property color bottomColor: Theme.mix(Theme.bg, "#000000", 0.28)
 
+    Item {
+    anchors.fill: parent
+    visible: !e.ownPlate
     Rectangle {          // ember: a soft halo just outside the plate
         visible: e.ember > 0
         anchors.fill: parent; anchors.margins: -6
@@ -41,9 +52,9 @@ Item {
         opacity: Style.grainNow
         smooth: false
     }
-    Rectangle { anchors.fill: parent; color: "transparent"; border.color: Theme.p(0.55); border.width: 1 }
-    Rectangle { anchors.fill: parent; anchors.margins: 1; color: "transparent"; border.color: Qt.rgba(0, 0, 0, 0.55); border.width: 1 }
-    Rectangle { visible: e.inner; anchors.fill: parent; anchors.margins: 5; color: "transparent"; border.color: Theme.p(0.2); border.width: 1 }
+    Rectangle { anchors.fill: parent; color: "transparent"; radius: Style.round; border.color: Theme.p(0.55); border.width: 1 }
+    Rectangle { anchors.fill: parent; anchors.margins: 1; color: "transparent"; radius: Style.round; border.color: Qt.rgba(0, 0, 0, 0.55); border.width: 1 }
+    Rectangle { visible: e.inner; anchors.fill: parent; anchors.margins: 5; color: "transparent"; radius: Style.round; border.color: Theme.p(0.2); border.width: 1 }
     Repeater {
         model: 4
         delegate: Item {
@@ -67,5 +78,6 @@ Item {
                 color: Theme.p(0.6)
             }
         }
+    }
     }
 }

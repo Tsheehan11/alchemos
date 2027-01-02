@@ -90,6 +90,7 @@ Singleton {
             property bool terminalGlass: false         // kitty background_opacity 0.85 instead of solid
             property int cursorSize: 24                // ALCHEMOS cursor: 24 | 32 | 48
             property bool cursorAnimated: true         // spinning arc-reactor busy cursor (static frame when off)
+            property bool cursorTrail: false           // a brush stroke behind the cursor, docked only (Trail.qml)
             property int cursorOpacity: 45             // cursor body fill, % (20–90)
             property real panelOpacity: 0.85           // HUD panel backgrounds: settings, control center, search (0.5–1)
             property var customPresets: []             // user presets: [{ name, glyph, primary, secondary, background, tokens?, glow?, targets? }] (extras: themeSchema)
@@ -117,6 +118,7 @@ Singleton {
             property bool ccMoreOpen: false
             // Skins (Skin.qml): the look only, never behaviour
             property string skin: "alchemos"            // alchemos | legacy (needs the private skins/legacy overlay)
+            property bool advancedSettings: false       // Settings shows everything: custom themes, editors, fine tuning
             property bool skinUnlocked: false           // the SKIN row shows in Settings → APPEARANCE
             property var skinPresets: ({})              // each skin's last look: { skin: { name, primary, secondary, background } }
             property int skinVersion: 0                 // 1 = STARK OS presets moved to their metals; 2 = voices per skin; 3 = ALCHEMOS voice picks; 4 = ALCHEMOS Pocket voices, Orrin/Selene designed (migrateSkins)
@@ -176,7 +178,8 @@ Singleton {
     // Built-ins first, then the user's (tagged custom: true). Colour fields are
     // whatever a built-in defines, so new fields get saved automatically.
     readonly property var presetFields: ["primary", "secondary", "background"]
-    readonly property var allPresets: presets.concat((adapter.customPresets || []).map(c => filled(Object.assign({ custom: true }, c))))
+    readonly property var allPresets: presets.concat(customLooks((Skin.data.style || {}).paper === true))
+    function customLooks(paper) { return (adapter.customPresets || []).map(c => onPaper(filled(Object.assign({ custom: true }, c)), paper)); }
     // A custom preset saved before a field existed (or hand-edited) gets its own accent for the
     // secondary and STARK's value for anything else, so nothing reads undefined → black
     function filled(p) {
@@ -184,6 +187,22 @@ Singleton {
         for (const k of presetFields)
             if (typeof out[k] !== "string" || out[k] === "") out[k] = k === "secondary" && p.primary ? p.primary : presets[0][k];
         return out;
+    }
+    // A skin painted on light paper (skin.json style.paper) shows a dark custom preset in the same hues on a pale
+    // ground, deep enough to read. Only how it looks here: the saved preset stays as it is for the other skins.
+    function onPaper(p, paper) {
+        if (!paper || luma(Qt.darker(p.background, 1.0)) > 0.35) return p;
+        const h = Math.max(0, Qt.darker(p.primary, 1.0).hslHue);
+        const ground = Qt.hsla(h, 0.68, 0.955, 1);
+        const ink = c => {
+            c = Qt.darker(c, 1.0);
+            const s = Math.max(0, c.hslSaturation) * 0.55;
+            let l = Math.min(0.55, c.hslLightness), out = c;
+            do { out = Qt.hsla(Math.max(0, c.hslHue), s, l, 1); l -= 0.01; } while (l > 0.1 && contrast(out, ground) < 4.3);
+            return "#" + hex(out);
+        };
+        return { custom: true, repainted: true, name: p.name, glyph: p.glyph || "",
+                 primary: ink(p.primary), secondary: ink(p.secondary), background: "#" + hex(ground) };
     }
     // The preset wheel (the clock's ring of signs): the skin's signs, then the signs of the custom presets,
     // the 6 most recently saved plus the one in use, each once. signFor: a preset's sign, built-in or custom.
@@ -195,14 +214,14 @@ Singleton {
         const cur = list.find(c => c.name === adapter.preset);
         if (cur && pick.indexOf(cur) < 0) pick = pick.slice(1).concat([cur]);
         const out = [];
-        for (const c of pick) if (ring.indexOf(c.glyph) < 0 && out.indexOf(c.glyph) < 0) out.push(c.glyph);
+        for (const c of pick) { const g = Namer.signOf(c); if (ring.indexOf(g) < 0 && out.indexOf(g) < 0) out.push(g); }
         return out;
     }
     function signFor(name) {
         const b = Skin.glyphFor(name);
         if (b) return b;
         const c = (adapter.customPresets || []).find(x => x.name === name);
-        return c && c.glyph ? c.glyph : "";
+        return Namer.signOf(c);
     }
     readonly property string activeSign: signFor(adapter.preset)
     readonly property string activeName: adapter.preset || "CUSTOM"
@@ -227,9 +246,9 @@ Singleton {
     }
     // r: a saved look; builtins: the skin's own presets (passed in: during a switch Theme.presets may still
     // be the old skin's); fallback: what an empty record gets
-    function applyRecord(r, fallback, builtins) {
+    function applyRecord(r, fallback, builtins, paper) {
         if (!r || !r.name) { applyPreset(fallback); return; }
-        const built = (builtins || presets).find(x => x.name === r.name) || allPresets.find(x => x.custom && x.name === r.name);
+        const built = (builtins || presets).find(x => x.name === r.name) || customLooks(paper).find(x => x.name === r.name);
         if (built) { applyPreset(built); return; }      // built-in / custom: its current colours
         adapter.preset = r.name;                        // CUSTOM (hand-mixed): the colours as they were
         for (const k of presetFields) adapter[k] = typeof r[k] === "string" && r[k] ? r[k] : fallback[k];
@@ -367,7 +386,7 @@ Singleton {
         adapter.skin = to;                    // Skin.presets follows once the skin's file is read
         const builtins = Skin.presetsOf(to);
         switchingSkin = true;
-        applyRecord(sp[to], builtins[0], builtins);
+        applyRecord(sp[to], builtins[0], builtins, ((Skin.installed[to] || {}).style || {}).paper === true);
         switchingSkin = false;
     }
 
@@ -508,15 +527,30 @@ Singleton {
         a = Qt.darker(a, 1.0); b = Qt.darker(b, 1.0);   // turns "#rrggbb" strings into colors
         return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1);
     }
+    // A light theme (a pastel or white background): whatever goes toward white on a dark theme goes toward a dark ink instead
+    readonly property bool light: luma(bg) > 0.35
+    readonly property string lightInk: "#33263f"
+    readonly property color hi: light ? lightInk : "#ffffff"
+    readonly property color good: light ? "#2f8a66" : "#7cf5c1"      // charging
+    function hot(c, f) { return light ? Qt.darker(c, 1 + (f - 1) * 0.5) : Qt.lighter(c, f); }     // a hovered / brightest shade
     // The HUD colours derived from the base three; a theme's tokens (themeExtras.tokens) replace any of them
     function deriveTokens(pc, sc, bc) {
         if (typeof pc === "string") pc = Qt.darker(pc, 1.0);          // "#rrggbb" → color (colours pass as they are)
+        if (luma(Qt.darker(bc, 1.0)) > 0.35) return lightTokens(pc, bc);
         return {
             text: mix(pc, "#ffffff", 0.88),                                                 // bright text
             textSoft: mix(pc, "#ffffff", 0.7),                                              // body text
             dim: Qt.hsla(pc.hslHue, Math.min(1, pc.hslSaturation) * 0.38, 0.68, 1),         // labels
             faint: Qt.hsla(pc.hslHue, Math.min(1, pc.hslSaturation) * 0.25, 0.42, 1),       // hints
             deep: mix(bc, pc, 0.09)                                                         // panel fill
+        };
+    }
+    function lightTokens(pc, bc) {
+        const sat = Math.min(1, pc.hslSaturation);
+        return {
+            text: mix(pc, lightInk, 0.86), textSoft: mix(pc, lightInk, 0.66),
+            dim: Qt.hsla(pc.hslHue, sat * 0.34, 0.4, 1), faint: Qt.hsla(pc.hslHue, sat * 0.3, 0.52, 1),
+            deep: mix(bc, "#ffffff", 0.6)
         };
     }
     readonly property var extras: adapter.themeExtras || ({})
@@ -544,8 +578,8 @@ Singleton {
     function css(c, a) { return "rgba(" + Math.round(c.r * 255) + "," + Math.round(c.g * 255) + "," + Math.round(c.b * 255) + "," + a + ")"; }
     function pc(a)  { return css(primary, a); }
     function sc(a)  { return css(secondary, a); }
-    function lc(a)  { return css(mix(primary, "#ffffff", 0.6), a); }
-    function slc(a) { return css(mix(secondary, "#ffffff", 0.5), a); }
+    function lc(a)  { return css(mix(primary, hi, 0.6), a); }
+    function slc(a) { return css(mix(secondary, hi, 0.5), a); }
     function hex(c) { return c.toString().replace("#", "").slice(-6); }
 
     // Keep Hyprland's window borders in the theme colors
@@ -589,6 +623,7 @@ Singleton {
         const txt = Skin.text;
         const swap = { "4fd8ff": hex(over("hyprlock", "primary", primary)), "ffb347": hex(over("hyprlock", "secondary", secondary)),
                        "05090f": hex(over("hyprlock", "background", bg)), "8fb4c4": hex(over("hyprlock", "muted", dim)),
+                       "e8faff": light ? hex(text) : "e8faff",
                        "__HOME__": Quickshell.env("HOME"), "__BACKGROUNDS__": blocks.join("\n"), "__MAIN__": main,
                        "__LOCKTITLE__": txt.lockTitle, "__DENIED__": txt.denied,
                        "__FONT_LABEL__": Style.fonts.label, "__FONT_NUMERIC__": Style.fonts.numeric, "__FONT_FIELD__": Style.fonts.field,
@@ -616,11 +651,12 @@ Singleton {
         const x = luma(a), y = luma(b);
         return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
     }
-    // Lighten an HSL color until it reads at `need`:1 against `under`
+    // Lighten an HSL color (on a light ground: darken it) until it reads at `need`:1 against `under`
     function readable(hue, sat, light, need, under) {
         let c = Qt.hsla(((hue % 360) + 360) % 360 / 360, sat, light, 1);
-        while (contrast(c, under) < need && light < 0.95) {
-            light += 0.01;
+        const step = luma(under) > 0.35 ? -0.01 : 0.01;
+        while (contrast(c, under) < need && light < 0.95 && light > 0.05) {
+            light += step;
             c = Qt.hsla(((hue % 360) + 360) % 360 / 360, sat, light, 1);
         }
         return c;
@@ -640,10 +676,11 @@ Singleton {
         const hue = Math.max(0, pc.hslHue) * 360;
         const sat = Math.min(1, pc.hslSaturation);
         const pal = [];
-        pal[0] = Qt.hsla(hue / 360, sat * 0.35, 0.16, 1);
-        pal[7] = Qt.hsla(hue / 360, sat * 0.2, 0.78, 1);
+        const day = luma(back) > 0.35;              // a light terminal: "white" is the ink
+        pal[0] = Qt.hsla(hue / 360, sat * 0.35, day ? 0.3 : 0.16, 1);
+        pal[7] = Qt.hsla(hue / 360, sat * 0.2, day ? 0.36 : 0.78, 1);
         pal[8] = readable(hue, sat * 0.18, 0.45, 4.0, back);          // fish autosuggestions, comments
-        pal[15] = Qt.hsla(hue / 360, sat * 0.3, 0.93, 1);
+        pal[15] = Qt.hsla(hue / 360, sat * 0.3, day ? 0.2 : 0.93, 1);
         // red green yellow blue magenta cyan — nudged ≤8° toward the theme hue so they stay distinct
         [355, 125, 48, 215, 300, 182].forEach((h, i) => {
             const d = ((hue - h + 540) % 360) - 180;
@@ -659,7 +696,7 @@ Singleton {
         const c = x => "#" + hex(x);
         const lines = [
             "# Generated by quickshell/Theme.qml — edits are overwritten on theme change",
-            "foreground " + c(over("kitty", "foreground", mix(primary, "#ffffff", 0.85))),
+            "foreground " + c(over("kitty", "foreground", mix(primary, hi, 0.85))),
             "background " + c(back),
             "background_opacity " + (adapter.terminalGlass ? "0.85" : "1.0"),
             "selection_foreground " + c(back),
@@ -691,15 +728,15 @@ Singleton {
         const c = x => "#" + hex(x);
         const back = bg;
         const vars = {
-            "accent": c(secondary), "accent-overlay": c(mix(secondary, "#ffffff", 0.4)), "navbar-accent": c(primary),
-            "background": c(back), "body-background": "var(--background)", "background-darker": c(mix(back, "#000000", 0.4)),
+            "accent": c(secondary), "accent-overlay": c(mix(secondary, hi, 0.4)), "navbar-accent": c(primary),
+            "background": c(back), "body-background": "var(--background)", "background-darker": c(light ? mix(back, primary, 0.12) : mix(back, "#000000", 0.4)),
             "current-background": "var(--body-background)",
             "navbar-background": c(mix(back, primary, 0.06)), "navbar-active-background": c(mix(back, primary, 0.14)),
             "gradient-body-background": "linear-gradient( 90deg, var(--background-darker) -32px, var(--body-background) 64px, var(--body-background) 100% )",
             "input-background": c(mix(back, primary, 0.09)), "modal-background": c(mix(back, primary, 0.04)), "modal-border": c(primary) + "55",
             "success": c(secondary), "success-hover": c(mix(secondary, "#000000", 0.15)),
             "primary": c(primary), "primary-hover": c(mix(primary, "#000000", 0.15)), "danger": c(termPalette()[9]),
-            "text-title": c(mix(primary, "#ffffff", 0.85)), "text-default": c(textSoft), "text-secondary": "#ffffff",
+            "text-title": c(mix(primary, hi, 0.85)), "text-default": c(textSoft), "text-secondary": c(hi),
             "osk-background": "var(--body-background)", "osk-button-background": "var(--input-background)", "osk-button-border": "var(--navbar-background)",
             "action-icon": c(dim), "action-icon-hover": "var(--accent)", "action-icon-active": "var(--text-default)",
             "download-button": c(primary), "success-button": c(secondary), "secondary-button": c(primary),
@@ -718,9 +755,10 @@ Singleton {
     // alchemos-code-theme merges just these two keys into ~/.config/Code/User/settings.json;
     // VS Code watches that file, so open windows recolor live. Overlays use alpha,
     // every background stays solid.
-    function ink(c, under) {          // lighten toward white until it reads at 4.5:1
+    function ink(c, under) {          // lighten toward white (on a light ground: darken) until it reads at 4.5:1
+        const to = luma(under) > 0.35 ? Qt.darker(lightInk, 1.0) : Qt.rgba(1, 1, 1, 1);
         let x = c;
-        for (let t = 0.05; contrast(x, under) < 4.5 && t <= 1; t += 0.05) x = mix(c, Qt.rgba(1, 1, 1, 1), t);
+        for (let t = 0.05; contrast(x, under) < 4.5 && t <= 1; t += 0.05) x = mix(c, to, t);
         return x;
     }
     function codeTheme() {
@@ -728,7 +766,7 @@ Singleton {
         const side = mix(bg, primary, 0.035);              // title / activity / side bars
         const raised = mix(back, primary, 0.1);            // inputs, menus, widgets
         const line = mix(back, primary, 0.22);
-        const fg = over("vscode", "foreground", mix(primary, "#ffffff", 0.85));
+        const fg = over("vscode", "foreground", mix(primary, hi, 0.85));
         const pal = termPalette();
         const c = x => "#" + hex(x);
         const a = (x, alpha) => c(x) + alpha;
@@ -742,7 +780,7 @@ Singleton {
               typ = over("vscode", "types", syn.types), cmt = over("vscode", "comments", pal[8]);
         const wb = {
             "focusBorder": P, "foreground": c(fg), "descriptionForeground": c(dim), "icon.foreground": c(textSoft),
-            "selection.background": a(primary, "66"), "widget.shadow": "#00000080",
+            "selection.background": a(primary, "66"), "widget.shadow": light ? a(primary, "33") : "#00000080",
             "editor.background": c(back), "editor.foreground": c(fg), "editorGutter.background": c(back),
             "editorCursor.foreground": P, "editorCursor.background": c(back),
             "editor.selectionBackground": a(primary, "4d"), "editor.inactiveSelectionBackground": a(primary, "26"),
@@ -820,7 +858,7 @@ Singleton {
         const sem = { "enabled": true, "rules": {
             "keyword": c(kw), "function": c(fn), "method": c(fn), "macro": c(fn),
             "class": c(typ), "struct": c(typ), "type": c(typ), "interface": c(typ), "enum": c(typ),
-            "typeParameter": c(typ), "namespace": c(mix(typ, "#ffffff", 0.3)),
+            "typeParameter": c(typ), "namespace": c(mix(typ, hi, 0.3)),
             "string": c(str), "number": c(num), "enumMember": c(num), "comment": c(cmt),
             "variable": c(textSoft), "parameter": c(mix(textSoft, secondary, 0.25)),
             "property": c(mix(textSoft, primary, 0.25)), "variable.readonly": c(num), "*.decorator": c(str)
@@ -829,8 +867,9 @@ Singleton {
                                 "editor.semanticTokenColorCustomizations": sem });
     }
     function codeSyntax(pc, sc, back) {
-        return { keywords: ink(pc, back), functions: ink(mix(pc, "#ffffff", 0.45), back),
-                 strings: ink(sc, back), numbers: ink(mix(sc, "#ffffff", 0.35), back), types: ink(mix(pc, sc, 0.5), back) };
+        const to = luma(Qt.darker(back, 1.0)) > 0.35 ? lightInk : "#ffffff";
+        return { keywords: ink(pc, back), functions: ink(mix(pc, to, 0.45), back),
+                 strings: ink(sc, back), numbers: ink(mix(sc, to, 0.35), back), types: ink(mix(pc, sc, 0.5), back) };
     }
     // What every token and target would be for a preset entry with no overrides (the theme editor shows these
     // as the "derived" values and as the starting point of an override), "#rrggbb"
@@ -844,7 +883,7 @@ Singleton {
         const vb = e.targets && e.targets.vscode && isHex(e.targets.vscode.background) ? col(e.targets.vscode.background) : tb;
         const pal = basePalette(pc, tb);          // as termPalette(): against the derived terminal background
         const syn = codeSyntax(pc, sc, vb);
-        const fg = mix(pc, "#ffffff", 0.85);
+        const fg = mix(pc, luma(bc) > 0.35 ? lightInk : "#ffffff", 0.85);
         const tokens = {};
         for (const k of tokenKeys) tokens[k] = hx(bt[k]);
         return {

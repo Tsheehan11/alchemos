@@ -45,6 +45,14 @@ Singleton {
         const a = hsl(c);
         return namer.entries.map(e => ({ e: e, d: dist(a, e) })).sort((x, y) => x.d - y.d).map(x => x.e);
     }
+    // A preset's sign as this skin writes it. A skin whose signs are its own ("glyphs": { "own": true }) shows its
+    // nearest sign for these colours in place of one it doesn't know; the saved preset keeps its sign.
+    function signOf(p) {
+        const g = p && p.glyph || "";
+        if (!g || !Skin.glyphs.own) return g;
+        if ((Skin.glyphs.ring || []).indexOf(g) >= 0 || namer.entries.some(e => e.glyph === g)) return g;
+        return ranked(p.primary)[0].glyph || "";
+    }
     readonly property var numerals: ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX"]
 
     function suggest(primary, secondary, taken) {

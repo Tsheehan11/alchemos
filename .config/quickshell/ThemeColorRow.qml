@@ -17,7 +17,7 @@ Column {
     Rectangle {
         width: row.width; height: 38
         color: row.open ? Theme.p(0.1) : (ma.containsMouse ? Theme.p(0.06) : "transparent")
-        border.color: row.open ? Theme.p(0.45) : Theme.p(0.12)
+        radius: Style.round; border.color: row.open ? Theme.p(0.45) : Theme.p(0.12)
         MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: row.toggle() }
         Rectangle {
             id: chip
@@ -30,7 +30,7 @@ Column {
             anchors.left: chip.right; anchors.leftMargin: 12; anchors.verticalCenter: parent.verticalCenter
             text: row.label
             color: row.own || row.fixed ? Theme.text : Theme.textSoft
-            font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2
+            font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking
         }
         Row {
             anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
@@ -46,7 +46,7 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
                 text: Skin.editor.derived
                 color: Theme.faint
-                font.family: Style.fonts.label; font.pixelSize: 9; font.letterSpacing: 2
+                font.family: Style.fonts.label; font.pixelSize: 9; font.letterSpacing: 2 * Style.tracking
             }
             SmallButton {
                 visible: !row.fixed && row.own

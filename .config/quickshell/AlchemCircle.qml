@@ -119,7 +119,7 @@ Item {
         Ring { animated: r.animated; anchors.centerIn: parent; radius: 186 * r.k; thickness: 5 * r.k; value: SysStats.cpu; color: r.c1; trackColor: Theme.p(0.08) }
         Ring { animated: r.animated; anchors.centerIn: parent; radius: 173 * r.k; thickness: 5 * r.k; value: SysStats.ram; color: r.c1; opacity: 0.8; trackColor: Theme.p(0.08) }
         Ring { animated: r.animated; anchors.centerIn: parent; radius: 160 * r.k; thickness: 5 * r.k; value: SysStats.gpu; color: r.c2; opacity: 0.85; trackColor: Theme.p(0.08) }
-        Ring { animated: r.animated; anchors.centerIn: parent; radius: 147 * r.k; thickness: 5 * r.k; value: SysStats.battery; color: SysStats.charging ? "#7cf5c1" : r.c1; opacity: 0.5; trackColor: Theme.p(0.08) }
+        Ring { animated: r.animated; anchors.centerIn: parent; radius: 147 * r.k; thickness: 5 * r.k; value: SysStats.battery; color: SysStats.charging ? Theme.good : r.c1; opacity: 0.5; trackColor: Theme.p(0.08) }
 
         // Engraved inner ring: fine marks, counter-turning, with three small notches
         Ring { anchors.centerIn: parent; radius: 132 * r.k; thickness: 1; value: 1; color: Theme.p(0.4); trackColor: "transparent"; animated: false }
@@ -172,7 +172,7 @@ Item {
                 color: r.dim
                 font.family: Style.fonts.label
                 font.pixelSize: 13 * r.k
-                font.letterSpacing: 3
+                font.letterSpacing: 3 * Style.tracking
             }
             NumText {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -192,9 +192,9 @@ Item {
         anchors.topMargin: 16 * r.k
         anchors.horizontalCenter: parent.horizontalCenter
         spacing: 26 * r.k
-        Text { text: "◇ CPU " + Math.round(SysStats.cpu * 100) + "%"; color: r.c1; font.family: Style.fonts.body; font.pixelSize: 13 * r.k; font.letterSpacing: 1 }
-        Text { text: "◇ RAM " + Math.round(SysStats.ram * 100) + "%"; color: r.dim; font.family: Style.fonts.body; font.pixelSize: 13 * r.k; font.letterSpacing: 1 }
-        Text { text: "◇ GPU " + (SysStats.gpuAvailable ? Math.round(SysStats.gpu * 100) + "%" : "--"); color: r.c2; font.family: Style.fonts.body; font.pixelSize: 13 * r.k; font.letterSpacing: 1 }
-        Text { text: "◇ BAT " + Math.round(SysStats.battery * 100) + "%" + (SysStats.charging ? " ⚡" : ""); color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 13 * r.k; font.letterSpacing: 1 }
+        Text { text: "◇ CPU " + Math.round(SysStats.cpu * 100) + "%"; color: r.c1; font.family: Style.fonts.body; font.pixelSize: 13 * r.k; font.letterSpacing: 1 * Style.tracking }
+        Text { text: "◇ RAM " + Math.round(SysStats.ram * 100) + "%"; color: r.dim; font.family: Style.fonts.body; font.pixelSize: 13 * r.k; font.letterSpacing: 1 * Style.tracking }
+        Text { text: "◇ GPU " + (SysStats.gpuAvailable ? Math.round(SysStats.gpu * 100) + "%" : "--"); color: r.c2; font.family: Style.fonts.body; font.pixelSize: 13 * r.k; font.letterSpacing: 1 * Style.tracking }
+        Text { text: "◇ BAT " + Math.round(SysStats.battery * 100) + "%" + (SysStats.charging ? " ⚡" : ""); color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 13 * r.k; font.letterSpacing: 1 * Style.tracking }
     }
 }

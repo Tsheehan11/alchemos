@@ -44,7 +44,7 @@ Item {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: (modelData.class || "").toUpperCase()
                                     color: Theme.textSoft
-                                    font.family: cw.font; font.pixelSize: 10; font.letterSpacing: 1
+                                    font.family: cw.font; font.pixelSize: 10; font.letterSpacing: 1 * Style.tracking
                                 }
                             }
                         }

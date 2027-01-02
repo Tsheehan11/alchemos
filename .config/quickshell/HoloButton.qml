@@ -22,7 +22,7 @@ Item {
         }
     }
     Repeater {
-        model: 4
+        model: Style.painted ? 0 : 4
         delegate: Item {
             required property int index
             width: 5; height: 5
@@ -36,7 +36,7 @@ Item {
     Text {
         anchors.centerIn: parent
         text: hb.text
-        color: hb.usable ? (hb.hot ? Qt.lighter(hb.color, 1.4) : hb.color) : Theme.faint
+        color: hb.usable ? (hb.hot ? Theme.hot(hb.color, 1.4) : hb.color) : Theme.faint
         font.family: Style.fonts.body; font.pixelSize: hb.pixelSize
     }
     MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; enabled: hb.usable; onClicked: hb.clicked() }

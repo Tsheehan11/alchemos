@@ -90,7 +90,7 @@ PanelWindow {
         width: 660
         height: col.implicitHeight + 40
         color: Style.engraved ? "transparent" : Theme.d(Theme.panelAlpha)
-        border.color: Style.engraved ? "transparent" : Theme.p(0.45)
+        radius: Style.round; border.color: Style.engraved ? "transparent" : Theme.p(0.45)
         border.width: 1
 
         opacity: win.visible ? 1 : 0
@@ -126,7 +126,7 @@ PanelWindow {
                 Text {
                     text: "SEARCH // APPLICATIONS"
                     color: win.cyan
-                    font.family: Style.fonts.display; font.pixelSize: 11; font.letterSpacing: 3
+                    font.family: Style.fonts.display; font.pixelSize: 11; font.letterSpacing: 3 * Style.tracking
                 }
                 Text {
                     anchors.right: parent.right
@@ -140,7 +140,7 @@ PanelWindow {
             Rectangle {
                 width: parent.width; height: 52
                 color: Theme.p(0.06)
-                border.color: input.activeFocus ? win.cyan : Theme.p(0.4)
+                radius: Style.round; border.color: input.activeFocus ? win.cyan : Theme.p(0.4)
                 border.width: 1
 
                 Text {
@@ -214,7 +214,7 @@ PanelWindow {
 
                         width: parent.width; height: 54
                         color: sel ? Theme.p(0.16) : "transparent"
-                        border.color: sel ? Theme.p(0.6) : "transparent"
+                        radius: Style.round; border.color: sel ? Theme.p(0.6) : "transparent"
                         border.width: 1
 
                         Row {
@@ -236,7 +236,7 @@ PanelWindow {
                                     anchors.fill: parent
                                     visible: row.iconSrc === ""
                                     color: "transparent"
-                                    border.color: win.cyan
+                                    radius: Style.round; border.color: win.cyan
                                     Text {
                                         anchors.centerIn: parent
                                         text: (row.modelData.name || "?").charAt(0).toUpperCase()
@@ -271,7 +271,7 @@ PanelWindow {
                             visible: row.sel
                             text: "ENTER ⏎"
                             color: win.amber
-                            font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 1
+                            font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 1 * Style.tracking
                         }
 
                         MouseArea {
@@ -288,7 +288,7 @@ PanelWindow {
                     visible: win.results.length === 0
                     text: "NO MATCHES"
                     color: win.dim
-                    font.family: Style.fonts.body; font.pixelSize: 12; font.letterSpacing: 2
+                    font.family: Style.fonts.body; font.pixelSize: 12; font.letterSpacing: 2 * Style.tracking
                     topPadding: 8; bottomPadding: 8
                 }
             }
@@ -297,7 +297,7 @@ PanelWindow {
             Text {
                 text: "↑↓ SELECT   ·   ENTER LAUNCH   ·   ESC CLOSE"
                 color: Theme.faint
-                font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 2
+                font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 2 * Style.tracking
             }
         }
     }

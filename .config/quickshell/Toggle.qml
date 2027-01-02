@@ -31,10 +31,10 @@ Item {
         anchors.right: parent.right; anchors.rightMargin: 2
         anchors.verticalCenter: parent.verticalCenter
         width: 46; height: 16; radius: 8
-        color: tg.checked ? Theme.p(0.24) : Qt.rgba(0, 0, 0, 0.45)
+        color: tg.checked ? Theme.p(Style.painted ? 0.4 : 0.24) : Style.painted ? Theme.p(0.1) : Qt.rgba(0, 0, 0, 0.45)
         border.color: tg.checked ? Theme.p(0.75) : Theme.p(0.28)
         Behavior on color { ColorAnimation { duration: 150 } }
-        Rectangle { x: 3; y: 2; width: parent.width - 6; height: 1; radius: 1; color: Qt.rgba(0, 0, 0, 0.6) }
+        Rectangle { visible: !Style.painted; x: 3; y: 2; width: parent.width - 6; height: 1; radius: 1; color: Qt.rgba(0, 0, 0, 0.6) }
         MetalStud {
             width: 20; height: 20; anchors.verticalCenter: parent.verticalCenter
             x: tg.checked ? parent.width - width + 2 : -2

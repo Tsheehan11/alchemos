@@ -21,6 +21,7 @@ Installed now:
 | --- | --- | --- |
 | `alchemos` | this repo | the default: metals, ORRIN / SELENE, engraved look |
 | `legacy` | private repo `Tsheehan11/alchemos-legacy`, cloned into `skins/legacy` (ignored here) | STARK OS. `"hidden": true` |
+| `gouache` | this repo | a light pastel skin in flat paint: a brushed ring clock, misty ridges, icons as loose prints (`paint.js` holds its brush) |
 | `_template` | this repo | never listed (a leading `_`); copy it to start a skin |
 
 ## Make a skin
@@ -49,10 +50,10 @@ Installed now:
 | `text.combat` | combat (gaming) mode's wording, merged key by key over the base's (LEGACY's words): the toast (`toastOn`, `toastOff`, sub-lines `subOff` `subBattery` `subPower` `subEffects` `subSilent` `subIdle`), the bar's marker (`bar`, `barBattery`), the control center tile (`tile`, `tileOn`), the telemetry wall (`header` with `{screen}`, `session`, `cpu` with `{n}`, `heat`, `throttle`, `steady`, `gpu`, `gpuTemp`, `gpuThrottled`, `ram`, `ramShared`, `fans`, `noFans`, `power`, `disk` with `{disk}`). ALCHEMOS calls it the ATHANOR. Icons: `style.icons` `combatOn` / `combatOff` (toast badge, bar marker; none = the Nerd-font crosshairs / gamepad). Engraved skins also get astrolabe gauges for the CPU / iGPU load on the wall (still, never animated) | `GameToast.qml`, `Bar.qml`, `ControlCenter.qml`, `CombatTelemetry.qml` via `Skin.combat` / `Skin.combatText(key, fields)` |
 | `text.sort` | the Downloads sorter's wording, merged key by key over the base's: the toast (`toast` with `{n}`, `into` with `{dest}`, `intoMany` with `{n}` `{dest}` `{more}`, `trashed`, `trashedTitle`) and the control center tile (`tile`, `tileOn`, `tilePaused`, `today`). ALCHEMOS distils ("DISTILLED · 3") | `Sort.qml`, `ControlCenter.qml` via `Skin.sortText(key, fields)` |
 | `text.sd` | the photo picker's wording, merged key by key over the base's (every key is in `_template/skin.json`): the card's notification (`found`, `foundBackup`, `open`), the picker (`title` with `{label}`, the tabs `tabLibrary` / `tabCard` / `tabFav`, `starred`, `hint`, `hintBig`, the buttons), what an action did (`moved`, `copied`, `turned`, `deleted`, `undone`), a backup's steps (`backingUp`, `safe`, `backupFailed` …), a send's (`looking`, `waiting`, `sending`, `sent`, `failed` …), the empty states, the toast's title (`toast`). ALCHEMOS: THE PLATES, THE CHOSEN; LEGACY: OPTICAL ARCHIVE, FLAGGED | `Sd.qml`, `SdPicker.qml` via `Skin.sdText(key, fields)` |
-| `glyphs` | `ring`: signs round the clock, lock seal and transition (any count, `[]` = bare); `sun`: the seal's centre. The clock's ring (the preset wheel) also carries the custom presets' signs (`Theme.customSigns`: the 6 most recently saved + the one in use) | default clock / scene / transition |
+| `glyphs` | `ring`: signs round the clock, lock seal and transition (any count, `[]` = bare); `sun`: the seal's centre; `own: true`: a custom preset's sign this skin doesn't have (not in `ring` or the namer) shows as its nearest one (`Namer.signOf`). The clock's ring (the preset wheel) also carries the custom presets' signs (`Theme.customSigns`: the 6 most recently saved + the one in use) | default clock / scene / transition |
 | `style` | tokens for the shared components (below) | `Style.qml` |
-| `components` | `clock`, `scene`, `transition`, `backdrop`, `launcherLook`, `carouselStage`, `carouselPanel`, `notifCard`, `shotEffect`: QML files in the skin folder replacing the defaults | `Skin.component(name)` |
-| `cursor` | a folder with `wait.svg` / `progress.svg` templates (placeholders as in `alchemos-cursor/src`) | `alchemos-cursor/build.sh` |
+| `components` | `clock`, `scene`, `transition`, `backdrop`, `launcherLook`, `carouselStage`, `carouselPanel`, `notifCard`, `shotEffect`, `plate`: QML files in the skin folder replacing the defaults | `Skin.component(name)` |
+| `cursor` | a folder of cursor templates (placeholders as in `alchemos-cursor/src`): any file named as one there replaces it, just `wait.svg` / `progress.svg` or the whole set (`gouache`) | `alchemos-cursor/build.sh` |
 | `namer` | how SAVE AS PRESET (and the theme editor) suggests a name and glyph for new colours | Settings, `ThemeEdit` |
 | `editor` | the theme editor's wording: `title` (the APPEARANCE button and the page: ALCHEMOS CRUCIBLE, LEGACY FABRICATOR, base THEME EDITOR), section headings, buttons, the keep / revert banner (`confirm`, `revertIn` with `{s}`), `labels` for tokens, targets and their fields (merged key by key over the base's) | `ThemeEditor.qml`, `ThemeConfirm.qml` via `Skin.editor` |
 | `seasons` | per season pack, this skin's look over the pack's own: `{ "winter": { "colors": {…}, "params": {…}, "frostStyle": … } }` (colours `#hex` or `theme:<token>`). `text.seasonTitle` / `seasonOn` / `seasonOff`: the OSD when a season turns on or off (`{pack}` = its name). See `docs/SEASONS.md` | `Season.look`, the pack's effects |
@@ -72,9 +73,15 @@ Installed now:
 | `barCompactBelow` | `1500` | a bar narrower than this (logical px; the iPad screen) is compact: short clock, status items by priority, the rest behind one "+N" mark. Wider bars are unchanged |
 | `barCompactClock` | `{ "h12": "h:mm AP", "h24": "hh:mm" }` | the compact bar's clock formats (Qt date format) |
 | `barPriority` | `["orrin", "battery", "wifi", "vpn", "mic", "combat", "ipad", "saver", "volume", "hyprfix", "cpu", "ram", "gpu", "bell", "bluetooth", "peek"]` | which status items a compact bar keeps longest, first to last (unlisted ones last); the left end then drops the preset's name, then the screen's |
-| `controlCenter` | `{ "width": 420, "tile": 62, "gap": 10, "section": 16, "pin": "☆", "fold": ["▸", "▾"] }` | the control center's panel width, tile height, gap between tiles, space between sections, the pin mark on a control in MORE, MORE's fold mark (closed, open); keys left out keep the base value |
+| `controlCenter` | `{ "width": 420, "tile": 62, "gap": 10, "section": 16, "icon": 20, "pin": "☆", "fold": ["▸", "▾"] }` | the control center's panel width, tile height, gap between tiles, space between sections, the pin mark on a control in MORE, MORE's fold mark (closed, open); keys left out keep the base value |
 | `tabular` | false | the numeric face has proportional figures: `NumText` reserves the widest width so numbers don't shift |
-| `frame` | `holo` | `holo` corner brackets · `engraved` double line with notched corners |
+| `frame` | `holo` | `holo` corner brackets · `engraved` double line with notched corners · `painted` flat paint: no metal or cut shadows (`Style.engraved` is true for both plate looks, `Style.painted` only here) |
+| `round` | 0 | corner radius of buttons, tiles, rows and fields |
+| `tracking` | 1 | multiplies the letter spacing of labels and headings |
+| `paper` | false | a skin for light grounds only: a dark custom preset shows in the same hues on a pale ground (`Theme.onPaper`; the saved preset keeps its colours) |
+| `trail` | `{ "width": 6, "opacity": 0.5 }` | the cursor trail's brush (Settings → APPEARANCE → Cursor trail): px at the cursor, strength 0..1, in the accent |
+| `swatches` | `[]` | the colours Settings → APPEARANCE offers for a custom main / accent colour (`[]`: the twelve bright ones) |
+| `paints` | `[]` | a painted skin's colours, in order (`Style.paint(i)`): workspaces, control tiles, launcher branches, the bar's foot |
 | `texture` | `holo` | `holo` scanlines / grid · `grain` · `none` |
 | `grain`, `grainDark` | 0, 0 | grain strength 0..1; `grainDark` applies on very dark presets |
 | `glow` | 1 | halo multiplier (times the theme's own `glow`, 1 unless a theme sets it in the editor) |
@@ -93,6 +100,14 @@ Start from the default (`AlchemCircle.qml`, `VaultScene.qml`, `TransmuteTransiti
 `HoloBackdrop.qml`, `HoloLauncherLook.qml`, `HoloCarouselStage.qml`, `HoloCarouselPanel.qml`, `HoloNotifCard.qml`, `HoloShotEffect.qml`), keep its properties (they're how the HUD drives it), and add `import "../.."` under `import QtQuick` so it can
 reach the HUD's singletons. Components are loaded through `Qt.resolvedUrl` inside the shell; never
 build a `file://` URL to them (it would load a second copy of every singleton).
+
+**Light skins.** A preset whose background is light (`Theme.light`) turns the derived colours round: text, labels, the
+terminal, VS Code and the lock screen's words go toward a dark ink (`Theme.hi`) instead of white. Give such a preset a
+`primary` dark enough to read on the background (about 4:1); its tints at low alpha are the pastels. In shared QML use
+`Theme.hi` for "as bright as it gets", `Theme.hot(c, f)` for a hovered shade and `Theme.good` for charging.
+
+**plate** (any solid panel; `Engraving.qml` hosts it when the skin has one) gets `fillAlpha`, `ember` (0 = none, more =
+wants attention) and `emberColor`, and fills its parent. GOUACHE: `skins/gouache/GouachePlate.qml`.
 
 **backdrop** (the desktop background, hosted by `GridBackground.qml` in a background-layer window)
 gets `modelData` (the screen), `t` (seconds off the shared Perf clock, frozen while it shouldn't

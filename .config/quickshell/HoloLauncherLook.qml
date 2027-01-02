@@ -68,6 +68,11 @@ Item {
                     ctx.lineTo(core.cx + Math.cos(a) * r, core.cy + Math.sin(a) * r);
                     ctx.lineWidth = k % 7 === 0 ? 2 : 1.2;
                     ctx.strokeStyle = k % 6 === 0 ? Theme.sc(0.45) : Theme.pc(0.15 + (k % 4) * 0.08);
+                    if (Style.painted) {          // loose drops of paint, not light
+                        ctx.beginPath(); ctx.arc(core.cx + Math.cos(a) * r, core.cy + Math.sin(a) * r, 3 + k % 4, 0, 2 * Math.PI);
+                        ctx.fillStyle = String(Style.paint(k)); ctx.fill();
+                        continue;
+                    }
                     ctx.stroke();
                 }
 
@@ -127,7 +132,7 @@ Item {
                 anchors.centerIn: parent
                 width: 120; height: 120; radius: 60
                 gradient: Gradient {
-                    GradientStop { position: 0.0; color: Theme.p(0.28) }
+                    GradientStop { position: 0.0; color: Style.painted ? Theme.deep : Theme.p(0.28) }
                     GradientStop { position: 1.0; color: Theme.d(0.95) }
                 }
                 border.color: Theme.p(0.7)
@@ -144,7 +149,7 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "LAUNCH"
                     color: Theme.dim
-                    font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 3
+                    font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 3 * Style.tracking
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -152,16 +157,16 @@ Item {
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
                     text: win.current.name
-                    color: win.current.available ? "#ffffff" : Theme.faint
+                    color: win.current.available ? Theme.hi : Theme.faint
                     font.family: Style.fonts.body; font.pixelSize: win.current.name.length > 6 ? 14 : 18
                     font.capitalization: Font.AllUppercase
-                    font.letterSpacing: 1
+                    font.letterSpacing: 1 * Style.tracking
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: win.current.available ? "TYPE TO SEARCH" : "NOT INSTALLED"
                     color: win.amber
-                    font.family: Style.fonts.body; font.pixelSize: 7; font.letterSpacing: 2
+                    font.family: Style.fonts.body; font.pixelSize: 7; font.letterSpacing: 2 * Style.tracking
                 }
             }
         }
@@ -190,7 +195,7 @@ Item {
                 font.capitalization: Font.AllUppercase
                 color: hot ? win.amber : Theme.dim
                 opacity: Math.min(1, win.spread) * (hot ? 1 : 0.6)
-                font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 4
+                font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 4 * Style.tracking
                 z: 5
             }
         }
@@ -217,10 +222,10 @@ Item {
                 Behavior on scale { NumberAnimation { duration: 150 } }
 
                 gradient: Gradient {
-                    GradientStop { position: 0.0; color: node.sel ? Theme.p(0.45) : Theme.p(0.16) }
-                    GradientStop { position: 1.0; color: Theme.d(0.94) }
+                    GradientStop { position: 0.0; color: Style.painted ? Style.paint(win.branchOf(node.index)) : node.sel ? Theme.p(0.45) : Theme.p(0.16) }
+                    GradientStop { position: 1.0; color: Style.painted ? Theme.mix(Style.paint(win.branchOf(node.index)), Theme.deep, node.sel ? 0 : 0.35) : Theme.d(0.94) }
                 }
-                border.color: node.sel ? "#ffffff" : node.tint
+                border.color: node.sel ? Theme.hi : node.tint
                 border.width: node.sel ? 2 : 1
 
                 // engraved: an inner ring, like a seal
@@ -265,11 +270,11 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
                         text: node.app.name
-                        color: node.sel ? "#ffffff" : Theme.textSoft
+                        color: node.sel ? Theme.hi : Theme.textSoft
                         font.family: Style.fonts.body
                         font.pixelSize: node.app.name.length > 6 ? 10 : 12
                         font.capitalization: Font.AllUppercase
-                        font.letterSpacing: 1
+                        font.letterSpacing: 1 * Style.tracking
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter

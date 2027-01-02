@@ -21,7 +21,7 @@ Item {
         font.family: Style.fonts.display
         font.pixelSize: Style.display !== Style.mono ? Math.round(h.size * 1.18 * Style.displayScale) : h.size
         font.capitalization: Style.displayCaps ? Font.SmallCaps : Font.MixedCase
-        font.letterSpacing: Style.display !== Style.mono ? 2 : 3
+        font.letterSpacing: (Style.display !== Style.mono ? 2 : 3) * Style.tracking
     }
     Rectangle {          // brushed metal: a bright core fading out, its shadow under it
         visible: h.rule && h.width > label.width + 60
@@ -36,7 +36,7 @@ Item {
             GradientStop { position: 0.75; color: Theme.mix(h.color, Theme.bg, 0.6) }
             GradientStop { position: 1; color: Qt.rgba(h.color.r, h.color.g, h.color.b, 0) }
         }
-        Rectangle { y: 2; width: parent.width; height: 1; color: Qt.rgba(0, 0, 0, 0.5) }
+        Rectangle { visible: !Style.painted; y: 2; width: parent.width; height: 1; color: Qt.rgba(0, 0, 0, 0.5) }
     }
     SigilText {
         id: g

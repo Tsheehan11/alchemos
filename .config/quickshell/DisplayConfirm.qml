@@ -28,7 +28,7 @@ PanelWindow {
         Engraving { visible: Style.engraved; fillAlpha: 0.96; corners: []; emberColor: Theme.secondary }     // engraved skins: the plate (Engraving.qml)
         anchors.fill: parent
         color: Style.engraved ? "transparent" : Theme.d(0.94)
-        border.color: Style.engraved ? "transparent" : Theme.secondary
+        radius: Style.round; border.color: Style.engraved ? "transparent" : Theme.secondary
         border.width: 1
         focus: true
         Keys.onReturnPressed: Displays.keep()
@@ -47,7 +47,7 @@ PanelWindow {
             anchors.left: parent.left; anchors.leftMargin: 22
             anchors.verticalCenter: parent.verticalCenter
             spacing: 6
-            Text { text: "KEEP THESE DISPLAY SETTINGS?"; color: Theme.text; font.family: Style.fonts.label; font.pixelSize: 15; font.letterSpacing: 2 }
+            Text { text: "KEEP THESE DISPLAY SETTINGS?"; color: Theme.text; font.family: Style.fonts.label; font.pixelSize: 15; font.letterSpacing: 2 * Style.tracking }
             Text { text: "Reverting in " + Displays.countdown + " s  ·  Enter = keep, Esc = revert"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11 }
         }
         Row {

@@ -63,6 +63,15 @@ ShellRoot {
         }
     }
 
+    // The cursor trail (Trail.qml): only while it's switched on and docked
+    LazyLoader {
+        active: Trail.present
+        Variants {
+            model: Quickshell.screens
+            CursorTrail {}
+        }
+    }
+
     // Overlays: radial launcher, app search, Orrin pop-up
     Variants {
         model: Quickshell.screens

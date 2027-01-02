@@ -83,7 +83,7 @@ PanelWindow {
         const t = OrrinState.reply;
         if (!following) return esc(t);
         return "<span style='color:" + hex(Theme.textSoft) + "'>" + esc(t.slice(0, span[0])) + "</span>"
-             + "<span style='color:" + hex(Qt.lighter(toast.accent, 1.45)) + "'>" + esc(t.slice(span[0], span[1])) + "</span>"
+             + "<span style='color:" + hex(Theme.hot(toast.accent, 1.45)) + "'>" + esc(t.slice(span[0], span[1])) + "</span>"
              + "<span style='color:" + hex(Theme.dim) + "'>" + esc(t.slice(span[1])) + "</span>";
     }
 
@@ -262,13 +262,13 @@ PanelWindow {
                     anchors.left: reactor.right; anchors.leftMargin: 10; anchors.verticalCenter: parent.verticalCenter
                     text: OrrinState.dotted
                     color: OrrinState.hasAccent ? OrrinState.accent : Theme.primary
-                    font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 4
+                    font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 4 * Style.tracking
                 }
                 Text {
                     anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                     text: (scroller.userScrolled && toast.following ? "SCROLLED · " : "") + toast.phaseLabel
                     color: toast.hot ? Theme.secondary : Theme.dim
-                    font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 3
+                    font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 3 * Style.tracking
                 }
             }
 
@@ -326,7 +326,7 @@ PanelWindow {
                         required property string modelData
                         text: "◆ " + modelData
                         color: Theme.secondary
-                        font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2
+                        font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 * Style.tracking
                         opacity: 0; x: -14
                         Component.onCompleted: appear.start()
                         ParallelAnimation {
@@ -390,7 +390,7 @@ PanelWindow {
                         textFormat: TextEdit.RichText
                         readOnly: true; enabled: false           // display only: clicks go to the pop-up
                         cursorVisible: false; cursorDelegate: Item {}
-                        color: toast.hot ? Qt.lighter(Theme.secondary, 1.15) : Theme.text
+                        color: toast.hot ? Theme.hot(Theme.secondary, 1.15) : Theme.text
                         font.family: Style.fonts.body; font.pixelSize: toast.phase === "alert" ? 19 : 16
                         wrapMode: TextEdit.Wrap
                         layer.enabled: true

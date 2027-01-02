@@ -40,7 +40,7 @@ PanelWindow {
         id: panel
         anchors.fill: parent
         color: Style.engraved ? "transparent" : Theme.d(0.88)
-        border.color: Style.engraved ? "transparent" : Qt.rgba(osd.accent.r, osd.accent.g, osd.accent.b, 0.55)
+        radius: Style.round; border.color: Style.engraved ? "transparent" : Qt.rgba(osd.accent.r, osd.accent.g, osd.accent.b, 0.55)
         border.width: 1
         opacity: OsdState.showing ? 1 : 0
         scale: OsdState.showing ? 1 : 0.92
@@ -69,7 +69,7 @@ PanelWindow {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: OsdState.kind === "note" ? OsdState.title : "DISPLAY // " + OsdState.screenName + " SHOWS"
-                color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: 11; font.letterSpacing: 3
+                color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: 11; font.letterSpacing: 3 * Style.tracking
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -77,7 +77,7 @@ PanelWindow {
                 horizontalAlignment: Text.AlignHCenter
                 fontSizeMode: Text.HorizontalFit; minimumPixelSize: 12
                 text: "◆ " + OsdState.text
-                color: osd.accent; font.family: Style.fonts.label; font.pixelSize: 24; font.bold: true; font.letterSpacing: 4
+                color: osd.accent; font.family: Style.fonts.label; font.pixelSize: 24; font.bold: true; font.letterSpacing: 4 * Style.tracking
             }
         }
 
@@ -132,7 +132,7 @@ PanelWindow {
                 width: parent.width; height: 16
                 Text {
                     text: osd.isVol ? (OsdState.muted ? "AUDIO // MUTED" : "AUDIO // OUTPUT") : "DISPLAY // BRIGHTNESS"
-                    color: Theme.dim; font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 3
+                    color: Theme.dim; font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 3 * Style.tracking
                 }
                 Text {
                     anchors.right: parent.right
