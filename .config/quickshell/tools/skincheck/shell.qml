@@ -6,6 +6,7 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Io
 import "ControlTiles.js" as CT
+import "SkinLogic.js" as SL
 
 ShellRoot {
     id: root
@@ -99,7 +100,12 @@ ShellRoot {
         ["season-burst", 1600, 1000, seasonBurst, { age: 0.45 }],
         ["season-dent", 700, 80, seasonDent, {}],
         ["season-ambient", 1600, 1000, "seasons/winter/SnowAmbient.qml", { t: 13.7, live: true, density: 3 }, { settle: 1200 }],
-        ["season-lock", 1280, 800, "SkinScene.qml", { doorP: 1, isMain: true }, { settle: 1500 }]
+        ["season-lock", 1280, 800, "SkinScene.qml", { doorP: 1, isMain: true }, { settle: 1500 }],
+        // the skin editor (Settings → APPEARANCE): its page on the skin in use (a copy for a repo skin), and the
+        // bar while LIVE shows an unsaved draft (Skin.preview; disarm() closes the editor again)
+        ["skin-editor", 900, 2400, skinEditorPage, {}],
+        ["skin-editor-live", 1600, 34, "Bar.qml", { modelData: root.screenOf(1600, 34) },
+            { pre: () => { SkinEdit.open(); SkinEdit.set("text.os", "SKINCHECK LIVE"); SkinEdit.set("style.frame", "engraved"); }, settle: 900 }]
     ]
     function screenOf(w, h) { return { name: "DP-1", x: 0, y: 0, width: w, height: h }; }
     // every status item the bar can show, at once (a narrow bar's worst case)
@@ -120,6 +126,7 @@ ShellRoot {
         if (typeof Season !== "undefined" && "forced" in Season) Season.forced = root.loading.indexOf("season-") === 0;
         LauncherState.open = false; LauncherState.overviewOpen = false; LauncherState.controlOpen = false; LauncherState.sdOpen = false;
         Sd.reset();
+        if (typeof SkinEdit !== "undefined" && SkinEdit.active) SkinEdit.close();
         if (typeof Theme.resetControlCenter === "function") Theme.resetControlCenter();
     }
     function sdFrame() { const f = o => { if (o.moveRow) return o; for (const c of o.children || []) { const r = f(c); if (r) return r; } return null; }; return f(ld.item); }
@@ -127,7 +134,7 @@ ShellRoot {
     property string loading: ""
     function next() {
         i++;
-        if (i >= gallery.length) { root.checkNamer(); root.checkPins(); root.checkSwitch(() => { console.log("SKINCHECK done"); Qt.quit(); }); return; }
+        if (i >= gallery.length) { root.disarm(); root.checkNamer(); root.checkPins(); root.checkSkinEdit(); root.checkSwitch(() => { console.log("SKINCHECK done"); Qt.quit(); }); return; }
         const g = gallery[i];
         if (!g[3] || (Quickshell.env("SKINCHECK_SKIP") || "").split(",").indexOf(g[0]) >= 0) { console.log("SKINCHECK skip " + g[0]); next(); return; }
         root.loading = g[0];
@@ -197,6 +204,46 @@ ShellRoot {
         const bad = cases.filter(c => !eq(c[1], c[2]));
         if (bad.length) console.log("SKINCHECK FAIL pins: " + bad.map(c => c[0] + " → " + JSON.stringify(c[1])).join("; "));
         else console.log("SKINCHECK ok pins");
+    }
+    // the skin editor's rules (SkinLogic.js) and its live preview: a draft shows at once, BACK puts the skin back
+    function checkSkinEdit() {
+        if (typeof SkinEdit === "undefined") return;
+        const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        const d0 = { id: "x", text: { os: "A" }, presets: [1], "//": "note" };
+        const cases = [
+            ["put sets a nested key", SL.put({}, "style.fonts.body", "Cinzel"), { style: { fonts: { body: "Cinzel" } } }],
+            ["put undefined takes it out, and the emptied objects", SL.put({ style: { fonts: { body: "X" } }, a: 1 }, "style.fonts.body", undefined), { a: 1 }],
+            ["put keeps other keys", SL.put(d0, "text.lockTitle", "SEAL"), { id: "x", text: { os: "A", lockTitle: "SEAL" }, presets: [1], "//": "note" }],
+            ["shown falls back to the base", SL.shown({}, "style.frame"), "holo"],
+            ["signs split on spaces", SL.clean(SL.field("glyphs.ring"), " ☉  ☽ ♂ ").value, ["☉", "☽", "♂"]],
+            ["too many corners", !!SL.clean(SL.field("style.corners"), "a b c d e").error, true],
+            ["numbers clamp and step", SL.clean(SL.field("style.glow"), "7").value, 2],
+            ["colour gets its #", SL.clean(SL.field("personas.orrin.accent"), "FFC04A").value, "#ffc04a"],
+            ["bad colour", !!SL.clean(SL.field("personas.orrin.accent"), "gold").error, true],
+            ["choice must be listed", !!SL.clean(SL.field("style.frame"), "wood").error, true],
+            ["slug", SL.slug("  Night Forge!! "), "night-forge"],
+            ["taken id", SL.idProblem("alchemos", ["alchemos"]) !== "", true],
+            ["free id", SL.freeId("alchemos", ["alchemos", "alchemos-2"]), "alchemos-3"],
+            ["reserved id", SL.idProblem("template", []) !== "", true],
+            ["a copy is the editor's, never hidden", (() => { const n = SL.newDraft({ hidden: true, label: "L", text: { os: "A" } }, "legacy", "mine", "mine");
+                                                          return [n.id, n.label, n.user, n.from, n.hidden === undefined, n.text.os]; })(), ["mine", "MINE", true, "legacy", true, "A"]],
+            ["repo skins aren't edited in place", [SL.editable({}), SL.editable({ user: true })], [false, true]],
+            ["the file reads back the same", SL.same(JSON.parse(SL.fileText(Skin.resolved.own)), Skin.resolved.own), true],
+            ["same ignores key order", SL.same({ a: 1, b: { c: 2, d: 3 } }, { b: { d: 3, c: 2 }, a: 1 }), true]
+        ];
+        const bad = cases.filter(c => !eq(c[1], c[2]));
+        // live: an edit shows in Skin at once, closing puts the skin's own words back
+        const before = Skin.text.os;
+        SkinEdit.open();
+        SkinEdit.set("text.os", "SKINCHECK PREVIEW");
+        if (Skin.text.os !== "SKINCHECK PREVIEW") bad.push(["live preview", Skin.text.os]);
+        SkinEdit.undo();
+        if (Skin.text.os !== before) bad.push(["undo", Skin.text.os]);
+        SkinEdit.set("text.os", "SKINCHECK PREVIEW");
+        SkinEdit.close();
+        if (Skin.text.os !== before || Skin.preview !== null) bad.push(["close restores", Skin.text.os]);
+        if (bad.length) console.log("SKINCHECK FAIL skinedit: " + bad.map(c => c[0] + " → " + JSON.stringify(c[1])).join("; "));
+        else console.log("SKINCHECK ok skinedit");
     }
     // the skin's preset namer: a suggestion for every colour, ≤ 14 characters, never a taken name
     function checkNamer() {
@@ -413,6 +460,10 @@ ShellRoot {
                 }
             }
         }
+    }
+    Component {
+        id: skinEditorPage
+        Item { Component.onCompleted: SkinEdit.open(); SkinEditor { x: 20; y: 20; width: 860 } }
     }
     Component {
         id: eqRows

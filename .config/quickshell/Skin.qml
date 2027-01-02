@@ -13,6 +13,7 @@ pragma Singleton
 //   cursor              a folder of busy-cursor templates (wait.svg, progress.svg) for alchemos-cursor/build.sh
 //   namer, voices       preset auto-namer (Settings → SAVE AS PRESET) and voice defaults
 //   editor              the theme editor's wording (title, buttons, sections, labels)
+//   skinEditor          the skin editor's wording (SkinEditor.qml: title, sections, buttons, labels)
 //   text.combat         combat (gaming) mode's wording (toast, bar marker, telemetry wall, control tile)
 //   text.sort           the Downloads sorter's toast and control center tile (Sort.qml)
 //   text.sd             the photo picker and the SD card's notification (Sd.qml)
@@ -148,6 +149,28 @@ Singleton {
                 keywords: "KEYWORDS", strings: "STRINGS", functions: "FUNCTIONS", numbers: "NUMBERS", types: "TYPES", comments: "COMMENTS"
             }
         },
+        // the skin editor's wording (SkinEditor.qml); labels: one per field path (SkinLogic.js FIELDS)
+        skinEditor: {
+            title: "SKIN EDITOR", hint: "Edit the skin in use. LIVE shows every change across the HUD at once; SAVE writes it, BACK without saving puts it back.",
+            editing: "EDITING {name}", copyOf: "NEW SKIN FROM {name}", copyNote: "{name} wasn't made in this editor, so it opens as a copy in skins/{id}/",
+            id: "FOLDER", save: "SAVE", saveNew: "SAVE AS NEW SKIN", revert: "REVERT", live: "LIVE", undo: "UNDO", redo: "REDO", back: "BACK",
+            discard: "DISCARD CHANGES", reset: "RESET", inherited: "FROM THE BASE", unsaved: "unsaved",
+            sections: { identity: "NAME", wording: "WORDING", personas: "PERSONAS", signs: "SIGNS", look: "SURFACES", fonts: "FONTS" },
+            labels: {
+                label: "SKIN NAME", osName: "SPOKEN NAME", "text.os": "BAR NAME", "text.control": "CONTROL TITLE", "text.settings": "SETTINGS TITLE",
+                "text.lockTitle": "LOCK TITLE", "text.lockMessage": "LOCKING", "text.lockSub": "LOCKING, SMALL", "text.unlockMessage": "UNLOCKED",
+                "text.unlockSub": "WELCOME", "text.lockPrompt": "PASSWORD HINT", "text.denied": "WRONG PASSWORD", "text.powerTitle": "POWER MENU",
+                "text.transitionTitle": "SWITCH TITLE", "text.transitionSub": "SWITCH, SMALL",
+                "personas.orrin.name": "ORRIN · NAME", "personas.orrin.call": "ORRIN · SPOKEN", "personas.orrin.glyph": "ORRIN · SIGN", "personas.orrin.accent": "ORRIN · COLOUR",
+                "personas.selene.name": "SELENE · NAME", "personas.selene.call": "SELENE · SPOKEN", "personas.selene.glyph": "SELENE · SIGN", "personas.selene.accent": "SELENE · COLOUR",
+                "glyphs.ring": "RING SIGNS", "glyphs.sun": "SEAL CENTRE", "text.mark": "BAR MARK", "text.lockGlyph": "LOCK SIGN",
+                "style.corners": "CORNER SIGNS", "style.divider": "DIVIDER SIGN",
+                "style.frame": "FRAME", "style.texture": "TEXTURE", "style.gauge": "GAUGES", "style.numerals": "NUMERALS",
+                "style.metalRule": "METAL RULE", "style.displayCaps": "SMALL CAPS", "style.glow": "GLOW", "style.surface": "SURFACE",
+                "style.grain": "GRAIN", "style.grainDark": "GRAIN, DARK", "style.displayScale": "HEADING SIZE",
+                "style.display": "HEADINGS", "style.fonts.label": "LABELS", "style.fonts.numeric": "NUMBERS", "style.fonts.body": "BODY"
+            }
+        },
         namer: null,
         voices: null,
         // AUTO's effect per output (core/effects.py BASE_ROUTING; skin.json voiceRouting per persona)
@@ -222,8 +245,12 @@ Singleton {
         if (next.id !== root.resolved.id || JSON.stringify(next.own) !== JSON.stringify(root.resolved.own)) root.resolved = next;
     }
     readonly property string current: resolved.id
-    readonly property var own: resolved.own
-    readonly property var data: merged(base, resolved.own)
+    // the skin editor's draft while its page is open with LIVE on (SkinEdit.sync): shown everywhere in place
+    // of the skin's own file, which stays as it is. Components, icons and the cursor still come from the
+    // skin in use's folder (resolved.id); nothing is written until SAVE.
+    property var preview: null
+    readonly property var own: preview !== null && typeof preview === "object" ? preview : resolved.own
+    readonly property var data: merged(base, own)
     readonly property bool isLegacy: current === hiddenSkin
 
     // a skin's skin.json over BASE: objects merge a level deep, lists and values replace
@@ -237,6 +264,9 @@ Singleton {
         if (!Array.isArray(out.presets) || out.presets.length === 0) out.presets = a.presets;
         out.editor = Object.assign({}, a.editor, b.editor || {});
         out.editor.labels = Object.assign({}, a.editor.labels, (b.editor || {}).labels || {});
+        out.skinEditor = Object.assign({}, a.skinEditor, b.skinEditor || {});
+        out.skinEditor.sections = Object.assign({}, a.skinEditor.sections, (b.skinEditor || {}).sections || {});
+        out.skinEditor.labels = Object.assign({}, a.skinEditor.labels, (b.skinEditor || {}).labels || {});
         out.text.combat = Object.assign({}, a.text.combat, (b.text || {}).combat || {});      // merged key by key, like editor
         out.text.sort = Object.assign({}, a.text.sort, (b.text || {}).sort || {});
         out.text.sd = Object.assign({}, a.text.sd, (b.text || {}).sd || {});
@@ -249,6 +279,7 @@ Singleton {
     readonly property var glyphs: data.glyphs
     readonly property var style: data.style
     readonly property var editor: data.editor
+    readonly property var skinEditor: data.skinEditor
     readonly property var combat: data.text.combat
     // a sorter line (text.sort) with its {fields} filled in
     function sortText(key, fields) {

@@ -409,4 +409,13 @@ ShellRoot {
         function revert(): string { if (!ThemeEdit.pending) return "nothing to revert"; ThemeEdit.revert(); return "reverted to " + Theme.cfg.preset; }
         function pending(): string { return ThemeEdit.pending ? String(ThemeEdit.countdown) : "no" }
     }
+    // the skin editor (SkinEdit.qml): `open` on the skin in use (one it didn't make opens as a copy), `save`,
+    // `close` (an unsaved draft is dropped), `status` as JSON. Here and not in SkinEdit, so it answers at start-up.
+    IpcHandler {
+        target: "skinedit"
+        function open(): string { return SkinEdit.open() }
+        function close(): string { return SkinEdit.close() }
+        function save(): string { return SkinEdit.save() }
+        function status(): string { return SkinEdit.status() }
+    }
 }
