@@ -463,14 +463,19 @@ PanelWindow {
                 }
 
                 // ════════ APPEARANCE ════════
-                // the theme editor (ThemeEditor.qml) takes the APPEARANCE page while it's open
+                // the theme editor (ThemeEditor.qml) or the skin editor (SkinEditor.qml) takes the APPEARANCE
+                // page while it's open (the theme editor first: SkinEdit.open closes it unless a preview counts down)
                 ThemeEditor {
                     visible: LauncherState.settingsTab === "APPEARANCE" && ThemeEdit.active
                     width: parent.width
                 }
+                SkinEditor {
+                    visible: LauncherState.settingsTab === "APPEARANCE" && SkinEdit.active && !ThemeEdit.active
+                    width: parent.width
+                }
                 Column {
                     id: look
-                    visible: LauncherState.settingsTab === "APPEARANCE" && !ThemeEdit.active
+                    visible: LauncherState.settingsTab === "APPEARANCE" && !ThemeEdit.active && !SkinEdit.active
                     width: parent.width
                     spacing: 16
                     property bool naming: false        // SAVE AS PRESET name field open
@@ -600,6 +605,8 @@ PanelWindow {
                         SmallButton { visible: !look.naming; text: "+ SAVE AS PRESET"; onClicked: look.startNaming() }
                         // the theme editor on the look in use (a built-in opens as a copy)
                         SmallButton { visible: !look.naming; text: "✎ " + Skin.editor.title; onClicked: ThemeEdit.open("") }
+                        // the skin editor on the skin in use (one that came with AlchemOS opens as a copy)
+                        SmallButton { visible: !look.naming; text: "✎ " + Skin.skinEditor.title; onClicked: SkinEdit.open() }
                         SigilText {
                             visible: look.naming && look.glyph !== ""
                             anchors.verticalCenter: parent.verticalCenter

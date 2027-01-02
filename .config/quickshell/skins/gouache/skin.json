@@ -308,6 +308,23 @@
         "compound": true,
         "joiner": "-"
     },
+    "skinEditor": {
+        "title": "STUDIO",
+        "hint": "Repaint the skin in use. LIVE shows every change at once; SAVE keeps it, BACK without saving puts it back.",
+        "editing": "REPAINTING {name}",
+        "copyOf": "A NEW CANVAS FROM {name}",
+        "copyNote": "{name} wasn't painted here, so it opens as a copy in skins/{id}/",
+        "save": "SAVE",
+        "saveNew": "SAVE AS NEW SKIN",
+        "sections": {
+            "identity": "NAME",
+            "wording": "WORDING",
+            "personas": "PERSONAS",
+            "signs": "SIGNS",
+            "look": "SURFACES",
+            "fonts": "LETTERING"
+        }
+    },
     "editor": {
         "title": "PAINTBOX",
         "hint": "Mix a theme colour by colour. PREVIEW shows it everywhere for 15 s; KEEP it or it washes off.",

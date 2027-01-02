@@ -38,6 +38,30 @@ Installed now:
    Hyprland and the state singletons → `mocks/`, `Math.random()` → a fixed value per call site,
    endless spins stopped), so a baseline only changes when the look does.
 
+## Edit a skin in the HUD
+
+Settings → APPEARANCE → **✎ FORGE** (with ◇ ADVANCED on; the skin's `skinEditor.title`, GOUACHE: STUDIO) edits the skin in use without touching
+JSON: its name, the HUD's main wording, the personas' names, signs and colours, the ring / seal / corner /
+divider signs, the surface tokens (frame, texture, gauges, numerals, metal rule, small caps, glow, surface,
+grain, heading size) and four font roles. Every field shows what the skin sets, or the base's value when it
+sets nothing; RESET takes the key back out of the file.
+
+- **LIVE** (on at first) shows each change across the whole HUD at once, before anything is saved
+  (`Skin.preview`). BACK (DISCARD CHANGES once something changed) puts the saved skin back; a HUD restart drops
+  an unsaved draft too. hyprlock's own words follow at SAVE.
+- A skin the editor didn't make (`alchemos`, the private `legacy`, one written by hand, the base) opens as a **copy**: SAVE AS NEW
+  SKIN makes `skins/<folder>/` with the origin's files (component QML, icons, cursor; never its `.git` or
+  `baseline/`), marks it `"user": true, "from": "<origin>"`, and switches to it keeping the colours and voices in
+  use. The repo's own skin files never change; the new folder is yours (untracked, like any skin added by hand).
+- A skin the editor made (`"user": true`) is edited in place: SAVE rewrites its `skin.json` (atomically, a temp
+  file then a move), REVERT goes back to the last save. Keys the page doesn't show (presets, components, icons,
+  `text.combat` / `sort` / `sd`, the `//` notes) are kept as they are.
+- Undo / redo per gesture, like the theme editor. `qs ipc call skinedit open | close | save | status`.
+
+State: `SkinEdit.qml`; rules (fields, cleaning, the folder name, the file's layout): `SkinLogic.js`, run by
+the skin check (`skinedit`), which also renders the page (`skin-editor`) and the bar under a live draft
+(`skin-editor-live`).
+
 ## What a skin provides
 
 | key | what | read by |
@@ -56,6 +80,7 @@ Installed now:
 | `cursor` | a folder of cursor templates (placeholders as in `alchemos-cursor/src`): any file named as one there replaces it, just `wait.svg` / `progress.svg` or the whole set (`gouache`) | `alchemos-cursor/build.sh` |
 | `namer` | how SAVE AS PRESET (and the theme editor) suggests a name and glyph for new colours | Settings, `ThemeEdit` |
 | `editor` | the theme editor's wording: `title` (the APPEARANCE button and the page: ALCHEMOS CRUCIBLE, LEGACY FABRICATOR, base THEME EDITOR), section headings, buttons, the keep / revert banner (`confirm`, `revertIn` with `{s}`), `labels` for tokens, targets and their fields (merged key by key over the base's) | `ThemeEditor.qml`, `ThemeConfirm.qml` via `Skin.editor` |
+| `skinEditor` | the skin editor's wording: `title` (its button and page: ALCHEMOS FORGE, base SKIN EDITOR), `hint`, the header lines (`editing`, `copyOf` with `{name}`, `copyNote` with `{name}` `{id}`), buttons, `sections` (the page's headings), `labels` (one per field path, as in `SkinLogic.js` FIELDS), merged key by key over the base's | `SkinEditor.qml`, `SkinFieldRow.qml` via `Skin.skinEditor` |
 | `seasons` | per season pack, this skin's look over the pack's own: `{ "winter": { "colors": {…}, "params": {…}, "frostStyle": … } }` (colours `#hex` or `theme:<token>`). `text.seasonTitle` / `seasonOn` / `seasonOff`: the OSD when a season turns on or off (`{pack}` = its name). See `docs/SEASONS.md` | `Season.look`, the pack's effects |
 | `voices` | default voice / speed / pitch / effect per persona | Theme, Settings |
 | `voiceRouting` | what the AUTO effect picks per persona and output: `{ orrin: { headphones, speaker, btSpeaker }, selene: {…} }` (base: SUIT on headphones, HOLOGRAM on any speaker; ALCHEMOS: ORRIN CHAMBER / ALEMBIC / RESONANT, SELENE RESONANT / ALEMBIC / RESONANT) | `orrin/core/effects.py` routing(), Settings hint |

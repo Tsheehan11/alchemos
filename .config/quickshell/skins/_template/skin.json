@@ -129,6 +129,17 @@
     },
     "//editor": "the theme editor's wording (Settings → APPEARANCE → title; ThemeEditor.qml): title also names its button, {name} = a preset, {s} = seconds left. labels: the tokens, the targets and their fields. Any key left out comes from the base (these values); labels merge key by key.",
 
+    "skinEditor": {
+        "title": "SKIN EDITOR",
+        "hint": "Edit the skin in use. LIVE shows every change across the HUD at once; SAVE writes it, BACK without saving puts it back.",
+        "editing": "EDITING {name}", "copyOf": "NEW SKIN FROM {name}", "copyNote": "{name} wasn't made in this editor, so it opens as a copy in skins/{id}/",
+        "id": "FOLDER", "save": "SAVE", "saveNew": "SAVE AS NEW SKIN", "revert": "REVERT", "live": "LIVE", "undo": "UNDO", "redo": "REDO", "back": "BACK",
+        "discard": "DISCARD CHANGES", "reset": "RESET", "inherited": "FROM THE BASE", "unsaved": "unsaved",
+        "sections": { "identity": "NAME", "wording": "WORDING", "personas": "PERSONAS", "signs": "SIGNS", "look": "SURFACES", "fonts": "FONTS" },
+        "labels": {}
+    },
+    "//skinEditor": "the skin editor's wording (Settings → APPEARANCE → title; SkinEditor.qml): title also names its button, {name} = a skin's label, {id} = a new skin's folder. sections: the page's headings. labels: one per field path (\"text.lockTitle\", \"style.frame\"; the list is SkinLogic.js FIELDS), merged key by key over the base's",
+
     "components": {},
     "//components": "optional overrides, files in this folder: { \"clock\": \"MyClock.qml\", \"scene\": \"MyLock.qml\", \"transition\": \"MyTransition.qml\", \"notifCard\": \"MyNotif.qml\", \"shotEffect\": \"MyShot.qml\" }. Start from the defaults (AlchemCircle.qml, VaultScene.qml, TransmuteTransition.qml) and keep their properties. Put `import \"../..\"` under `import QtQuick`.",
 

@@ -82,6 +82,12 @@
         "orrin": { "name": "ORRIN",  "call": "Orrin",  "dotted": "O.R.R.I.N",   "glyph": "☉", "idle": "☉", "starting": "☉", "accent": "#ffc04a" },
         "selene": { "name": "SELENE", "call": "Selene", "dotted": "S.E.L.E.N.E", "glyph": "☽", "idle": "☽", "starting": "☽", "accent": "#d4dde8" }
     },
+    "skinEditor": {
+        "title": "FORGE", "hint": "Recast the skin in use. LIVE shows every change across the HUD at once; SAVE sets it, BACK without saving returns it to its old form.",
+        "editing": "RECASTING {name}", "copyOf": "A NEW CASTING FROM {name}", "copyNote": "{name} was not cast in this forge, so it is cast anew in skins/{id}/",
+        "save": "SET IT", "saveNew": "CAST AS NEW SKIN", "inherited": "FROM THE BASE",
+        "sections": { "identity": "NAME", "wording": "INSCRIPTIONS", "personas": "PERSONAS", "signs": "SIGNS", "look": "SURFACES", "fonts": "LETTERING" }
+    },
     "editor": {
         "title": "CRUCIBLE", "hint": "Transmute a theme essence by essence. PREVIEW shows it everywhere for 15 s; KEEP it or it returns to the old metal.",
         "editing": "REFINING {name}", "duplicate": "AN ALLOY OF {name}", "newFrom": "CAST FROM {name}",
