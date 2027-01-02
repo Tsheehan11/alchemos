@@ -40,7 +40,7 @@ Installed now:
 
 ## Edit a skin in the HUD
 
-Settings → APPEARANCE → **✎ FORGE** (the skin's `skinEditor.title`) edits the skin in use without touching
+Settings → APPEARANCE → **✎ FORGE** (with ◇ ADVANCED on; the skin's `skinEditor.title`, GOUACHE: STUDIO) edits the skin in use without touching
 JSON: its name, the HUD's main wording, the personas' names, signs and colours, the ring / seal / corner /
 divider signs, the surface tokens (frame, texture, gauges, numerals, metal rule, small caps, glow, surface,
 grain, heading size) and four font roles. Every field shows what the skin sets, or the base's value when it

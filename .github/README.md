@@ -91,7 +91,8 @@ light and dark. Pick one in Settings; your own colours follow you into both, rep
   </tr>
 </table>
 
-A skin is one folder, so you can [make your own](../.config/quickshell/docs/SKINS.md).
+A skin is one folder, so you can [make your own](../.config/quickshell/docs/SKINS.md), or start from one of these in
+the **FORGE** skin editor: its wording, signs, surfaces and lettering change across the whole HUD as you edit.
 
 ### A desk that rearranges itself
 
@@ -208,7 +209,7 @@ Orrin's next step is from the desk to the house. Each of these is a new MCP serv
 - [ ] **Phone** through KDE Connect, **remote** through Tailscale
 - [ ] **Hardware:** ESP32 sensors and a physical sigil status light
 - [ ] Proactive briefings: a morning summary at login, reminders spoken at the desk
-- [ ] More skins, and a skin editor
+- [ ] More skins
 
 ## License
 

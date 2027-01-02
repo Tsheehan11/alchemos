@@ -49,7 +49,7 @@ var FIELDS = [
         { path: "style.divider", kind: "glyph", base: "" }
     ]],
     ["look", [
-        { path: "style.frame", kind: "choice", choices: ["holo", "engraved"], base: "holo" },
+        { path: "style.frame", kind: "choice", choices: ["holo", "engraved", "painted"], base: "holo" },
         { path: "style.texture", kind: "choice", choices: ["holo", "grain", "none"], base: "holo" },
         { path: "style.gauge", kind: "choice", choices: ["ring", "astrolabe"], base: "ring" },
         { path: "style.numerals", kind: "choice", choices: ["arabic", "roman"], base: "arabic" },

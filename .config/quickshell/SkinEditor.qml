@@ -18,12 +18,12 @@ Column {
         width: ed.width; height: 46
         Column {
             spacing: 4
-            Text { text: ed.tx.title; color: Theme.text; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 20 : 16; font.letterSpacing: 4 }
+            Text { text: ed.tx.title; color: Theme.text; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 20 : 16; font.letterSpacing: 4 * Style.tracking }
             Text {
                 text: (SkinEdit.isNew ? ed.fill(ed.tx.copyOf, "name", ed.originLabel) : ed.fill(ed.tx.editing, "name", Skin.labelOf(SkinEdit.targetId)))
                       + (SkinEdit.dirty && !SkinEdit.isNew ? "  ·  " + ed.tx.unsaved : "")
                 color: Theme.dim
-                font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 2
+                font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 2 * Style.tracking
             }
         }
         Row {
@@ -41,7 +41,7 @@ Column {
     // ── Actions: SAVE (or SAVE AS NEW SKIN), REVERT, LIVE ──
     Rectangle {
         width: ed.width; height: Math.max(52, actionText.implicitHeight + 16)
-        color: "transparent"
+        color: "transparent"; radius: Style.round
         border.color: SkinEdit.dirty ? Theme.secondary : Theme.p(0.2)
         Row {
             id: actionRow
@@ -80,7 +80,7 @@ Column {
         }
         Row {
             spacing: 12
-            Text { anchors.verticalCenter: parent.verticalCenter; text: ed.tx.id; color: Theme.textSoft; font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 2 }
+            Text { anchors.verticalCenter: parent.verticalCenter; text: ed.tx.id; color: Theme.textSoft; font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 2 * Style.tracking }
             HudInput {
                 id: idIn
                 width: 260
@@ -116,7 +116,7 @@ Column {
                     anchors.bottom: parent.bottom
                     text: (ed.tx.sections || {})[sec.modelData[0]] || String(sec.modelData[0]).toUpperCase()
                     color: Theme.dim
-                    font.family: Style.fonts.display; font.pixelSize: ed.headSize; font.letterSpacing: 3
+                    font.family: Style.fonts.display; font.pixelSize: ed.headSize; font.letterSpacing: 3 * Style.tracking
                 }
             }
             Repeater {

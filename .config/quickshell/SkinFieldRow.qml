@@ -15,6 +15,7 @@ Rectangle {
 
     width: parent ? parent.width : 600
     height: 42
+    radius: Style.round
     color: own ? Theme.p(0.05) : "transparent"
     border.color: own ? Theme.p(0.25) : Theme.p(0.1)
 
@@ -24,7 +25,7 @@ Rectangle {
         width: 170; elide: Text.ElideRight
         text: SkinEdit.labelOf(row.path)
         color: row.own ? Theme.text : Theme.textSoft
-        font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 2
+        font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 2 * Style.tracking
     }
 
     // ── what the value is edited with ──
@@ -64,7 +65,7 @@ Rectangle {
             anchors.left: input.right; anchors.leftMargin: 10; anchors.verticalCenter: parent.verticalCenter
             width: 22; height: 22; radius: Style.engraved ? 11 : 2
             color: /^#[0-9a-f]{6}$/i.test(String(row.shown)) ? row.shown : "transparent"
-            border.color: Qt.rgba(1, 1, 1, 0.25)
+            border.color: Theme.light ? Theme.p(0.25) : Qt.rgba(1, 1, 1, 0.25)
         }
         Text {
             visible: row.f.kind === "colour"
@@ -147,7 +148,7 @@ Rectangle {
             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
             text: row.tx.inherited
             color: Theme.faint
-            font.family: Style.fonts.label; font.pixelSize: 8; font.letterSpacing: 2
+            font.family: Style.fonts.label; font.pixelSize: 8; font.letterSpacing: 2 * Style.tracking
         }
     }
 }

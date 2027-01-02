@@ -49,6 +49,7 @@ details, config files. Saved presets can be picked either way, and nothing hidde
 | Theme editor (tokens, targets, preview, files) | APPEARANCE → ✎ CRUCIBLE | `themeExtras`, `themePreview` · `~/.config/alchemos/themes/*.theme.json` |
 | Panel opacity, effects frame rate, clock size | APPEARANCE | `panelOpacity`, `effectsFps`, `reactorScale` |
 | Cursor size / opacity / animated busy cursor | APPEARANCE → CURSOR | `cursorSize`, `cursorOpacity`, `cursorAnimated` · `alchemos-cursor/build.sh` |
+| Skin editor (wording, signs, surfaces, lettering) | APPEARANCE → ◇ ADVANCED → ✎ FORGE | `quickshell/skins/<id>/skin.json` · `qs ipc call skinedit open\|save\|close\|status` |
 | Dark mode (GOUACHE) | APPEARANCE → THEME | `darkMode` |
 | Cursor trail (docked only, off by default) | APPEARANCE → CURSOR | `cursorTrail` · look: the skin's `style.trail` |
 | Terminal glass (kitty transparency) | APPEARANCE | `terminalGlass` → `kitty/alchemos-theme.conf` |
