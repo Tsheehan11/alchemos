@@ -32,6 +32,7 @@ Item {
         if (!present || !file.loaded) return "";
         const L = steps / 20, dim = 0.28;
         return file.text()
+            .replace(/#[0-9a-fA-F]{6}/g, c => !Theme.night ? c : hex(c.toLowerCase() === "#fffdf8" ? Theme.deep : Style.pot(c)))
             .replace(/currentColor/g, hex(color))
             .replace(/\{\{l1\}\}/g, L > 0.05 ? 1 : dim).replace(/\{\{l2\}\}/g, L > 0.4 ? 1 : dim).replace(/\{\{l3\}\}/g, L > 0.75 ? 1 : dim)
             .replace(/\{\{on\}\}/g, on ? 1 : 0).replace(/\{\{chg\}\}/g, charging ? 1 : 0)

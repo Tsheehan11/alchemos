@@ -2,15 +2,19 @@ pragma Singleton
 // skincheck mock: the real Theme's colour API with fixed values and no side effects (no settings
 // file, no pushes). cfg.skin comes from SKINCHECK_SKIN; colours from that skin's first preset.
 import QtQuick
+import "paper.js" as Paper
 import Quickshell
 Singleton {
     id: root
     property bool loaded: true
     property var cfg: ({ skin: Quickshell.env("SKINCHECK_SKIN") || "alchemos", preset: "", reactorScale: 1.0, clock24: true,
-                         greetName: "TREVOR", panelOpacity: 0.85, skinUnlocked: true, customPresets: [], orrinPersona: "orrin", showGrid: true,
+                         greetName: "TREVOR", panelOpacity: 0.85, skinUnlocked: true, customPresets: [], orrinPersona: "orrin", showGrid: true, darkMode: Quickshell.env("SKINCHECK_DARK") === "1",
                          ccPinned: null, ccMoreOpen: false })
     property int presetIndex: 0         // the gallery picks another preset for a render or two
-    readonly property var preset: presetIndex < 0 ? customs[0] : (Skin.presets && Skin.presets.length > presetIndex) ? Skin.presets[presetIndex] : ({ primary: "#4fd8ff", secondary: "#ffb347", background: "#05090f" })
+    readonly property bool canDark: (Skin.data.style || {}).paper === true
+    readonly property bool night: canDark && cfg.darkMode === true
+    readonly property var preset: canDark ? Paper.look(picked, night) : picked
+    readonly property var picked: presetIndex < 0 ? customs[0] : (Skin.presets && Skin.presets.length > presetIndex) ? Skin.presets[presetIndex] : ({ primary: "#4fd8ff", secondary: "#ffb347", background: "#05090f" })
     readonly property color primary: preset.primary
     readonly property color secondary: preset.secondary
     readonly property color bg: preset.background
@@ -45,7 +49,9 @@ Singleton {
     // one saved custom preset with a sign, in use in the "custom" render (presetIndex -1)
     readonly property var customs: [{ name: "BISMUTH", glyph: "🜾", primary: "#ff6bd6", secondary: "#7fe0ff", background: "#06080b", custom: true }]
     readonly property var customSigns: (Skin.glyphs.ring || []).length && !Skin.glyphs.own ? ["🜾"] : []
-    readonly property string activeName: preset.name || "CUSTOM"
+    readonly property var ownLabels: Namer.labels(customs)
+    function filled(p) { return p; }
+    readonly property string activeName: ownLabels[preset.name] ? ownLabels[preset.name].name : preset.name || "CUSTOM"
     readonly property string activeSign: presetIndex < 0 ? Namer.signOf(customs[0]) : (preset.glyph || "")
     function signFor(n) { return n === "BISMUTH" ? Namer.signOf(customs[0]) : Skin.glyphFor(n); }
     function switchSkin(from, to) { cfg = Object.assign({}, cfg, { skin: to }); }     // the gallery's switch check

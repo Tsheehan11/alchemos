@@ -41,6 +41,9 @@ Item {
                 required property int index
                 readonly property real s: bg.height * 0.15 * modelData[2]
                 readonly property real span: bg.width + width
+                property string tint: Land.dry(Theme)
+                onTintChanged: requestPaint()
+                opacity: Theme.night ? 0.16 : 1
                 width: Math.ceil(s * 5.2); height: Math.ceil(s)
                 x: ((modelData[0] * bg.width + width + bg.t * modelData[3]) % span) - width
                 y: modelData[1] * bg.height
@@ -48,7 +51,7 @@ Item {
                 onPaint: {
                     const ctx = getContext("2d"), r = Paint.rnd(40 + index * 7);
                     ctx.reset();
-                    ctx.lineCap = "round"; ctx.strokeStyle = "#ffffff";
+                    ctx.lineCap = "round"; ctx.strokeStyle = tint;
                     for (let i = 0; i < 22; i++) {
                         const v = r(), len = width * (0.2 + 0.5 * r()) * (1 - 0.5 * Math.abs(v - 0.55)), x = (width - len) * (0.15 + 0.7 * r()), y = height * (0.15 + 0.7 * v);
                         ctx.globalAlpha = 0.12 + 0.22 * r();

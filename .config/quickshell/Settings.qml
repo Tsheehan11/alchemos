@@ -552,7 +552,7 @@ PanelWindow {
                                 }
                                 Text {
                                     x: 14; y: 42
-                                    text: modelData.name
+                                    text: modelData.label || modelData.name
                                     color: modelData.primary
                                     font.family: Style.fonts.body; font.pixelSize: 12; font.letterSpacing: 3 * Style.tracking
                                 }
@@ -585,6 +585,12 @@ PanelWindow {
                                 }
                             }
                         }
+                    }
+
+                    Toggle {
+                        visible: Theme.canDark
+                        width: parent.width; label: "Dark mode"; hint: "The same themes on a dark background"
+                        checked: Theme.cfg.darkMode === true; onToggled: Theme.cfg.darkMode = !Theme.cfg.darkMode
                     }
 
                     // Save the colours currently applied as a new preset

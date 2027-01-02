@@ -186,7 +186,7 @@ Singleton {
     readonly property string themeSetting: Logic.themeValue((current || {}).theme)
     // Settings → APPEARANCE: "◆ HOME DESK keeps AURUM" (the skin's wording, text.profileTheme)
     readonly property string themeNote: ownTheme
-        ? String(Skin.text.profileTheme || "◆ {profile} keeps {preset}").split("{profile}").join(name).split("{preset}").join(themeInfo.preset.name)
+        ? String(Skin.text.profileTheme || "◆ {profile} keeps {preset}").split("{profile}").join(name).split("{preset}").join(themeInfo.preset.label || themeInfo.preset.name)
         : ""
     // No animation in combat mode or on battery saver, a brief tint otherwise (never the full ignite)
     function themeStyle() { return GameMode.active || PowerMode.saver ? "none" : "short"; }

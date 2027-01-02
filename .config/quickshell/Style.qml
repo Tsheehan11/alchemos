@@ -3,6 +3,7 @@ pragma Singleton
 // base value that is today's hologram look, so a skin that sets none looks exactly like that.
 // Components read Style.x; nothing outside this file and skins/ names a skin. See docs/SKINS.md.
 import QtQuick
+import "paper.js" as Paper
 import Quickshell
 
 Singleton {
@@ -118,5 +119,6 @@ Singleton {
     readonly property var paints: pick("paints", [])                 // a painted skin's pots, in order (the bar's foot, its own components)
     readonly property var trail: Object.assign({ width: 6, opacity: 0.5 }, pick("trail", {}))      // the cursor trail's brush: px at the cursor, 0..1
     readonly property var swatches: pick("swatches", [])             // the colours Settings offers for a custom look ([]: Swatches.qml's own)
-    function paint(i) { return paints.length ? paints[((i % paints.length) + paints.length) % paints.length] : Theme.primary; }
+    function paint(i) { return paints.length ? pot(paints[((i % paints.length) + paints.length) % paints.length]) : Theme.primary; }
+    function pot(c) { return Theme.night ? Paper.dimmed(c) : c; }      // a pot of paint: in dark mode dimmed, so light words read on it
 }

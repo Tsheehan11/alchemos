@@ -78,7 +78,7 @@ Installed now:
 | `frame` | `holo` | `holo` corner brackets · `engraved` double line with notched corners · `painted` flat paint: no metal or cut shadows (`Style.engraved` is true for both plate looks, `Style.painted` only here) |
 | `round` | 0 | corner radius of buttons, tiles, rows and fields |
 | `tracking` | 1 | multiplies the letter spacing of labels and headings |
-| `paper` | false | a skin for light grounds only: a dark custom preset shows in the same hues on a pale ground (`Theme.onPaper`; the saved preset keeps its colours) |
+| `paper` | false | a skin painted on paper: every preset shows on pale paper, or on a dark ground with Settings → APPEARANCE → Dark mode (`darkMode`), in the same hues (`paper.js`; the saved preset keeps its colours). `Theme.night` tells the two apart, `Style.pot(c)` dims a pastel for the dark one. `SKINCHECK_DARK=1` runs the skin check in dark mode |
 | `trail` | `{ "width": 6, "opacity": 0.5 }` | the cursor trail's brush (Settings → APPEARANCE → Cursor trail): px at the cursor, strength 0..1, in the accent |
 | `swatches` | `[]` | the colours Settings → APPEARANCE offers for a custom main / accent colour (`[]`: the twelve bright ones) |
 | `paints` | `[]` | a painted skin's colours, in order (`Style.paint(i)`): workspaces, control tiles, launcher branches, the bar's foot |

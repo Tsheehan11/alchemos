@@ -7,6 +7,7 @@
 //   the pop-up stays up while he's speaking or the pointer is on it, then a few seconds scaled to length
 pragma Singleton
 import QtQuick
+import "paper.js" as Paper
 import Quickshell
 import Quickshell.Io
 
@@ -52,7 +53,7 @@ Singleton {
     readonly property string glyphIdle: look.idle
     readonly property string glyphStarting: look.starting
     readonly property bool hasAccent: !!look.accent
-    readonly property color accent: hasAccent ? look.accent : Theme.primary
+    readonly property color accent: hasAccent ? (Theme.night ? Paper.ink(look.accent, Theme.bg) : look.accent) : Theme.primary
     function nameOf(id) { return Skin.persona(id).name; }      // label: ORRIN / SELENE (legacy JARVIS / FRIDAY)
     function callOf(id) { return Skin.persona(id).call; }      // in a sentence: Orrin / Selene (legacy Jarvis / FRIDAY)
     readonly property string assistant: nameOf("orrin")        // the assistant's name in labels ("ORRIN")

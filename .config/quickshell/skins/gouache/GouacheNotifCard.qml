@@ -11,8 +11,8 @@ Item {
     property bool calm: false
     property int exitMs: 180
     property bool animated: true
-    readonly property color tone: n.urgency === "critical" ? "#d9485f" : n.urgency === "low" ? Theme.dim : Theme.primary
-    readonly property color pot: n.urgency === "critical" ? "#f9b4ae" : n.persona === "orrin" ? "#f8e1a0" : n.persona === "selene" ? "#d5c3f2"
+    readonly property color tone: n.urgency === "critical" ? (Theme.night ? "#ee8795" : "#d9485f") : n.urgency === "low" ? Theme.dim : Theme.primary
+    readonly property color pot: n.urgency === "critical" ? Style.pot("#f9b4ae") : n.persona === "orrin" ? Style.pot("#f8e1a0") : n.persona === "selene" ? Style.pot("#d5c3f2")
                                : Style.paint(String(n.app || "").length)
     readonly property string iconSource: {
         const i = n.image || n.icon || "";

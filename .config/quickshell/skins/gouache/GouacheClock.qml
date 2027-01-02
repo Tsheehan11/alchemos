@@ -32,7 +32,7 @@ Item {
             onPaint: {
                 const ctx = getContext("2d");
                 ctx.reset();
-                Paint.ring(ctx, width / 2, height / 2, width * 0.33, width * 0.475, pots, 4);
+                Paint.ring(ctx, width / 2, height / 2, width * 0.33, width * 0.475, pots, 4, Land.dry(Theme));
             }
         }
         Rectangle {        // the face, with its shadow

@@ -47,7 +47,7 @@ function dab(ctx, cx, cy, rx, ry, seed, color, n, rot, amp) {
 }
 // a ring of overlapping brush strokes round (cx, cy) between r0 and r1: three loose passes, each a little off
 // the last, with bare paper showing at the ends of the strokes
-function ring(ctx, cx, cy, r0, r1, colors, seed) {
+function ring(ctx, cx, cy, r0, r1, colors, seed, dry) {
     const r = rnd(seed), w = r1 - r0, mid = (r0 + r1) / 2;
     ctx.lineCap = "round";
     for (let i = 0; i < 26; i++) {
@@ -60,7 +60,7 @@ function ring(ctx, cx, cy, r0, r1, colors, seed) {
     }
     for (let i = 0; i < 44; i++) {                       // dry bristle marks
         const a = r() * 2 * Math.PI, rad = r0 + w * (0.12 + 0.76 * r());
-        ctx.strokeStyle = r() > 0.3 ? "#ffffff" : String(colors[0]);
+        ctx.strokeStyle = r() > 0.3 ? dry || "#ffffff" : String(colors[0]);
         ctx.globalAlpha = 0.12 + 0.2 * r();
         ctx.lineWidth = Math.max(1, w * (0.015 + 0.03 * r()));
         ctx.beginPath(); ctx.arc(cx, cy, rad, a, a + 0.15 + 0.5 * r()); ctx.stroke();
@@ -68,13 +68,13 @@ function ring(ctx, cx, cy, r0, r1, colors, seed) {
     ctx.globalAlpha = 1;
 }
 // a ridge of hills filled down to the bottom
-function hill(ctx, w, h, base, amp, seed, color, n) {
+function hill(ctx, w, h, base, amp, seed, color, n, sheen) {
     ctx.save();
     ctx.beginPath(); ctx.moveTo(0, h);
     for (let i = 0; i <= 80; i++) ctx.lineTo(i / 80 * w, ridge(i / 80, h, base, amp, seed));
     ctx.lineTo(w, h); ctx.closePath();
     ctx.fillStyle = color; ctx.fill();
-    strokes(ctx, 0, h * (base - amp), w, h * (1 - base + amp), seed, "rgba(255,255,255,0.16)", "rgba(110,90,140,0.04)", n === undefined ? 46 : n, 0.08 * Math.sin(seed));
+    strokes(ctx, 0, h * (base - amp), w, h * (1 - base + amp), seed, "rgba(255,255,255," + (sheen === undefined ? 0.16 : sheen) + ")", "rgba(110,90,140,0.04)", n === undefined ? 46 : n, 0.08 * Math.sin(seed));
     ctx.restore();
 }
 function ridge(u, h, base, amp, seed) {
@@ -90,7 +90,7 @@ function landscape(ctx, w, h, o) {
     ctx.lineCap = "round";
     for (let i = 0; i < 90; i++) {                       // the sky: long dry strokes, fainter toward the top
         const y = (0.04 + 0.6 * r()) * h, x = (r() * 1.2 - 0.2) * w, len = w * (0.12 + 0.34 * r());
-        ctx.strokeStyle = r() > 0.4 ? "#ffffff" : o.light;
+        ctx.strokeStyle = r() > 0.4 ? o.dry || "#ffffff" : o.light;
         ctx.globalAlpha = 0.05 + 0.13 * r() * (0.4 + y / h);
         ctx.lineWidth = h * (0.004 + 0.022 * r());
         ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + len / 2, y - h * 0.012, x + len, y + h * 0.004); ctx.stroke();
@@ -99,7 +99,7 @@ function landscape(ctx, w, h, o) {
     const n = o.ridges.length;
     for (let i = 0; i < n; i++) {
         const base = 0.62 + i * 0.092, amp = 0.05 - i * 0.006;
-        hill(ctx, w, h, base, amp, 1.3 + i * 2.1, o.ridges[i], 26);
+        hill(ctx, w, h, base, amp, 1.3 + i * 2.1, o.ridges[i], 26, o.sheen);
         if (i === n - 1) break;
         const m = ctx.createLinearGradient(0, h * (base + 0.01), 0, h * (base + 0.15));      // mist pooling before the next one
         m.addColorStop(0, String(o.mist0)); m.addColorStop(1, String(o.mist));

@@ -332,7 +332,7 @@ Column {
             model: Theme.allPresets
             delegate: SmallButton {
                 required property var modelData
-                text: (modelData.glyph ? Namer.signOf(modelData) + " " : "") + modelData.name
+                text: (modelData.glyph ? Namer.signOf(modelData) + " " : "") + (modelData.label || modelData.name)
                 active: Profiles.ownTheme && Profiles.themeInfo.preset.name === modelData.name
                 onClicked: Profiles.setTheme(Profiles.key, modelData.name)
             }

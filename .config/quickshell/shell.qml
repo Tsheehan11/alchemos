@@ -397,7 +397,7 @@ ShellRoot {
         }
         //   qs ipc call theme presets   → ["AURUM","ARGENT",…] (the skin's built-ins + custom; Orrin validates against it)
         //   preset: the other skin's names work too (MARK III → IRON in ALCHEMOS, Skin.aliases)
-        function presets(): string { return JSON.stringify(Theme.allPresets.map(p => p.name)) }
+        function presets(): string { return JSON.stringify([...new Set(Theme.allPresets.map(p => p.label || p.name).concat(Theme.allPresets.map(p => p.name)))]) }
         function preset(name: string): string {
             const p = Theme.findPreset(name);
             if (!p) return "no preset " + name;

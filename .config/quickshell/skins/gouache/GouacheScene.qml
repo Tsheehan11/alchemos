@@ -68,7 +68,7 @@ Item {
             onPaint: {
                 const ctx = getContext("2d");
                 ctx.reset();
-                Paint.ring(ctx, width / 2, height / 2, 118, Math.min(scene.bigR, 205), pots, 4);
+                Paint.ring(ctx, width / 2, height / 2, 118, Math.min(scene.bigR, 205), pots, 4, Land.dry(Theme));
             }
         }
         Rectangle {

@@ -23,7 +23,9 @@
 > **Skins.** How the HUD looks is a skin (`quickshell/skins/<id>/`, see
 > [SKINS.md](../../.config/quickshell/docs/SKINS.md)). ALCHEMOS is the default. A hidden LEGACY skin, the
 > desktop's first look, is kept in a separate private repo and isn't part of this one. GOUACHE is a light pastel
-> skin in flat paint; a dark custom preset shows in pale versions of its colours there and stays dark in ALCHEMOS.
+> skin in flat paint, with a **Dark mode** switch under its themes. Custom presets show in GOUACHE's own version of
+> their colours, and ones named by another skin's namer get a GOUACHE name there (COCHINEAL-ALUM is RASPBERRY).
+> Names you typed stay, the saved preset doesn't change, and either name works by voice or from a shell.
 
 Nearly everything is a toggle in **Settings** (`Super + ,`). Every Settings value is saved in
 `~/.config/quickshell/settings.json` (`Theme.qml` holds the full list with defaults), and any plain
@@ -47,6 +49,7 @@ details, config files. Saved presets can be picked either way, and nothing hidde
 | Theme editor (tokens, targets, preview, files) | APPEARANCE → ✎ CRUCIBLE | `themeExtras`, `themePreview` · `~/.config/alchemos/themes/*.theme.json` |
 | Panel opacity, effects frame rate, clock size | APPEARANCE | `panelOpacity`, `effectsFps`, `reactorScale` |
 | Cursor size / opacity / animated busy cursor | APPEARANCE → CURSOR | `cursorSize`, `cursorOpacity`, `cursorAnimated` · `alchemos-cursor/build.sh` |
+| Dark mode (GOUACHE) | APPEARANCE → THEME | `darkMode` |
 | Cursor trail (docked only, off by default) | APPEARANCE → CURSOR | `cursorTrail` · look: the skin's `style.trail` |
 | Terminal glass (kitty transparency) | APPEARANCE | `terminalGlass` → `kitty/alchemos-theme.conf` |
 | Govee mode + animation speed | APPEARANCE → AMBIENT LIGHTS | `govee/config.json` · `alchemos-govee mode / speed / level` |

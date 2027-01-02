@@ -2,6 +2,7 @@
 // (next to this file) and edited from the Settings screen (Super + ,).
 pragma Singleton
 import QtQuick
+import "paper.js" as Paper
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
@@ -119,6 +120,7 @@ Singleton {
             // Skins (Skin.qml): the look only, never behaviour
             property string skin: "alchemos"            // alchemos | legacy (needs the private skins/legacy overlay)
             property bool advancedSettings: false       // Settings shows everything: custom themes, editors, fine tuning
+            property bool darkMode: false               // a paper skin (GOUACHE) on a dark ground; the other skins are dark already
             property bool skinUnlocked: false           // the SKIN row shows in Settings → APPEARANCE
             property var skinPresets: ({})              // each skin's last look: { skin: { name, primary, secondary, background } }
             property int skinVersion: 0                 // 1 = STARK OS presets moved to their metals; 2 = voices per skin; 3 = ALCHEMOS voice picks; 4 = ALCHEMOS Pocket voices, Orrin/Selene designed (migrateSkins)
@@ -149,7 +151,7 @@ Singleton {
 
     // ── Presets ─────────────────────────────────
     // The built-ins come from the skin (Skin.qml); each has a glyph shown on its tile
-    readonly property var presets: Skin.presets
+    readonly property var presets: Skin.presets.map(p => onPaper(p, canDark))
     // Sets every colour field, so nothing from the previous preset survives.
     // presetApplied: Ignite.qml flares the new colour over the HUD ("ignite"); not for a skin switch,
     // which plays its own transition. style: "" = the ignite, "short" = a brief tint (a display profile's
@@ -178,8 +180,14 @@ Singleton {
     // Built-ins first, then the user's (tagged custom: true). Colour fields are
     // whatever a built-in defines, so new fields get saved automatically.
     readonly property var presetFields: ["primary", "secondary", "background"]
-    readonly property var allPresets: presets.concat(customLooks((Skin.data.style || {}).paper === true))
-    function customLooks(paper) { return (adapter.customPresets || []).map(c => onPaper(filled(Object.assign({ custom: true }, c)), paper)); }
+    readonly property var allPresets: presets.concat(customLooks(canDark))
+    function customLooks(paper) { return (adapter.customPresets || []).map(c => {
+        const own = ownLabels[c.name];      // another skin's wording: this skin's name and sign for it (Namer.labels)
+        return onPaper(filled(Object.assign({ custom: true }, c, own ? { label: own.name } : {})), paper);
+    }); }
+    readonly property var ownLabels: Namer.labels(adapter.customPresets || [])
+    // what a preset is called on screen; its saved name stays the key everywhere else
+    function shownName(name) { return ownLabels[name] ? ownLabels[name].name : name; }
     // A custom preset saved before a field existed (or hand-edited) gets its own accent for the
     // secondary and STARK's value for anything else, so nothing reads undefined → black
     function filled(p) {
@@ -188,21 +196,25 @@ Singleton {
             if (typeof out[k] !== "string" || out[k] === "") out[k] = k === "secondary" && p.primary ? p.primary : presets[0][k];
         return out;
     }
-    // A skin painted on light paper (skin.json style.paper) shows a dark custom preset in the same hues on a pale
-    // ground, deep enough to read. Only how it looks here: the saved preset stays as it is for the other skins.
-    function onPaper(p, paper) {
-        if (!paper || luma(Qt.darker(p.background, 1.0)) > 0.35) return p;
-        const h = Math.max(0, Qt.darker(p.primary, 1.0).hslHue);
-        const ground = Qt.hsla(h, 0.68, 0.955, 1);
-        const ink = c => {
-            c = Qt.darker(c, 1.0);
-            const s = Math.max(0, c.hslSaturation) * 0.55;
-            let l = Math.min(0.55, c.hslLightness), out = c;
-            do { out = Qt.hsla(Math.max(0, c.hslHue), s, l, 1); l -= 0.01; } while (l > 0.1 && contrast(out, ground) < 4.3);
-            return "#" + hex(out);
-        };
-        return { custom: true, repainted: true, name: p.name, glyph: p.glyph || "",
-                 primary: ink(p.primary), secondary: ink(p.secondary), background: "#" + hex(ground) };
+    // A skin painted on paper (skin.json style.paper) shows every preset on pale paper, or on a dark ground in dark
+    // mode, in the same hues (paper.js). Only how it looks here: the saved preset stays as it is for the other skins.
+    readonly property bool canDark: (Skin.data.style || {}).paper === true
+    readonly property bool night: canDark && adapter.darkMode
+    function onPaper(p, paper) { return paper ? Paper.look(p, adapter.darkMode === true) : p; }
+    // Dark mode switched: the preset in use in its other colours. Hand-mixed ones are kept (unmixed) so that
+    // switching back gives them as they were.
+    property var unmixed: null
+    Connections {
+        target: adapter
+        function onDarkModeChanged() { if (root.loaded && root.canDark) Qt.callLater(root.repaint); }
+    }
+    function repaint() {
+        const p = allPresets.find(x => x.name === adapter.preset);
+        if (p) { applyPreset(p, false, "short"); return; }
+        const now = lookRecord(), same = x => x && presetFields.every(k => x[k] === now[k]);
+        const to = unmixed && same(unmixed.shown) ? unmixed.from : onPaper(now, true);
+        unmixed = { from: now, shown: to };
+        applyPreset(to, false, "short");
     }
     // The preset wheel (the clock's ring of signs): the skin's signs, then the signs of the custom presets,
     // the 6 most recently saved plus the one in use, each once. signFor: a preset's sign, built-in or custom.
@@ -224,15 +236,15 @@ Singleton {
         return Namer.signOf(c);
     }
     readonly property string activeSign: signFor(adapter.preset)
-    readonly property string activeName: adapter.preset || "CUSTOM"
+    readonly property string activeName: shownName(adapter.preset) || "CUSTOM"
     function presetName(raw) { return (raw || "").trim().toUpperCase().slice(0, 14); }
     // Every name a new preset can't take: built-ins of every installed skin and the saved custom ones
-    function takenNames() { return Skin.reservedNames.concat((adapter.customPresets || []).map(c => c.name)).concat(["CUSTOM"]); }
+    function takenNames() { return Skin.reservedNames.concat((adapter.customPresets || []).map(c => c.name)).concat(Object.keys(ownLabels).map(k => ownLabels[k].name)).concat(["CUSTOM"]); }
     function isBuiltin(name) { return presets.some(b => b.name === name) || Skin.reservedNames.indexOf(name) >= 0; }
     // By name, case-insensitive; the other skin's names map through the skin's aliases (MARK III → IRON)
     function findPreset(raw) {
         const n = presetName(raw);
-        const hit = allPresets.find(x => x.name === n);
+        const hit = allPresets.find(x => x.name === n) || allPresets.find(x => x.label === n);
         if (hit) return hit;
         const alias = Skin.aliases[n];
         return alias ? allPresets.find(x => x.name === alias) || null : null;
@@ -251,7 +263,8 @@ Singleton {
         const built = (builtins || presets).find(x => x.name === r.name) || customLooks(paper).find(x => x.name === r.name);
         if (built) { applyPreset(built); return; }      // built-in / custom: its current colours
         adapter.preset = r.name;                        // CUSTOM (hand-mixed): the colours as they were
-        for (const k of presetFields) adapter[k] = typeof r[k] === "string" && r[k] ? r[k] : fallback[k];
+        const as = onPaper(filled(r), paper);           // mixed by day, back by night (or the other way)
+        for (const k of presetFields) adapter[k] = typeof as[k] === "string" && as[k] ? as[k] : fallback[k];
         adapter.themeExtras = extrasOf(r);
     }
     // Once: settings from before skins. A STARK OS preset in use becomes its metal (MARK III → IRON) and is
@@ -384,9 +397,10 @@ Singleton {
         sp[from] = lookRecord();
         adapter.skinPresets = sp;
         adapter.skin = to;                    // Skin.presets follows once the skin's file is read
-        const builtins = Skin.presetsOf(to);
+        const paper = ((Skin.installed[to] || {}).style || {}).paper === true;
+        const builtins = Skin.presetsOf(to).map(p => onPaper(p, paper));
         switchingSkin = true;
-        applyRecord(sp[to], builtins[0], builtins, ((Skin.installed[to] || {}).style || {}).paper === true);
+        applyRecord(sp[to], builtins[0], builtins, paper);
         switchingSkin = false;
     }
 
@@ -921,7 +935,7 @@ Singleton {
     function pushCursor() {
         if (!root.loaded) return;
         if (cursorBuild.running) { cursorPending = true; return; }
-        cursorBuild.command = [Quickshell.env("HOME") + "/.config/alchemos-cursor/build.sh", hex(over("cursor", "color", primary)),
+        cursorBuild.command = [Quickshell.env("HOME") + "/.config/alchemos-cursor/build.sh", hex(over("cursor", "color", night ? Paper.ink(primary, Paper.PAPER, 3.4) : primary)),      // its edge is paper, also in dark mode
             cursorAnimated ? "animated" : "static", String(cursorStep(0)), String(cursorFill()),
             Skin.cursorDir];          // the skin's busy-cursor templates ("" = the default art)
         cursorBuild.running = true;
