@@ -127,12 +127,12 @@ PanelWindow {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: IgniteState.title.slice(0, Math.ceil(win.seg(0.15, 0.45) * IgniteState.title.length))
-            color: Theme.text; font.family: Style.fonts.display; font.pixelSize: 22; font.letterSpacing: 6
+            color: Theme.text; font.family: Style.fonts.display; font.pixelSize: 22; font.letterSpacing: 6 * Style.tracking
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: IgniteState.sub
-            color: win.tc(1); font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 3
+            color: win.tc(1); font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 3 * Style.tracking
             opacity: win.seg(0.4, 0.6)
         }
     }

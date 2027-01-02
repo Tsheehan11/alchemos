@@ -134,7 +134,7 @@ PanelWindow {
                         readonly property bool shown: link.shownThread && link.shownThread.id === modelData.id
                         readonly property bool active: modelData.id === link.current
                         color: shown ? Theme.p(0.16) : tma.containsMouse ? Theme.p(0.08) : "transparent"
-                        border.color: active ? Theme.primary : Theme.p(shown ? 0.4 : 0.12)
+                        radius: Style.round; border.color: active ? Theme.primary : Theme.p(shown ? 0.4 : 0.12)
                         Behavior on color { ColorAnimation { duration: 140 } }
                         // the active thread: a lit bar down its edge
                         Rectangle {
@@ -190,21 +190,21 @@ PanelWindow {
                             anchors.verticalCenter: parent.verticalCenter
                             width: badge.implicitWidth + 14; height: 20
                             color: midHead.active ? Theme.p(0.18) : "transparent"
-                            border.color: midHead.active ? Theme.primary : Theme.p(0.3)
+                            radius: Style.round; border.color: midHead.active ? Theme.primary : Theme.p(0.3)
                             Text {
                                 id: badge; anchors.centerIn: parent
                                 text: !link.shownThread ? "● NEW · STARTS WITH YOUR NEXT MESSAGE"
                                       : link.shownThread.kind === "task" ? "▣ TASK THREAD"
                                       : midHead.active ? "● ACTIVE · NEW MESSAGES GO HERE" : "OLDER THREAD · RESUME TO CONTINUE IT"
                                 color: midHead.active ? Theme.primary : Theme.dim
-                                font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 1
+                                font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 1 * Style.tracking
                             }
                         }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.width - 260; elide: Text.ElideRight
                             text: link.shownThread ? link.shownThread.title.toUpperCase() : ""
-                            color: Theme.primary; font.family: Style.fonts.body; font.pixelSize: 12; font.letterSpacing: 2
+                            color: Theme.primary; font.family: Style.fonts.body; font.pixelSize: 12; font.letterSpacing: 2 * Style.tracking
                         }
                     }
                     SmallButton {
@@ -229,7 +229,7 @@ PanelWindow {
                             required property var modelData
                             readonly property bool plan: modelData.prompt.indexOf("\nPLAN · ") >= 0
                             width: mid.width; height: plan ? planText.implicitHeight + 20 : 44
-                            color: Theme.s(0.14); border.color: Theme.secondary
+                            color: Theme.s(0.14); radius: Style.round; border.color: Theme.secondary
                             Text {
                                 id: planText
                                 anchors.left: parent.left; anchors.leftMargin: 10
@@ -282,7 +282,7 @@ PanelWindow {
                             text: (me ? "YOU" : OrrinState.nameOf(modelData.persona)) + "  ·  " + (modelData.source || "").toUpperCase() + "  ·  " + app.when(modelData.ts)
                                   + (!me && modelData.tier ? "  ·  " + modelData.tier.toUpperCase() : "")
                             color: me ? Theme.dim : Theme.primary
-                            font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 1
+                            font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 1 * Style.tracking
                         }
                         Text {
                             width: parent.width; wrapMode: Text.Wrap
@@ -299,7 +299,7 @@ PanelWindow {
                                 delegate: Rectangle {
                                     required property var modelData
                                     width: chip.implicitWidth + 12; height: 20
-                                    color: Theme.p(0.08); border.color: modelData.indexOf("[declined]") >= 0 || modelData.indexOf("[failed]") >= 0 ? Theme.secondary : Theme.p(0.25)
+                                    color: Theme.p(0.08); radius: Style.round; border.color: modelData.indexOf("[declined]") >= 0 || modelData.indexOf("[failed]") >= 0 ? Theme.secondary : Theme.p(0.25)
                                     Text {
                                         id: chip; anchors.centerIn: parent
                                         text: "◆ " + (modelData.length > 70 ? modelData.slice(0, 70) + "…" : modelData)
@@ -382,7 +382,7 @@ PanelWindow {
                     height: visible ? implicitHeight : 0
                     Text {
                         text: "WATCHERS  ·  " + app.watchLive + "/3"
-                        color: Theme.primary; font.family: Style.fonts.body; font.pixelSize: 12; font.letterSpacing: 2
+                        color: Theme.primary; font.family: Style.fonts.body; font.pixelSize: 12; font.letterSpacing: 2 * Style.tracking
                     }
                     Repeater {
                         model: app.watchShown
@@ -398,7 +398,7 @@ PanelWindow {
                             width: watchBox.width
                             height: wcol.implicitHeight + 14
                             color: Theme.p(live ? 0.06 : 0.0)
-                            border.color: w.status === "done" ? Theme.secondary : Theme.p(0.18)
+                            radius: Style.round; border.color: w.status === "done" ? Theme.secondary : Theme.p(0.18)
                             opacity: live ? 1 : 0.75
                             Column {
                                 id: wcol
@@ -408,8 +408,8 @@ PanelWindow {
                                     spacing: 8; width: parent.width
                                     Rectangle {
                                         width: wchip.implicitWidth + 10; height: 16
-                                        color: Qt.rgba(wcard.tone.r, wcard.tone.g, wcard.tone.b, 0.15); border.color: wcard.tone
-                                        Text { id: wchip; anchors.centerIn: parent; text: wcard.chipText; color: wcard.tone; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 1 }
+                                        color: Qt.rgba(wcard.tone.r, wcard.tone.g, wcard.tone.b, 0.15); radius: Style.round; border.color: wcard.tone
+                                        Text { id: wchip; anchors.centerIn: parent; text: wcard.chipText; color: wcard.tone; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 1 * Style.tracking }
                                         SequentialAnimation on opacity {
                                             running: wcard.chipText === "WATCHING" && app.visible; loops: Animation.Infinite
                                             NumberAnimation { to: 0.45; duration: 900 }
@@ -457,7 +457,7 @@ PanelWindow {
                         width: parent.width - helpBtn.width - 8; elide: Text.ElideRight
                         anchors.verticalCenter: parent.verticalCenter
                         text: "TASKS  ·  " + app.runningTasks + "/2 RUNNING"
-                        color: Theme.primary; font.family: Style.fonts.body; font.pixelSize: 12; font.letterSpacing: 2
+                        color: Theme.primary; font.family: Style.fonts.body; font.pixelSize: 12; font.letterSpacing: 2 * Style.tracking
                     }
                     SmallButton {
                         id: helpBtn
@@ -472,7 +472,7 @@ PanelWindow {
                     id: help
                     visible: link.tasks.length === 0 || app.showHelp
                     width: parent.width; height: visible ? helpText.implicitHeight + 20 : 0
-                    color: Theme.p(0.05); border.color: Theme.p(0.18)
+                    color: Theme.p(0.05); radius: Style.round; border.color: Theme.p(0.18)
                     Text {
                         id: helpText
                         x: 10; y: 10; width: parent.width - 20
@@ -508,7 +508,7 @@ PanelWindow {
                         width: taskList.width
                         height: col.implicitHeight + 14
                         color: link.selectedTask === t.id ? Theme.p(0.14) : Theme.p(state_ === "running" ? 0.06 : 0.0)
-                        border.color: state_ === "waiting" ? Theme.secondary : link.selectedTask === t.id ? Theme.p(0.45) : Theme.p(0.18)
+                        radius: Style.round; border.color: state_ === "waiting" ? Theme.secondary : link.selectedTask === t.id ? Theme.p(0.45) : Theme.p(0.18)
                         Behavior on height { NumberAnimation { duration: 160 } }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: OrrinLink.selectTask(card.t.id) }
                         Column {
@@ -519,12 +519,12 @@ PanelWindow {
                                 spacing: 8; width: parent.width
                                 Rectangle {
                                     width: chip.implicitWidth + 10; height: 16
-                                    color: Qt.rgba(card.tone.r, card.tone.g, card.tone.b, 0.15); border.color: card.tone
+                                    color: Qt.rgba(card.tone.r, card.tone.g, card.tone.b, 0.15); radius: Style.round; border.color: card.tone
                                     Text {
                                         id: chip; anchors.centerIn: parent
                                         text: ({waiting: "NEEDS YOUR YES", running: "RUNNING", queued: "QUEUED", done: "DONE",
                                                 failed: "FAILED", cancelled: "CANCELLED", interrupted: "INTERRUPTED"})[card.state_] || card.state_.toUpperCase()
-                                        color: card.tone; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 1
+                                        color: card.tone; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 1 * Style.tracking
                                     }
                                     SequentialAnimation on opacity {
                                         running: app.visible && (card.state_ === "running" || card.state_ === "waiting"); loops: Animation.Infinite
@@ -592,7 +592,7 @@ PanelWindow {
                     width: parent.width
                     height: parent.height - 18 - help.height - taskList.height - (app.selTask ? 34 : 0) - 4 * 8
                             - (watchBox.visible ? watchBox.height + 8 : 0)
-                    color: Theme.d(0.6); border.color: Theme.p(0.12)
+                    color: Theme.d(0.6); radius: Style.round; border.color: Theme.p(0.12)
                     ListView {
                         id: logList
                         anchors.fill: parent; anchors.margins: 8

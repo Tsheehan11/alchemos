@@ -90,7 +90,7 @@ Item {
                 id: readout
                 anchors.centerIn: parent
                 text: "CAPTURED · " + (eff.last.width || 0) + "×" + (eff.last.height || 0)
-                color: eff.c; font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2
+                color: eff.c; font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking
             }
         }
     }

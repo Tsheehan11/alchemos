@@ -21,7 +21,7 @@ Item {
         visible: !st.iconic
         text: st.label + " " + st.value
         color: st.color
-        font.family: Style.fonts.body; font.pixelSize: 12; font.letterSpacing: 1
+        font.family: Style.fonts.body; font.pixelSize: 12; font.letterSpacing: 1 * Style.tracking
     }
     Row {
         id: row
@@ -33,7 +33,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             visible: st.showLabel
             text: st.label; color: st.color
-            font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 1
+            font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 1 * Style.tracking
         }
         NumText {
             anchors.verticalCenter: parent.verticalCenter

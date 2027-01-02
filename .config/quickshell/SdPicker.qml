@@ -212,7 +212,7 @@ PanelWindow {
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: Sd.error ? Skin.sdText("unreadable") : Sd.loading && !Sd.loaded ? Skin.sdText("reading") : parent.noFav ? Skin.sdText("noFav") : Skin.sdText("none")
-                    color: Theme.text; font.family: Style.fonts.display; font.pixelSize: 18; font.letterSpacing: 3
+                    color: Theme.text; font.family: Style.fonts.display; font.pixelSize: 18; font.letterSpacing: 3 * Style.tracking
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -242,7 +242,7 @@ PanelWindow {
                         visible: !row.modelData.n
                         anchors.bottom: parent.bottom; anchors.bottomMargin: 8
                         text: row.modelData.n ? "" : frame.dateText(row.modelData.date)
-                        color: dayMa.containsMouse ? Theme.text : Theme.primary; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2
+                        color: dayMa.containsMouse ? Theme.text : Theme.primary; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 * Style.tracking
                         MouseArea {                      // a day at once
                             id: dayMa
                             anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -297,7 +297,7 @@ PanelWindow {
                 width: frame.cellW; height: frame.cellW * 0.75
                 color: Theme.d(0.9)
                 border.width: picked ? 2 : 1
-                border.color: picked ? Theme.secondary : hover || (frame.keys && frame.current === at) ? Theme.primary : Theme.p(0.18)
+                radius: Style.round; border.color: picked ? Theme.secondary : hover || (frame.keys && frame.current === at) ? Theme.primary : Theme.p(0.18)
 
                 Image {
                     anchors.fill: parent; anchors.margins: 2
@@ -340,7 +340,7 @@ PanelWindow {
                     anchors { right: parent.right; top: parent.top; margins: 8 }
                     width: 18; height: 18
                     color: c.picked ? Theme.secondary : Theme.d(0.75)
-                    border.color: boxMa.containsMouse || c.picked ? Theme.secondary : Theme.p(0.7)
+                    radius: Style.round; border.color: boxMa.containsMouse || c.picked ? Theme.secondary : Theme.p(0.7)
                     Text { visible: c.picked; anchors.centerIn: parent; text: "✓"; color: Theme.d(1); font.family: Style.fonts.glyph; font.pixelSize: 13; font.bold: true }
                     MouseArea {
                         id: boxMa
@@ -355,7 +355,7 @@ PanelWindow {
                 property alias text: tagText.text
                 width: tagText.implicitWidth + 10; height: 16
                 color: Theme.d(0.85)
-                Text { id: tagText; anchors.centerIn: parent; color: Theme.textSoft; font.family: Style.fonts.label; font.pixelSize: 9; font.letterSpacing: 1 }
+                Text { id: tagText; anchors.centerIn: parent; color: Theme.textSoft; font.family: Style.fonts.label; font.pixelSize: 9; font.letterSpacing: 1 * Style.tracking }
             }
 
             // ── one photo, large ──
@@ -455,7 +455,7 @@ PanelWindow {
                 Text {
                     visible: !single.visible && frame.picks > 0
                     anchors.left: parent.left; anchors.verticalCenter: forPicks.verticalCenter
-                    text: Skin.sdText("selected", { n: frame.picks }); color: Theme.secondary; font.family: Style.fonts.label; font.pixelSize: 13; font.letterSpacing: 2
+                    text: Skin.sdText("selected", { n: frame.picks }); color: Theme.secondary; font.family: Style.fonts.label; font.pixelSize: 13; font.letterSpacing: 2 * Style.tracking
                 }
                 Row {
                     id: forPicks

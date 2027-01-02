@@ -12,7 +12,7 @@ Column {
         return days[Math.max(0, Math.min(days.length - 1, (days.indexOf(Sort.leftoverDays) < 0 ? 1 : i) + d))];
     }
 
-    Text { text: "DOWNLOADS"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
+    Text { text: "DOWNLOADS"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 * Style.tracking }
     Text {
         width: parent.width; wrapMode: Text.WordWrap
         text: !Sort.enabled ? "Off · ~/Downloads stays as it is"
@@ -33,7 +33,7 @@ Column {
         hint: "To the Trash, only when it's really installed: packages at this version or newer, fonts fc-list knows, unpacked archives"
         checked: Sort.cleanup; onToggled: Sort.setOpt("cleanup", !Sort.cleanup)
     }
-    Stepper {
+    Stepper { visible: Theme.cfg.advancedSettings
         width: parent.width; label: "Offer leftovers after"
         hint: "Windows installers, packages not installed, AlchemOS bundles: offered below, never cleared by themselves"
         valueText: Sort.leftoverDays + " DAYS"
@@ -42,7 +42,7 @@ Column {
     Row {
         spacing: 10
         SmallButton { text: Sort.busy ? "…" : "SORT EXISTING FILES NOW"; onClicked: Sort.dryRun() }
-        SmallButton { text: "EDIT RULES"; onClicked: { Sort.editRules(); LauncherState.closeAll(); } }
+        SmallButton { visible: Theme.cfg.advancedSettings; text: "EDIT RULES"; onClicked: { Sort.editRules(); LauncherState.closeAll(); } }
         SmallButton { text: "UNDO LAST"; onClicked: Sort.undo() }
     }
     // the dry run, then the go

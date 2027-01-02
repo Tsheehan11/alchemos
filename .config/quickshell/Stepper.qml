@@ -33,7 +33,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             text: sp.valueText
             color: Theme.primary
-            font.family: Style.fonts.label; font.pixelSize: 13; font.letterSpacing: 2
+            font.family: Style.fonts.label; font.pixelSize: 13; font.letterSpacing: 2 * Style.tracking
         }
         SmallButton { text: "+"; onClicked: sp.inc() }
         SmallButton { visible: sp.preview; text: "▶"; onClicked: sp.play() }

@@ -186,7 +186,7 @@ PanelWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     leftPadding: 4
                     text: lockB.hovered ? "LOCK" : sleepB.hovered ? "SLEEP" : powerB.hovered ? "POWER" : ""
-                    color: Theme.faint; font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2
+                    color: Theme.faint; font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking
                 }
             }
 
@@ -215,7 +215,7 @@ PanelWindow {
                     anchors.bottom: parent.bottom
                     text: cc.cs.fold[cc.moreOpen ? 1 : 0] + "  MORE"
                     color: moreMa.containsMouse ? Theme.text : cc.dim
-                    font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2
+                    font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking
                 }
                 Text {
                     anchors.right: parent.right; anchors.bottom: parent.bottom
@@ -267,8 +267,8 @@ PanelWindow {
             // the last of an odd count takes the whole row: never an empty slot beside it
             readonly property bool lone: parent && parent.n % 2 === 1 && index === parent.n - 1
             width: lone ? body.width : cc.halfW; height: cc.cs.tile
-            color: t.on ? Theme.p(0.2) : Theme.d(0.9)
-            border.color: t.on ? cc.cyan : Theme.p(0.3)
+            color: t.on ? (Style.painted ? Theme.mix(Style.paint(index), Theme.deep, 0.35) : Theme.p(0.2)) : Theme.d(0.9)
+            radius: Style.round; border.color: t.on ? cc.cyan : Theme.p(0.3)
             border.width: 1
             // the skin's icon for the tile (none in the base look: the text keeps its place)
             SkinIcon {
@@ -276,14 +276,14 @@ PanelWindow {
                 anchors.left: parent.left; anchors.leftMargin: 14
                 anchors.verticalCenter: parent.verticalCenter
                 name: tile.t.icon || ""
-                size: 20
+                size: cc.cs.icon
                 color: tile.t.on ? cc.cyan : Theme.faint
             }
             Column {
                 anchors.left: parent.left; anchors.leftMargin: 14 + (tileIcon.present ? tileIcon.size + 10 : 0)
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 3
-                Text { text: tile.t.label || ""; color: tile.t.on ? Theme.text : cc.dim; font.family: Style.fonts.label; font.pixelSize: 13; font.letterSpacing: 2 }
+                Text { text: tile.t.label || ""; color: tile.t.on ? Theme.text : cc.dim; font.family: Style.fonts.label; font.pixelSize: 13; font.letterSpacing: 2 * Style.tracking }
                 Text {
                     // one line, always: a tile never grows past its height
                     text: tile.t.sub || ""; width: tile.width - 28 - (tileIcon.present ? tileIcon.size + 10 : 0); elide: Text.ElideRight
@@ -322,7 +322,7 @@ PanelWindow {
                 id: headMetric
                 visible: false
                 text: ({ volume: "VOLUME", brightness: "BRIGHTNESS", power: "POWER", open: "OPEN" })[slot.modelData] || ""
-                font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2
+                font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking
             }
             PinClick { onClicked: cc.togglePin(slot.modelData) }
 
@@ -335,7 +335,7 @@ PanelWindow {
                     readonly property bool busy: VPN.busy
                     width: body.width; height: cc.cs.tile
                     color: VPN.blocked ? Qt.rgba(1, 0.37, 0.37, 0.14) : on ? Theme.p(0.2) : busy ? Theme.s(0.1) : Theme.d(0.9)
-                    border.color: VPN.blocked ? "#ff5f5f" : on ? cc.cyan : busy ? cc.amber : Theme.p(0.3)
+                    radius: Style.round; border.color: VPN.blocked ? "#ff5f5f" : on ? cc.cyan : busy ? cc.amber : Theme.p(0.3)
                     border.width: 1
                     // Scanning edge while the tunnel comes up / goes down
                     Rectangle {
@@ -353,7 +353,7 @@ PanelWindow {
                         id: vpnIcon
                         anchors.left: parent.left; anchors.leftMargin: 14
                         anchors.verticalCenter: parent.verticalCenter
-                        name: "vpn"; size: 20
+                        name: "vpn"; size: cc.cs.icon
                         color: VPN.blocked ? "#ff5f5f" : vpnTile.on ? cc.cyan : vpnTile.busy ? cc.amber : Theme.faint
                     }
                     Column {
@@ -363,7 +363,7 @@ PanelWindow {
                         spacing: 3
                         Text {
                             text: "VPN · " + VPN.current.name
-                            color: vpnTile.on ? Theme.text : cc.dim; font.family: Style.fonts.label; font.pixelSize: 13; font.letterSpacing: 2
+                            color: vpnTile.on ? Theme.text : cc.dim; font.family: Style.fonts.label; font.pixelSize: 13; font.letterSpacing: 2 * Style.tracking
                         }
                         Text {
                             width: parent.width; elide: Text.ElideRight
@@ -392,14 +392,14 @@ PanelWindow {
                                 readonly property bool sel: VPN.selected === modelData.id
                                 width: chipText.implicitWidth + 16; height: 24
                                 color: sel ? Theme.p(0.22) : "transparent"
-                                border.color: sel ? cc.cyan : Theme.p(0.3)
+                                radius: Style.round; border.color: sel ? cc.cyan : Theme.p(0.3)
                                 opacity: modelData.enabled ? 1 : 0.45
                                 Text {
                                     id: chipText
                                     anchors.centerIn: parent
                                     text: modelData.name
                                     color: parent.sel ? Theme.text : cc.dim
-                                    font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 1
+                                    font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 1 * Style.tracking
                                 }
                                 MouseArea {
                                     anchors.fill: parent; cursorShape: Qt.PointingHandCursor
@@ -420,14 +420,14 @@ PanelWindow {
                     id: shotTile
                     width: body.width; height: cc.cs.tile
                     color: shotMa.containsMouse ? Theme.p(0.14) : Theme.d(0.9)
-                    border.color: shotMa.containsMouse ? cc.cyan : Theme.p(0.3)
+                    radius: Style.round; border.color: shotMa.containsMouse ? cc.cyan : Theme.p(0.3)
                     border.width: 1
                     Column {
                         anchors.left: parent.left; anchors.leftMargin: 14
                         anchors.right: shotChips.left; anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 3
-                        Text { text: "SCREENSHOT"; color: shotMa.containsMouse ? Theme.text : cc.dim; font.family: Style.fonts.label; font.pixelSize: 13; font.letterSpacing: 2 }
+                        Text { text: "SCREENSHOT"; color: shotMa.containsMouse ? Theme.text : cc.dim; font.family: Style.fonts.label; font.pixelSize: 13; font.letterSpacing: 2 * Style.tracking }
                         Text {
                             width: parent.width; elide: Text.ElideRight
                             text: Shot.last.ok ? "last · " + Shot.last.name.replace(/^(?:alchemos|stark)-|\.png$/g, "") : "tap · select a region"
@@ -446,13 +446,13 @@ PanelWindow {
                                 required property var modelData
                                 width: chipLabel.implicitWidth + 16; height: 24
                                 color: chipMa.containsMouse ? Theme.p(0.22) : "transparent"
-                                border.color: chipMa.containsMouse ? cc.cyan : Theme.p(0.3)
+                                radius: Style.round; border.color: chipMa.containsMouse ? cc.cyan : Theme.p(0.3)
                                 Text {
                                     id: chipLabel
                                     anchors.centerIn: parent
                                     text: modelData[0]
                                     color: chipMa.containsMouse ? Theme.text : cc.dim
-                                    font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 1
+                                    font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 1 * Style.tracking
                                 }
                                 MouseArea { id: chipMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Shot.take(modelData[1]) }
                             }
@@ -488,7 +488,7 @@ PanelWindow {
                 Column {
                     width: body.width
                     spacing: 8
-                    Text { text: "POWER"; color: cc.dim; font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2 }
+                    Text { text: "POWER"; color: cc.dim; font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking }
                     Row {
                         spacing: 8
                         Repeater {
@@ -498,8 +498,8 @@ PanelWindow {
                                 readonly property bool on: cc.powerProfile === modelData[0]
                                 width: (body.width - 16) / 3; height: 34
                                 color: on ? Theme.s(0.2) : "transparent"
-                                border.color: on ? cc.amber : Theme.p(0.3)
-                                Text { anchors.centerIn: parent; text: modelData[1]; color: parent.on ? Theme.text : cc.dim; font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 1 }
+                                radius: Style.round; border.color: on ? cc.amber : Theme.p(0.3)
+                                Text { anchors.centerIn: parent; text: modelData[1]; color: parent.on ? Theme.text : cc.dim; font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 1 * Style.tracking }
                                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { Quickshell.execDetached(PowerMode.pickProfile(modelData[0])); refreshSoon.restart(); } }
                             }
                         }
@@ -513,7 +513,7 @@ PanelWindow {
                 Column {
                     width: body.width
                     spacing: 6
-                    Text { text: "OPEN"; color: cc.dim; font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2 }
+                    Text { text: "OPEN"; color: cc.dim; font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking }
                     Repeater {
                         model: [
                             [Skin.text.os + " settings", "@settings"],
@@ -527,7 +527,7 @@ PanelWindow {
                             required property var modelData
                             width: body.width; height: 34
                             color: ma.containsMouse ? Theme.p(0.14) : "transparent"
-                            border.color: ma.containsMouse ? Theme.p(0.5) : "transparent"
+                            radius: Style.round; border.color: ma.containsMouse ? Theme.p(0.5) : "transparent"
                             Text {
                                 anchors.left: parent.left; anchors.leftMargin: 10
                                 anchors.verticalCenter: parent.verticalCenter

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<!-- GOUACHE cursor template: paper edge, flat paint, a brush mark. {{ACCENT}} = theme accent, {{FILL_ALPHA}} = body fill opacity. Built by alchemos-cursor/build.sh -->
+<defs><g id="s"><path fill="none" transform="rotate(90 16 16)" d="M11.5 4.5 H14.3 L16 6.4 L17.7 4.5 H20.5 M11.5 27.5 H14.3 L16 25.6 L17.7 27.5 H20.5 M16 6.4 V25.6 M14 16 H18"/></g></defs>
+<use href="#s" fill="none" stroke="#fffdf8" stroke-width="4.6" stroke-linejoin="round" stroke-linecap="round"/>
+<use href="#s" fill="#fffdf8" stroke="none"/>
+<use href="#s" fill="{{ACCENT}}" fill-opacity="{{FILL_ALPHA}}" stroke="{{ACCENT}}" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

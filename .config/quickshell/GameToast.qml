@@ -40,7 +40,7 @@ PanelWindow {
         id: panel
         anchors.fill: parent
         color: Style.engraved ? "transparent" : Theme.d(0.9)
-        border.color: Style.engraved ? "transparent" : Qt.rgba(toast.accent.r, toast.accent.g, toast.accent.b, 0.55)
+        radius: Style.round; border.color: Style.engraved ? "transparent" : Qt.rgba(toast.accent.r, toast.accent.g, toast.accent.b, 0.55)
         border.width: 1
         opacity: GameMode.showing ? 1 : 0
         scale: GameMode.showing ? 1 : 0.92
@@ -92,13 +92,13 @@ PanelWindow {
             Text {
                 text: toast.on ? toast.words.toastOn : toast.words.toastOff
                 color: toast.on ? Theme.text : Theme.textSoft
-                font.family: Style.fonts.label; font.pixelSize: 19; font.bold: true; font.letterSpacing: 3
+                font.family: Style.fonts.label; font.pixelSize: 19; font.bold: true; font.letterSpacing: 3 * Style.tracking
             }
             Text {
                 width: parent.width; elide: Text.ElideRight
                 text: toast.sub
                 color: toast.accent
-                font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2
+                font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking
             }
             // Status bar
             Row {

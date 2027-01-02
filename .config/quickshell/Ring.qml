@@ -92,12 +92,12 @@ Item {
             width: 2; height: Math.max(4, root.radius * 0.3)
             x: parent.width / 2 - 1; y: parent.height / 2 - root.radius + root.thickness / 2 + 1
             antialiasing: true
-            color: Theme.mix(root.color, "#ffffff", 0.45)
+            color: Theme.mix(root.color, Theme.hi, 0.45)
         }
         Rectangle {
             width: 5; height: 5; rotation: 45
             x: parent.width / 2 - 2.5; y: parent.height / 2 - root.radius + root.thickness / 2 + Math.max(4, root.radius * 0.3) - 1
-            color: Theme.mix(root.color, "#ffffff", 0.45)
+            color: Theme.mix(root.color, Theme.hi, 0.45)
         }
     }
 }

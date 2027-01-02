@@ -13,7 +13,7 @@ Column {
 
     Item {
         width: sl.width; height: 14
-        Text { text: sl.label; color: Theme.dim; font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2 }
+        Text { text: sl.label; color: Theme.dim; font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking }
         Text { anchors.right: parent.right; text: sl.valueText; color: sl.accent; font.family: Style.fonts.numeric; font.pixelSize: 11 }
     }
 
@@ -32,20 +32,20 @@ Column {
             anchors.fill: parent
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width; height: 6; radius: 3
-                color: Qt.rgba(0, 0, 0, 0.45); border.color: Theme.p(0.25)
-                Rectangle { x: 2; y: 1; width: parent.width - 4; height: 1; color: Qt.rgba(0, 0, 0, 0.6) }
+                width: parent.width; height: Style.painted ? 8 : 6; radius: height / 2
+                color: Style.painted ? Theme.p(0.12) : Qt.rgba(0, 0, 0, 0.45); border.color: Theme.p(0.25)
+                Rectangle { visible: !Style.painted; x: 2; y: 1; width: parent.width - 4; height: 1; color: Qt.rgba(0, 0, 0, 0.6) }
                 Rectangle {
                     x: 1; y: 1; height: parent.height - 2; radius: 2
                     width: Math.max(0, (parent.width - 2) * Math.max(0, Math.min(1, sl.value)))
                     gradient: Gradient {
                         GradientStop { position: 0; color: Theme.mix(sl.accent, "#ffffff", 0.35) }
-                        GradientStop { position: 1; color: Theme.mix(sl.accent, "#000000", 0.25) }
+                        GradientStop { position: 1; color: Theme.mix(sl.accent, "#000000", Style.painted ? 0 : 0.25) }
                     }
                 }
             }
             Repeater {
-                model: 11
+                model: Style.painted ? 0 : 11
                 delegate: Rectangle {
                     required property int index
                     x: Math.round(index * (sl.width - 1) / 10); y: parent.height - 3

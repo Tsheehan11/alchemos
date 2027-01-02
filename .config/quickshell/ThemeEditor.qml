@@ -36,12 +36,12 @@ Column {
         width: ed.width; height: 46
         Column {
             spacing: 4
-            Text { text: ed.tx.title; color: Theme.text; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 20 : 16; font.letterSpacing: 4 }
+            Text { text: ed.tx.title; color: Theme.text; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 20 : 16; font.letterSpacing: 4 * Style.tracking }
             Text {
                 text: ThemeEdit.source !== "" ? ed.fill(ed.tx.editing, "name", ThemeEdit.source)
                     : ThemeEdit.duplicate ? ed.fill(ed.tx.duplicate, "name", ThemeEdit.origin) : ed.fill(ed.tx.newFrom, "name", ThemeEdit.origin)
                 color: Theme.dim
-                font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 2
+                font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 2 * Style.tracking
             }
         }
         Row {
@@ -58,7 +58,7 @@ Column {
     Rectangle {
         width: ed.width; height: Math.max(52, actionText.implicitHeight + 16)
         color: ThemeEdit.pending ? Theme.s(0.08) : "transparent"
-        border.color: ThemeEdit.pending ? Theme.secondary : Theme.p(0.2)
+        radius: Style.round; border.color: ThemeEdit.pending ? Theme.secondary : Theme.p(0.2)
         Rectangle {
             visible: ThemeEdit.pending
             anchors.left: parent.left; anchors.bottom: parent.bottom
@@ -94,16 +94,16 @@ Column {
             id: card
             width: 300; height: 168
             color: ed.dr.background
-            border.color: ed.dr.primary
+            radius: Style.round; border.color: ed.dr.primary
             Rectangle {
                 x: 14; y: 14; width: parent.width - 28; height: parent.height - 28
                 color: ThemeEdit.effective("tokens.deep")
-                border.color: Qt.rgba(Qt.darker(ed.dr.primary, 1.0).r, Qt.darker(ed.dr.primary, 1.0).g, Qt.darker(ed.dr.primary, 1.0).b, 0.4)
+                radius: Style.round; border.color: Qt.rgba(Qt.darker(ed.dr.primary, 1.0).r, Qt.darker(ed.dr.primary, 1.0).g, Qt.darker(ed.dr.primary, 1.0).b, 0.4)
                 Column {
                     x: 14; y: 12; spacing: 6
-                    Text { text: Theme.presetName(ed.dr.name) || "—"; color: ThemeEdit.effective("tokens.text"); font.family: Style.fonts.display; font.pixelSize: 15; font.letterSpacing: 3 }
+                    Text { text: Theme.presetName(ed.dr.name) || "—"; color: ThemeEdit.effective("tokens.text"); font.family: Style.fonts.display; font.pixelSize: 15; font.letterSpacing: 3 * Style.tracking }
                     Text { text: "Body text reads like this."; color: ThemeEdit.effective("tokens.textSoft"); font.family: Style.fonts.body; font.pixelSize: 12 }
-                    Text { text: "LABEL  ·  42 %"; color: ThemeEdit.effective("tokens.dim"); font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 2 }
+                    Text { text: "LABEL  ·  42 %"; color: ThemeEdit.effective("tokens.dim"); font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 2 * Style.tracking }
                     Text { text: "a quiet hint"; color: ThemeEdit.effective("tokens.faint"); font.family: Style.fonts.body; font.pixelSize: 10 }
                     Row {
                         spacing: 6
@@ -123,13 +123,13 @@ Column {
         }
         Column {
             spacing: 8
-            Text { text: ed.tx.name; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: ed.headSize; font.letterSpacing: 3 }
+            Text { text: ed.tx.name; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: ed.headSize; font.letterSpacing: 3 * Style.tracking }
             Row {
                 spacing: 8
                 Rectangle {
                     width: 220; height: 32
                     color: Theme.d(0.9)
-                    border.color: nameIn.activeFocus ? Theme.primary : Theme.p(0.4)
+                    radius: Style.round; border.color: nameIn.activeFocus ? Theme.primary : Theme.p(0.4)
                     TextInput {
                         id: nameIn
                         anchors.fill: parent; anchors.margins: 7
@@ -137,7 +137,7 @@ Column {
                         text: ed.dr.name || ""
                         color: Theme.text
                         selectByMouse: true
-                        font.family: Style.fonts.body; font.pixelSize: 14; font.letterSpacing: 2
+                        font.family: Style.fonts.body; font.pixelSize: 14; font.letterSpacing: 2 * Style.tracking
                         font.capitalization: Font.AllUppercase
                         onTextEdited: ThemeEdit.set("name", text.toUpperCase(), "name")
                     }
@@ -152,11 +152,11 @@ Column {
                     }
                 }
             }
-            Text { text: ed.tx.glyph; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: ed.headSize; font.letterSpacing: 3 }
+            Text { text: ed.tx.glyph; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: ed.headSize; font.letterSpacing: 3 * Style.tracking }
             Rectangle {
                 width: 64; height: 32
                 color: Theme.d(0.9)
-                border.color: glyphIn.activeFocus ? Theme.primary : Theme.p(0.4)
+                radius: Style.round; border.color: glyphIn.activeFocus ? Theme.primary : Theme.p(0.4)
                 TextInput {
                     id: glyphIn
                     anchors.fill: parent; anchors.margins: 6
@@ -177,7 +177,7 @@ Column {
     }
 
     // ── Tokens ──
-    Text { text: ed.tx.tokens; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: ed.headSize; font.letterSpacing: 3 }
+    Text { text: ed.tx.tokens; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: ed.headSize; font.letterSpacing: 3 * Style.tracking }
     Column {
         width: ed.width
         spacing: 4
@@ -204,7 +204,7 @@ Column {
     }
 
     // ── Contrast: a warning, never a block ──
-    Text { text: ed.tx.contrast; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: ed.headSize; font.letterSpacing: 3 }
+    Text { text: ed.tx.contrast; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: ed.headSize; font.letterSpacing: 3 * Style.tracking }
     Flow {
         width: ed.width
         spacing: 10
@@ -215,13 +215,13 @@ Column {
                 readonly property bool low: modelData.ratio < ThemeEdit.contrastNeed
                 width: cr.implicitWidth + 24; height: 30
                 color: low ? Theme.s(0.12) : "transparent"
-                border.color: low ? Theme.secondary : Theme.p(0.2)
+                radius: Style.round; border.color: low ? Theme.secondary : Theme.p(0.2)
                 Text {
                     id: cr
                     anchors.centerIn: parent
                     text: (parent.low ? "⚠ " : "✓ ") + ed.label(modelData.fg) + " / " + ed.label(modelData.on) + "  " + modelData.ratio.toFixed(1) + ":1"
                     color: parent.low ? Theme.text : Theme.textSoft
-                    font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 1
+                    font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 1 * Style.tracking
                 }
             }
         }
@@ -234,13 +234,13 @@ Column {
     }
 
     // ── From one base colour ──
-    Text { text: ed.tx.generator; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: ed.headSize; font.letterSpacing: 3 }
+    Text { text: ed.tx.generator; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: ed.headSize; font.letterSpacing: 3 * Style.tracking }
     Row {
         spacing: 12
         Rectangle {
             width: 38; height: 38
             color: ed.base
-            border.color: ed.basePicking ? Theme.primary : Qt.rgba(1, 1, 1, 0.25)
+            radius: Style.round; border.color: ed.basePicking ? Theme.primary : Qt.rgba(1, 1, 1, 0.25)
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ed.basePicking = !ed.basePicking }
         }
         Column {
@@ -254,7 +254,7 @@ Column {
                         width: 130; anchors.verticalCenter: parent.verticalCenter
                         text: ed.tx[modelData.id] || modelData.id.toUpperCase()
                         color: Theme.textSoft
-                        font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 2
+                        font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 2 * Style.tracking
                     }
                     Repeater {
                         model: [modelData.colors.primary, modelData.colors.secondary, modelData.colors["tokens.dim"] || "", modelData.colors.background]
@@ -263,7 +263,7 @@ Column {
                             visible: modelData !== ""
                             width: 26; height: 26
                             color: modelData || "transparent"
-                            border.color: Qt.rgba(1, 1, 1, 0.25)
+                            radius: Style.round; border.color: Qt.rgba(1, 1, 1, 0.25)
                         }
                     }
                     SmallButton { text: ed.tx.apply; onClicked: ThemeEdit.applyScheme(parent.modelData) }
@@ -278,7 +278,7 @@ Column {
     }
 
     // ── Per-target overrides (folded) ──
-    Text { text: ed.tx.targets; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: ed.headSize; font.letterSpacing: 3 }
+    Text { text: ed.tx.targets; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: ed.headSize; font.letterSpacing: 3 * Style.tracking }
     Text { text: ed.tx.targetsHint; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 11 }
     Column {
         width: ed.width
@@ -295,12 +295,12 @@ Column {
                 Rectangle {
                     width: ed.width; height: 36
                     color: hm.containsMouse ? Theme.p(0.06) : "transparent"
-                    border.color: Theme.p(sect.unfolded ? 0.4 : 0.15)
+                    radius: Style.round; border.color: Theme.p(sect.unfolded ? 0.4 : 0.15)
                     Text {
                         x: 12; anchors.verticalCenter: parent.verticalCenter
                         text: (sect.unfolded ? "▾  " : "▸  ") + ed.label(sect.modelData)
                         color: Theme.text
-                        font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2
+                        font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking
                     }
                     Text {
                         anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
@@ -308,7 +308,7 @@ Column {
                                                  + ((sect.own.palette || []).filter(x => x !== "").length)
                         text: n > 0 ? n + " SET" : ed.tx.derived
                         color: n > 0 ? Theme.secondary : Theme.faint
-                        font.family: Style.fonts.label; font.pixelSize: 9; font.letterSpacing: 2
+                        font.family: Style.fonts.label; font.pixelSize: 9; font.letterSpacing: 2 * Style.tracking
                     }
                     MouseArea { id: hm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ed.toggleTarget(sect.modelData) }
                 }
@@ -332,7 +332,7 @@ Column {
                     Column {
                         visible: sect.modelData === "kitty" && sect.unfolded
                         spacing: 8
-                        Text { text: ed.label("palette"); color: Theme.dim; font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 2 }
+                        Text { text: ed.label("palette"); color: Theme.dim; font.family: Style.fonts.label; font.pixelSize: 10; font.letterSpacing: 2 * Style.tracking }
                         Grid {
                             columns: 8; spacing: 6
                             Repeater {
@@ -342,7 +342,7 @@ Column {
                                     readonly property string cell: "targets.kitty.palette." + index
                                     width: 34; height: 26
                                     color: ThemeEdit.effective(cell)
-                                    border.color: ed.openPath === cell ? "#ffffff" : ThemeEdit.isSet(cell) ? Theme.secondary : Qt.rgba(1, 1, 1, 0.2)
+                                    radius: Style.round; border.color: ed.openPath === cell ? "#ffffff" : ThemeEdit.isSet(cell) ? Theme.secondary : Qt.rgba(1, 1, 1, 0.2)
                                     border.width: ed.openPath === cell ? 2 : 1
                                     Text { anchors.centerIn: parent; text: index; color: index === 0 || index === 8 ? "#ffffff" : "#000000"; font.family: Style.fonts.mono; font.pixelSize: 9 }
                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ed.toggle(parent.cell) }

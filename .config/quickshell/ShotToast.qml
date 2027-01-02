@@ -35,7 +35,7 @@ PanelWindow {
         id: panel
         width: parent.width; height: parent.height
         color: Style.engraved ? "transparent" : Theme.d(0.92)
-        border.color: Style.engraved ? "transparent" : Qt.rgba(toast.accent.r, toast.accent.g, toast.accent.b, 0.55)
+        radius: Style.round; border.color: Style.engraved ? "transparent" : Qt.rgba(toast.accent.r, toast.accent.g, toast.accent.b, 0.55)
         border.width: 1
         opacity: Shot.toastShowing ? 1 : 0
         x: Shot.toastShowing || Shot.calm ? 0 : 40
@@ -63,7 +63,7 @@ PanelWindow {
             x: 12; y: 12
             width: 160; height: parent.height - 24
             color: Theme.d(1)
-            border.color: thumbMa.containsMouse ? toast.accent : Theme.p(0.35)
+            radius: Style.round; border.color: thumbMa.containsMouse ? toast.accent : Theme.p(0.35)
             border.width: 1
             Image {
                 id: thumb
@@ -92,7 +92,7 @@ PanelWindow {
             spacing: 5
             Text {
                 text: toast.ok ? (Shot.last.annotating ? "CAPTURE // ANNOTATE" : "CAPTURE SAVED") : "CAPTURE FAILED"
-                color: Theme.text; font.family: Style.fonts.label; font.pixelSize: 15; font.bold: true; font.letterSpacing: 3
+                color: Theme.text; font.family: Style.fonts.label; font.pixelSize: 15; font.bold: true; font.letterSpacing: 3 * Style.tracking
             }
             Text {
                 width: parent.width; elide: Text.ElideMiddle
@@ -104,7 +104,7 @@ PanelWindow {
                 visible: toast.ok
                 text: (Shot.last.width || 0) + "×" + (Shot.last.height || 0) + " · " + String(Shot.last.mode || "").toUpperCase()
                       + (Shot.last.copied ? " · CLIPBOARD" : " · NOT COPIED")
-                color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 1
+                color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 1 * Style.tracking
             }
         }
 

@@ -14,7 +14,7 @@ Column {
         signal picked()
         width: ap.width; height: 40
         color: current ? Theme.p(0.16) : (ma.containsMouse ? Theme.p(0.08) : "transparent")
-        border.color: current ? Theme.p(0.7) : Theme.p(0.18)
+        radius: Style.round; border.color: current ? Theme.p(0.7) : Theme.p(0.18)
         Text {
             anchors.left: parent.left; anchors.leftMargin: 12
             anchors.right: tag.left; anchors.rightMargin: 10
@@ -29,13 +29,13 @@ Column {
             anchors.right: parent.right; anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
             text: row.current ? "IN USE" : ""
-            color: Theme.secondary; font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 2
+            color: Theme.secondary; font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 2 * Style.tracking
         }
         MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: row.picked() }
     }
 
     // ── Output ──
-    Text { text: "OUTPUT"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 }
+    Text { text: "OUTPUT"; color: Theme.dim; font.family: Style.fonts.display; font.pixelSize: Style.display !== Style.mono ? 13 : 11; font.letterSpacing: 3 * Style.tracking }
     Repeater {
         model: Audio.outputs
         delegate: DeviceRow {
@@ -62,7 +62,7 @@ Column {
     HeadphoneEqRows { width: parent.width }
 
     // ── Input ──
-    Text { text: "MICROPHONE"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 3; topPadding: 8 }
+    Text { text: "MICROPHONE"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 3 * Style.tracking; topPadding: 8 }
     Text { visible: Audio.inputs.length === 0; text: "No microphones found"; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 12 }
     Repeater {
         model: Audio.inputs
@@ -90,7 +90,7 @@ Column {
     }
 
     // ── Apps ──
-    Text { text: "APPS"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 3; topPadding: 8 }
+    Text { text: "APPS"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 3 * Style.tracking; topPadding: 8 }
     Text { visible: Audio.apps.length === 0; text: "Nothing is playing sound right now"; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 12 }
     Repeater {
         model: Audio.apps

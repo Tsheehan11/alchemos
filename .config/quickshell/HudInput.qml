@@ -13,7 +13,7 @@ Rectangle {
     implicitWidth: 240; implicitHeight: 32
     width: implicitWidth; height: implicitHeight
     color: Theme.d(0.9)
-    border.color: input.activeFocus ? Theme.primary : Theme.p(0.4)
+    radius: Style.round; border.color: input.activeFocus ? Theme.primary : Theme.p(0.4)
     clip: true
 
     TextInput {

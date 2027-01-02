@@ -23,7 +23,8 @@ Item {
             // Glass
             Rectangle {
                 anchors.fill: parent
-                color: Theme.d(0.82)
+                radius: Style.round
+                color: Style.painted ? Theme.mix(Style.paint(panel.modelData - 1), Theme.deep, 0.45) : Theme.d(0.82)
                 border.color: panel.front ? Theme.primary : Theme.p(0.45)
                 border.width: panel.front ? 2 : 1
                 clip: true
@@ -37,11 +38,12 @@ Item {
                     visible: panel.wins.length === 0
                     text: "EMPTY"
                     color: Theme.p(0.45)
-                    font.family: Style.fonts.body; font.pixelSize: 16; font.letterSpacing: 8
+                    font.family: Style.fonts.body; font.pixelSize: 16; font.letterSpacing: 8 * Style.tracking
                 }
 
                 // Hologram scanlines
                 Column {
+                    visible: !Style.painted
                     anchors.fill: parent
                     Repeater {
                         model: Math.ceil(panel.height / 4)
@@ -52,7 +54,7 @@ Item {
 
             // Corner brackets
             Repeater {
-                model: 4
+                model: Style.painted ? 0 : 4
                 delegate: Item {
                     required property int index
                     width: 18; height: 18
@@ -71,13 +73,13 @@ Item {
                 Text {
                     text: "WS " + String(panel.modelData).padStart(2, "0")
                     color: panel.front ? Theme.text : Theme.textSoft
-                    font.family: Style.fonts.body; font.pixelSize: 18; font.letterSpacing: 4
+                    font.family: Style.fonts.body; font.pixelSize: 18; font.letterSpacing: 4 * Style.tracking
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: panel.wins.length + (panel.wins.length === 1 ? " WINDOW" : " WINDOWS") + (panel.peeked ? "  ·  PEEK" : "") + (panel.current ? "  ·  ACTIVE" : "")
                     color: panel.current ? Theme.secondary : Theme.dim
-                    font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2
+                    font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking
                 }
             }
 }

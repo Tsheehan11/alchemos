@@ -39,7 +39,7 @@ Column {
 
     Toggle { width: parent.width; label: "Desktop widgets"; hint: "Clocks, timers, now playing, stats and notes · \"Hey Jarvis, show a clock on monitor 2\""; checked: Theme.cfg.showWidgets; onToggled: Theme.cfg.showWidgets = !Theme.cfg.showWidgets }
 
-    Text { text: "ADD A WIDGET"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 3; topPadding: 6 }
+    Text { text: "ADD A WIDGET"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 3 * Style.tracking; topPadding: 6 }
     Stepper { width: parent.width; label: "Type"; valueText: page.type.toUpperCase(); onDec: page.type = page.cycle(Widgets.types, page.type, -1); onInc: page.type = page.cycle(Widgets.types, page.type, 1) }
     Stepper { width: parent.width; label: "Screen"; hint: Roles.docked ? "" : "Undocked: the laptop has its own layout; widgets on the monitors come back when you dock"; valueText: page.screenNames[page.screen]; onDec: page.screen = page.cycle(Widgets.roles, page.screen, -1); onInc: page.screen = page.cycle(Widgets.roles, page.screen, 1) }
     Stepper { width: parent.width; label: "Position"; hint: "Where it starts; drag it anywhere after"; valueText: page.position.toUpperCase().replace("-", " "); onDec: page.position = page.cycle(Widgets.positions, page.position, -1); onInc: page.position = page.cycle(Widgets.positions, page.position, 1) }
@@ -56,7 +56,7 @@ Column {
     }
     Text { visible: page.result !== ""; text: page.result; color: page.result.startsWith("✓") ? Theme.dim : Theme.secondary; font.family: Style.fonts.body; font.pixelSize: 11 }
 
-    Text { text: "ON SCREEN NOW · " + Widgets.items.length; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 3; topPadding: 10 }
+    Text { text: "ON SCREEN NOW · " + Widgets.items.length; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 3 * Style.tracking; topPadding: 10 }
     Text { visible: Widgets.items.length === 0; text: "No widgets. Add one above, or ask " + OrrinState.callOf("orrin") + "."; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 12 }
     Repeater {
         model: Widgets.items
@@ -64,7 +64,7 @@ Column {
             required property var modelData
             width: page.width; height: 40
             color: rowMa.containsMouse ? Theme.p(0.07) : "transparent"
-            border.color: Theme.p(0.15)
+            radius: Style.round; border.color: Theme.p(0.15)
             MouseArea { id: rowMa; anchors.fill: parent; hoverEnabled: true }
             Text {
                 anchors.left: parent.left; anchors.leftMargin: 14; anchors.verticalCenter: parent.verticalCenter
@@ -95,7 +95,7 @@ Column {
         topPadding: 4
         ConfirmButton { label: "RESET LAYOUT"; onConfirmed: { Widgets.reset(); page.result = "✓ Widgets back in their default spots"; } }
         ConfirmButton { label: "CLOSE ALL WIDGETS"; onConfirmed: { Widgets.clear("all"); page.result = "✓ All widgets closed"; } }
-        SmallButton { text: "EDIT WIDGET TYPES"; onClicked: { Quickshell.execDetached(["kate", Quickshell.env("HOME") + "/.config/quickshell/widgets"]); LauncherState.closeAll(); } }
+        SmallButton { visible: Theme.cfg.advancedSettings; text: "EDIT WIDGET TYPES"; onClicked: { Quickshell.execDetached(["kate", Quickshell.env("HOME") + "/.config/quickshell/widgets"]); LauncherState.closeAll(); } }
     }
-    Text { width: parent.width; wrapMode: Text.Wrap; text: "Saved in ~/.config/quickshell/widgets.json · a new type is one QML file in quickshell/widgets/"; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 11 }
+    Text { visible: Theme.cfg.advancedSettings; width: parent.width; wrapMode: Text.Wrap; text: "Saved in ~/.config/quickshell/widgets.json · a new type is one QML file in quickshell/widgets/"; color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 11 }
 }

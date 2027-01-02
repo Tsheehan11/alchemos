@@ -87,7 +87,7 @@ PanelWindow {
         x: 0; y: 0
         text: "AUDIO // " + (media.hasPlayer ? (media.player.identity || "PLAYER").toUpperCase() : "NO SIGNAL") + (media.dj ? "  ·  DJ" : "")
         color: media.cyan
-        font.family: Style.fonts.display; font.pixelSize: 13; font.letterSpacing: 4
+        font.family: Style.fonts.display; font.pixelSize: 13; font.letterSpacing: 4 * Style.tracking
     }
 
     // ── Album art inside progress rings ──
@@ -127,7 +127,7 @@ PanelWindow {
             anchors.centerIn: parent
             width: 250; height: 250
             color: Style.engraved ? "transparent" : Theme.d(0.9)
-            border.color: Style.engraved ? "transparent" : Theme.p(0.6)
+            radius: Style.round; border.color: Style.engraved ? "transparent" : Theme.p(0.6)
             border.width: 1
 
             Image {
@@ -252,7 +252,7 @@ PanelWindow {
         Text {
             text: "VOL " + Math.round(media.volume * 100) + "%   ·   SCROLL TO ADJUST"
             color: media.amber
-            font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2
+            font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 * Style.tracking
             opacity: 0.85
         }
 
@@ -270,11 +270,11 @@ PanelWindow {
                     color: OrrinFeed.djBuilding ? media.amber : media.cyan
                     opacity: Perf.live(media.modelData) ? 0.55 + 0.45 * Math.sin(Perf.time * 3) : 1
                 }
-                Text { text: "DJ MODE"; color: media.cyan; font.family: Style.fonts.label; font.pixelSize: 13; font.letterSpacing: 3 }
+                Text { text: "DJ MODE"; color: media.cyan; font.family: Style.fonts.label; font.pixelSize: 13; font.letterSpacing: 3 * Style.tracking }
                 Text {
                     width: media.width - 500 - 130; elide: Text.ElideRight
                     text: OrrinFeed.djBuilding && !OrrinFeed.djOn ? "BUILDING SET…" : (OrrinFeed.dj.set || "").toUpperCase()
-                    color: Theme.text; font.family: Style.fonts.label; font.pixelSize: 13; font.letterSpacing: 2
+                    color: Theme.text; font.family: Style.fonts.label; font.pixelSize: 13; font.letterSpacing: 2 * Style.tracking
                 }
             }
             Text {
@@ -282,7 +282,7 @@ PanelWindow {
                        "CHATTER " + (OrrinFeed.dj.chatter || "rare").toUpperCase(),
                        OrrinFeed.dj.remote && OrrinFeed.dj.device ? "ON " + OrrinFeed.dj.device.toUpperCase() : "",
                        OrrinFeed.djBuilding && OrrinFeed.djOn ? "RESHAPING…" : ""].filter(x => x).join("  ·  ")
-                color: Theme.faint; font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2
+                color: Theme.faint; font.family: Style.fonts.label; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking
             }
             Repeater {
                 model: (OrrinFeed.dj.next || []).slice(0, 3)

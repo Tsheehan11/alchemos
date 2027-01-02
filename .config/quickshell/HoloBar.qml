@@ -42,6 +42,6 @@ Item {
         visible: b.shown > 0.005
         x: b.width * b.shown - 2; y: b.height / 2 - 2.5
         width: 4; height: 6; radius: 1
-        color: Qt.lighter(b.color, 1.5)
+        color: Theme.hot(b.color, 1.5)
     }
 }

@@ -22,7 +22,10 @@
 
 > **Skins.** How the HUD looks is a skin (`quickshell/skins/<id>/`, see
 > [SKINS.md](../../.config/quickshell/docs/SKINS.md)). ALCHEMOS is the default. A hidden LEGACY skin, the
-> desktop's first look, is kept in a separate private repo and isn't part of this one.
+> desktop's first look, is kept in a separate private repo and isn't part of this one. GOUACHE is a light pastel
+> skin in flat paint, with a **Dark mode** switch under its themes. Custom presets show in GOUACHE's own version of
+> their colours, and ones named by another skin's namer get a GOUACHE name there (COCHINEAL-ALUM is RASPBERRY).
+> Names you typed stay, the saved preset doesn't change, and either name works by voice or from a shell.
 
 Nearly everything is a toggle in **Settings** (`Super + ,`). Every Settings value is saved in
 `~/.config/quickshell/settings.json` (`Theme.qml` holds the full list with defaults), and any plain
@@ -34,6 +37,10 @@ qs ipc call theme get orrinVoice
 qs ipc call settings open appearance     # open a Settings tab
 ```
 
+Settings starts short. **◇ ADVANCED** at the foot of its tabs (`advancedSettings`) shows the rest on every page:
+saving and deleting presets, the custom colours, the theme editor, effect and battery tuning, combat mode's
+details, config files. Saved presets can be picked either way, and nothing hidden is switched off.
+
 ## Where each setting lives
 
 | What | Settings tab | File / command |
@@ -42,6 +49,8 @@ qs ipc call settings open appearance     # open a Settings tab
 | Theme editor (tokens, targets, preview, files) | APPEARANCE → ✎ CRUCIBLE | `themeExtras`, `themePreview` · `~/.config/alchemos/themes/*.theme.json` |
 | Panel opacity, effects frame rate, clock size | APPEARANCE | `panelOpacity`, `effectsFps`, `reactorScale` |
 | Cursor size / opacity / animated busy cursor | APPEARANCE → CURSOR | `cursorSize`, `cursorOpacity`, `cursorAnimated` · `alchemos-cursor/build.sh` |
+| Dark mode (GOUACHE) | APPEARANCE → THEME | `darkMode` |
+| Cursor trail (docked only, off by default) | APPEARANCE → CURSOR | `cursorTrail` · look: the skin's `style.trail` |
 | Terminal glass (kitty transparency) | APPEARANCE | `terminalGlass` → `kitty/alchemos-theme.conf` |
 | Govee mode + animation speed | APPEARANCE → AMBIENT LIGHTS | `govee/config.json` · `alchemos-govee mode / speed / level` |
 | Which panels show on which screen | HUD | `showReactor`, `showDiag`, `showMedia`, `hideHudBehindWindows`, `osd` |
@@ -97,7 +106,7 @@ HUD, Hyprland borders, lock screen pictures, kitty, VS Code, cursor and the Gove
 
 ## Theme editor (CRUCIBLE)
 
-Settings → APPEARANCE → **✎ CRUCIBLE** (FABRICATOR in the LEGACY skin; the name is the skin's `editor.title`)
+Settings → APPEARANCE → **✎ CRUCIBLE** (with ◇ ADVANCED on; FABRICATOR in the LEGACY skin; the name is the skin's `editor.title`)
 opens the look in use for editing; a built-in opens as a copy under a new name from the skin's namer.
 
 - **Tokens:** the main, accent and background colours, plus the HUD colours normally derived from them
@@ -141,7 +150,12 @@ are cached per colour (about 1 s cold, 0.15 s cached).
 `Theme.qml` rebuilds it 600 ms after the accent or a CURSOR setting changes. `build.sh` keeps
 Hyprland's `env` lines, gsettings, GTK 3/4, xsettingsd, KDE and Xresources pointed at it, and
 nudges GTK apps (Zen) to reload by briefly switching to an alias theme. XWayland apps (Steam,
-Spotify) pick up a new colour on restart.
+Spotify) pick up a new colour on restart. A skin can bring its own art (`cursor` in its `skin.json`): ALCHEMOS
+replaces the busy cursors, GOUACHE the whole set.
+
+**Cursor trail** (`Trail.qml`, `CursorTrail.qml`): a short brush stroke behind the cursor in every skin. Only while
+docked, and off on battery saver, in combat mode, while locked and under a fullscreen window. It reads the cursor
+40 times a second while it moves and 8 while it rests, and draws nothing at rest.
 
 ## kitty and VS Code theme sync
 

@@ -64,7 +64,7 @@ PanelWindow {
         Text {
             text: "DIAGNOSTICS // " + diag.modelData.name
             color: diag.cyan
-            font.family: Style.fonts.display; font.pixelSize: 13; font.letterSpacing: 4
+            font.family: Style.fonts.display; font.pixelSize: 13; font.letterSpacing: 4 * Style.tracking
         }
 
         // CPU + GPU graph

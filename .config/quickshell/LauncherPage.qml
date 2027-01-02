@@ -34,12 +34,12 @@ Column {
     // ── Header ──
     Item {
         width: parent.width; height: 22
-        Text { text: "RADIAL LAUNCHER"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 3; anchors.verticalCenter: parent.verticalCenter }
+        Text { text: "RADIAL LAUNCHER"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 3 * Style.tracking; anchors.verticalCenter: parent.verticalCenter }
         Text {
             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
             text: LauncherApps.list.length + " / " + LauncherApps.maxApps + " APPS"
             color: LauncherApps.full ? Theme.secondary : Theme.dim
-            font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2
+            font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking
         }
     }
     Text {
@@ -124,7 +124,7 @@ Column {
                 readonly property string iconSrc: Quickshell.iconPath(modelData.icon, true)
                 width: picker.width; height: 42
                 color: hitMa.containsMouse ? Theme.p(0.12) : "transparent"
-                border.color: hitMa.containsMouse ? Theme.p(0.5) : Theme.p(0.12)
+                radius: Style.round; border.color: hitMa.containsMouse ? Theme.p(0.5) : Theme.p(0.12)
                 Row {
                     x: 12; anchors.verticalCenter: parent.verticalCenter
                     spacing: 12
@@ -140,7 +140,7 @@ Column {
                     anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
                     text: hit.already ? "ON THE RING" : "ADD"
                     color: hit.already ? Theme.faint : Theme.secondary
-                    font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 2
+                    font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 2 * Style.tracking
                 }
                 MouseArea { id: hitMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: picker.pick(hit.modelData) }
             }
@@ -166,17 +166,17 @@ Column {
         }
         Row {
             spacing: 10
-            Text { width: 80; text: "COMMAND"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2; anchors.verticalCenter: parent.verticalCenter }
+            Text { width: 80; text: "COMMAND"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking; anchors.verticalCenter: parent.verticalCenter }
             HudInput { id: cExec; width: 480; placeholder: "kitty -e btop   ·   code ~/cs137   ·   ~/bin/script.sh"; onAccepted: custom.commit(); onCancelled: lp.finishAdding() }
         }
         Row {
             spacing: 10
-            Text { width: 80; text: "NAME"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2; anchors.verticalCenter: parent.verticalCenter }
+            Text { width: 80; text: "NAME"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking; anchors.verticalCenter: parent.verticalCenter }
             HudInput { id: cName; width: 220; maximumLength: 16; placeholder: "blank = command name"; onAccepted: custom.commit(); onCancelled: lp.finishAdding() }
         }
         Row {
             spacing: 10
-            Text { width: 80; text: "ICON"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2; anchors.verticalCenter: parent.verticalCenter }
+            Text { width: 80; text: "ICON"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking; anchors.verticalCenter: parent.verticalCenter }
             HudInput { id: cIcon; width: 360; placeholder: "theme icon name or file path (optional)"; onAccepted: custom.commit(); onCancelled: lp.finishAdding() }
             Image { width: 28; height: 28; anchors.verticalCenter: parent.verticalCenter; sourceSize: Qt.size(64, 64); source: LauncherApps.iconSource(cIcon.text.trim()) }
         }
@@ -206,7 +206,7 @@ Column {
                 width: parent.width
                 height: head.height + (open ? editor.height + 12 : 0)
                 color: open ? Theme.p(0.1) : (rowMa.containsMouse ? Theme.p(0.05) : "transparent")
-                border.color: open ? Theme.p(0.55) : Theme.p(0.14)
+                radius: Style.round; border.color: open ? Theme.p(0.55) : Theme.p(0.14)
                 Behavior on height { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                 clip: true
 
@@ -225,9 +225,9 @@ Column {
                         Text {
                             text: String(row.index + 1).padStart(2, "0")
                             color: row.inner ? Theme.primary : Theme.secondary
-                            font.family: Style.fonts.body; font.pixelSize: 13; font.letterSpacing: 1
+                            font.family: Style.fonts.body; font.pixelSize: 13; font.letterSpacing: 1 * Style.tracking
                         }
-                        Text { text: lp.tierText(row.index); color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 1 }
+                        Text { text: lp.tierText(row.index); color: Theme.faint; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 1 * Style.tracking }
                     }
 
                     // Icon (or initial)
@@ -247,7 +247,7 @@ Column {
                             anchors.fill: parent
                             visible: row.modelData.icon === ""
                             color: "transparent"
-                            border.color: row.inner ? Theme.p(0.6) : Theme.s(0.6)
+                            radius: Style.round; border.color: row.inner ? Theme.p(0.6) : Theme.s(0.6)
                             Text {
                                 anchors.centerIn: parent
                                 text: (row.modelData.name || "?").charAt(0).toUpperCase()
@@ -268,14 +268,14 @@ Column {
                             Text {
                                 text: row.modelData.name
                                 color: row.modelData.available ? Theme.text : Theme.faint
-                                font.family: Style.fonts.body; font.pixelSize: 14; font.letterSpacing: 1
+                                font.family: Style.fonts.body; font.pixelSize: 14; font.letterSpacing: 1 * Style.tracking
                                 font.capitalization: Font.AllUppercase
                             }
                             Text {
                                 visible: row.inner && row.modelData.group !== ""
                                 text: "◆ " + row.modelData.group
                                 color: Theme.dim
-                                font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 2
+                                font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 2 * Style.tracking
                                 font.capitalization: Font.AllUppercase
                                 anchors.verticalCenter: parent.verticalCenter
                             }
@@ -283,7 +283,7 @@ Column {
                                 visible: !row.modelData.available
                                 text: "MISSING"
                                 color: Theme.secondary
-                                font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 2
+                                font.family: Style.fonts.body; font.pixelSize: 10; font.letterSpacing: 2 * Style.tracking
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                         }
@@ -364,20 +364,20 @@ Column {
 
                     Row {
                         spacing: 10
-                        Text { width: 70; text: "NAME"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2; anchors.verticalCenter: parent.verticalCenter }
+                        Text { width: 70; text: "NAME"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking; anchors.verticalCenter: parent.verticalCenter }
                         HudInput { id: eName; width: 220; maximumLength: 16; placeholder: "LABEL"; onAccepted: editor.commit(); onCancelled: editor.cancel() }
-                        Text { width: 60; text: "BRANCH"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2; anchors.verticalCenter: parent.verticalCenter }
+                        Text { width: 60; text: "BRANCH"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking; anchors.verticalCenter: parent.verticalCenter }
                         HudInput { id: eGroup; width: 120; maximumLength: 8; placeholder: "e.g. DEV"; onAccepted: editor.commit(); onCancelled: editor.cancel() }
                     }
                     Row {
                         spacing: 10
                         visible: row.modelData.kind === "command"
-                        Text { width: 70; text: "COMMAND"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2; anchors.verticalCenter: parent.verticalCenter }
+                        Text { width: 70; text: "COMMAND"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking; anchors.verticalCenter: parent.verticalCenter }
                         HudInput { id: eExec; width: editor.width - 80; placeholder: "kitty -e btop"; onAccepted: editor.commit(); onCancelled: editor.cancel() }
                     }
                     Row {
                         spacing: 10
-                        Text { width: 70; text: "ICON"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2; anchors.verticalCenter: parent.verticalCenter }
+                        Text { width: 70; text: "ICON"; color: Theme.dim; font.family: Style.fonts.body; font.pixelSize: 11; font.letterSpacing: 2 * Style.tracking; anchors.verticalCenter: parent.verticalCenter }
                         HudInput {
                             id: eIcon; width: 360
                             placeholder: row.modelData.kind === "desktop" ? "blank = the app's own icon" : "theme icon name or file path"

@@ -86,7 +86,7 @@ PanelWindow {
     // engraved: a stone strip with grain and an engraved double line along its foot
     Item {
         id: strip
-        visible: Style.engraved
+        visible: Style.engraved && !Style.painted
         anchors.fill: parent
         readonly property color stone: Theme.mix(Theme.bg, Theme.primary, 0.05)
         Rectangle {
@@ -100,6 +100,29 @@ PanelWindow {
         Rectangle { anchors.bottom: parent.bottom; anchors.bottomMargin: 3; width: parent.width; height: 1; color: Theme.p(0.18) }
         Rectangle { anchors.bottom: parent.bottom; anchors.bottomMargin: 1; width: parent.width; height: 1; color: Qt.rgba(0, 0, 0, 0.6) }
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.p(0.5) }
+    }
+
+    // painted: a paper strip with a brush line of the skin's paints along its foot
+    Rectangle {
+        visible: Style.painted
+        anchors.fill: parent
+        color: Theme.d(0.94)
+        Row {
+            anchors.bottom: parent.bottom
+            Repeater {
+                model: Style.painted ? Style.paints.length * 2 : 0
+                delegate: Rectangle {
+                    required property int index
+                    width: bar.width / (Style.paints.length * 2); height: 3
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: Style.paint(index) }
+                        GradientStop { position: 0.55; color: Style.paint(index) }
+                        GradientStop { position: 1; color: Style.paint(index + 1) }
+                    }
+                }
+            }
+        }
     }
 
     SeasonFrost { edge: "bar" }        // a season's frost along the bar (Season.qml; nothing while off)
@@ -138,7 +161,7 @@ PanelWindow {
                 visible: !(bar.shortPreset && Style.engraved)      // compact: the medallion alone…
                 text: bar.shortPreset ? parent.sign : presetProbe.text  // …or the sign alone
                 color: bar.cyan
-                font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2
+                font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 * Style.tracking
                 font.weight: Style.engraved ? Font.DemiBold : Font.Normal
             }
             // what the preset's name and sign measure in full (the left end's widths)
@@ -156,7 +179,7 @@ PanelWindow {
             font.family: bar.isMain ? Style.fonts.display : Style.fonts.label
             font.pixelSize: bar.isMain && Style.display !== Style.mono ? 15 : 13
             font.bold: bar.isMain
-            font.letterSpacing: 2
+            font.letterSpacing: 2 * Style.tracking
         }
 
         Row {
@@ -171,11 +194,11 @@ PanelWindow {
                     readonly property bool active: Hyprland.focusedWorkspace?.id === ws
 
                     width: 22; height: 22; radius: 11
-                    color: active ? Theme.p(0.25) : "transparent"
-                    border.color: active ? bar.cyan : Theme.p(0.6)
+                    color: Style.painted ? (active ? Style.paint(ws - 1) : Theme.p(0.08)) : active ? Theme.p(0.25) : "transparent"
+                    border.color: active ? bar.cyan : Theme.p(Style.painted ? 0.25 : 0.6)
                     border.width: 1
                     Rectangle {      // engraved: a second, inner ring (a little seal)
-                        visible: Style.engraved
+                        visible: Style.engraved && !Style.painted
                         anchors.fill: parent; anchors.margins: 3
                         radius: width / 2
                         color: "transparent"
@@ -211,7 +234,7 @@ PanelWindow {
         color: Theme.textSoft
         font.family: Style.fonts.numeric
         font.pixelSize: 13
-        font.letterSpacing: 2
+        font.letterSpacing: 2 * Style.tracking
     }
 
     // Right: stats — click to open the control center
@@ -223,7 +246,7 @@ PanelWindow {
         width: stats.implicitWidth + 24
         height: 26
         color: statsMa.containsMouse || LauncherState.controlOpen ? Theme.p(0.14) : "transparent"
-        border.color: statsMa.containsMouse || LauncherState.controlOpen ? Theme.p(0.5) : "transparent"
+        radius: Style.round; border.color: statsMa.containsMouse || LauncherState.controlOpen ? Theme.p(0.5) : "transparent"
         border.width: 1
 
         Row {
@@ -238,7 +261,7 @@ PanelWindow {
                 // ☽ SELENE; legacy ◉ ◌ ○ JARVIS, ◈ ◇ FRIDAY), in its accent; then ON / OFF / ON (LAPTOP, …)
                 text: (OrrinState.online ? OrrinState.glyph : OrrinState.toggleOn ? OrrinState.glyphStarting : OrrinState.glyphIdle) + " " + OrrinState.name + " " + OrrinState.stateLabel.toUpperCase()
                 color: OrrinState.online ? (OrrinState.laptopMode ? Theme.secondary : OrrinState.accent) : Theme.faint
-                font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 1
+                font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 1 * Style.tracking
             }
             // readings: the skin's icon + label + value, or "CPU 34%" as always (BarStat.qml)
             BarStat { id: cpuStat; readonly property bool want: true; visible: bar.fits("cpu"); icon: "cpu"; label: "CPU"; value: Math.round(SysStats.cpu * 100) + "%"; color: bar.dim }
@@ -248,7 +271,7 @@ PanelWindow {
                 id: batStat; readonly property bool want: true; visible: bar.fits("battery")
                 icon: "battery"; label: "BAT"; showLabel: false
                 value: Math.round(SysStats.battery * 100) + "%"; level: SysStats.battery; charging: SysStats.charging
-                color: SysStats.charging ? "#7cf5c1" : bar.dim
+                color: SysStats.charging ? Theme.good : bar.dim
             }
             Text {
                 id: vpnTxt
@@ -256,7 +279,7 @@ PanelWindow {
                 visible: want && bar.fits("vpn")
                 text: String.fromCodePoint(0xF0582) + " " + (VPN.blocked ? "VPN DOWN · BLOCKED" : VPN.busy ? "VPN…" : (VPN.current.countryCode || "VPN"))
                 color: VPN.blocked ? "#ff5f5f" : VPN.busy ? Theme.secondary : bar.cyan
-                font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2
+                font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 * Style.tracking
             }
             Row {        // the skin's ward icon instead of the nerd glyph
                 id: vpnRow
@@ -268,7 +291,7 @@ PanelWindow {
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: VPN.blocked ? "DOWN · BLOCKED" : VPN.busy ? "…" : (VPN.current.countryCode || "VPN")
-                    color: parent.tone; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2
+                    color: parent.tone; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 * Style.tracking
                 }
             }
             // The iPad screen (IPad.qml): "IPAD · LAN / LINK / LINK · 2.4G / TAILNET" while it's on,
@@ -279,7 +302,7 @@ PanelWindow {
                 visible: want && bar.fits("ipad")
                 text: IPad.busy ? "IPAD…" : IPad.title
                 color: IPad.busy || IPad.disconnected ? Theme.secondary : bar.cyan
-                font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2
+                font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 * Style.tracking
             }
             Row {
                 id: ipadRow
@@ -291,13 +314,13 @@ PanelWindow {
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: IPad.busy ? "…" : IPad.disconnected ? "DISCONNECTED" : (IPad.label || "IPAD")
-                    color: parent.tone; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2
+                    color: parent.tone; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 * Style.tracking
                 }
             }
             // Hyprland 0.57 (the unplug-crash fix) out or installed: HyprFix.qml
-            Text { id: fixTxt; readonly property bool want: bar.isMain && HyprFix.pending; visible: want && bar.fits("hyprfix"); text: HyprFix.label; color: Theme.secondary; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 }
-            Text { id: saverTxt; readonly property bool want: PowerMode.saver; visible: want && bar.fits("saver"); text: "SAVER"; color: Theme.secondary; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 }
-            Text { id: peekTxt; readonly property bool want: Peek.active; visible: want && bar.fits("peek"); text: "PEEK"; color: Theme.secondary; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 }
+            Text { id: fixTxt; readonly property bool want: bar.isMain && HyprFix.pending; visible: want && bar.fits("hyprfix"); text: HyprFix.label; color: Theme.secondary; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 * Style.tracking }
+            Text { id: saverTxt; readonly property bool want: PowerMode.saver; visible: want && bar.fits("saver"); text: "SAVER"; color: Theme.secondary; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 * Style.tracking }
+            Text { id: peekTxt; readonly property bool want: Peek.active; visible: want && bar.fits("peek"); text: "PEEK"; color: Theme.secondary; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 2 * Style.tracking }
             // combat mode: the skin's combatOn icon and words (text.combat), else the crosshairs glyph
             Text {
                 id: combatTxt
@@ -305,7 +328,7 @@ PanelWindow {
                 visible: want && bar.fits("combat")
                 text: String.fromCodePoint(0xF0170) + " " + (GameMode.batteryWarn ? Skin.combat.barBattery : Skin.combat.bar)
                 color: GameMode.batteryWarn ? "#ff5f5f" : Theme.secondary
-                font.family: Style.fonts.body; font.pixelSize: 12; font.bold: true; font.letterSpacing: 2
+                font.family: Style.fonts.body; font.pixelSize: 12; font.bold: true; font.letterSpacing: 2 * Style.tracking
             }
             Row {
                 id: combatRow
@@ -317,7 +340,7 @@ PanelWindow {
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: GameMode.batteryWarn ? Skin.combat.barBattery : Skin.combat.bar
-                    color: parent.tone; font.family: Style.fonts.label; font.pixelSize: 12; font.bold: true; font.letterSpacing: 2
+                    color: parent.tone; font.family: Style.fonts.label; font.pixelSize: 12; font.bold: true; font.letterSpacing: 2 * Style.tracking
                 }
             }
             // the skin's status icons (Style.barIndicators; none in the base look)
@@ -349,10 +372,10 @@ PanelWindow {
                 visible: !!bar.kept && bar.kept.folded > 0
                 text: "+" + (bar.kept ? bar.kept.folded : 0)
                 color: bar.dim
-                font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 1
+                font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 1 * Style.tracking
             }
         }
-        Text { id: moreProbe; visible: false; text: "+99"; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 1 }
+        Text { id: moreProbe; visible: false; text: "+99"; font.family: Style.fonts.label; font.pixelSize: 12; font.letterSpacing: 1 * Style.tracking }
 
         MouseArea {
             id: statsMa

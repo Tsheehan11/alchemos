@@ -8,6 +8,7 @@ pragma Singleton
 // accent whose own nearest entry is clearly different (another hue, both saturated) makes "A-B" when that
 // fits the 14-character limit. Names in use get the next candidate, then a numeral (… II, III).
 import QtQuick
+import "paper.js" as Paper
 import Quickshell
 
 Singleton {
@@ -44,6 +45,38 @@ Singleton {
     function ranked(c) {
         const a = hsl(c);
         return namer.entries.map(e => ({ e: e, d: dist(a, e) })).sort((x, y) => x.d - y.d).map(x => x.e);
+    }
+    // A preset's sign as this skin writes it. A skin whose signs are its own ("glyphs": { "own": true }) shows its
+    // nearest sign for these colours in place of one it doesn't know; the saved preset keeps its sign.
+    function signOf(p) {
+        const g = p && p.glyph || "";
+        if (!g || !Skin.glyphs.own) return g;
+        const own = Theme.ownLabels[p.name];
+        if (own && own.glyph) return own.glyph;
+        if ((Skin.glyphs.ring || []).indexOf(g) >= 0 || namer.entries.some(e => e.glyph === g)) return g;
+        return ranked(Paper.look(Theme.filled(p), false).primary)[0].glyph || "";
+    }
+    // Saved presets whose names came from another skin's namer, as this skin would call them: { saved name: { name,
+    // glyph } }. Only for a skin with signs of its own, and never a name somebody typed: every word of it has to be
+    // in that other namer. Worked out from the colours by day, so dark mode doesn't rename anything.
+    function labels(list) {
+        const out = {};
+        if (!Skin.glyphs.own) return out;
+        const mine = new Set(namer.entries.map(e => e.name));
+        const words = (n, by) => String(n).replace(/ (II|III|IV|V|VI|VII|VIII|IX)$/, "").split(by || "-");
+        const others = Object.keys(Skin.installed).filter(id => id !== Skin.current).map(id => Skin.installed[id].namer)
+            .filter(n => n && Array.isArray(n.entries)).map(n => ({ by: n.compound ? n.joiner : "\n", names: new Set(n.entries.map(e => e.name)) }));
+        const taken = Skin.reservedNames.concat(list.map(c => c.name), ["CUSTOM"]);
+        for (const c of list) {
+            if (words(c.name, namer.joiner).every(w => mine.has(w))) continue;
+            if (!others.some(o => words(c.name, o.by).every(w => o.names.has(w)))) continue;
+            const day = Paper.look(Object.assign({ secondary: c.primary }, c), false);
+            const s = suggest(day.primary, day.secondary, taken)[0];
+            if (!s) continue;
+            out[c.name] = s;
+            taken.push(s.name);
+        }
+        return out;
     }
     readonly property var numerals: ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX"]
 

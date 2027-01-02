@@ -1,5 +1,6 @@
 pragma Singleton
 import QtQuick
+import "paper.js" as Paper
 import Quickshell
 Singleton {
     readonly property var look: Skin.persona("orrin")
@@ -9,7 +10,7 @@ Singleton {
     readonly property string glyph: look.glyph
     readonly property string glyphIdle: look.idle
     readonly property string glyphStarting: look.starting
-    readonly property color accent: look.accent ? look.accent : Theme.primary
+    readonly property color accent: look.accent ? (Theme.night ? Paper.ink(look.accent, Theme.bg) : look.accent) : Theme.primary
     readonly property string assistant: look.name
     readonly property string stateLabel: "ON"
     function toggle() {}

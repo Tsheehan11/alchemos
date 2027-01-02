@@ -78,6 +78,21 @@ segment by segment.
 The **CRUCIBLE** theme editor goes further: every derived colour, the terminal's 16 ANSI colours, per-target
 overrides, a WCAG contrast check, and a live preview with a 15-second keep-or-revert, like a display change.
 
+### Two looks
+
+**ALCHEMOS** is the etched, glowing one in the pictures above. **GOUACHE** is its opposite: flat pastel paint on
+paper, with a brushed-ring clock, misty hills, and its own icons and cursors, in six themes that each come in
+light and dark. Pick one in Settings; your own colours follow you into both, repainted to suit.
+
+<table>
+  <tr>
+    <td><img src="screenshots/gouache.png" alt="The GOUACHE skin in light mode: a clock ringed with pink brush strokes over misty hills, the control center and notifications on warm paper"></td>
+    <td><img src="screenshots/gouache-dark.png" alt="The same GOUACHE desktop in dark mode: dusk hills and chalky colours on deep plum"></td>
+  </tr>
+</table>
+
+A skin is one folder, so you can [make your own](../.config/quickshell/docs/SKINS.md).
+
 ### A desk that rearranges itself
 
 Screens get a job by position, not port name: an alchemical-circle clock, a diagnostics wall and an audio
@@ -113,7 +128,7 @@ an optional seasonal layer: in winter, snow piles on your windows and you can ro
 | --- | --- |
 | **Size** | 250+ commits · about 25,000 lines of QML and 35,000 of Python |
 | **Backbone** | Keybinds, scripts and Orrin all go through the same `qs ipc` calls, so nothing has a private side door |
-| **Skins** | The whole look is a swappable folder. A second, hidden skin is kept pixel-identical by render tests on every commit |
+| **Skins** | The whole look is a swappable folder: ALCHEMOS, GOUACHE or your own. Render tests check every skin on each commit that touches the HUD |
 | **Safety net** | 32 test suites, a router evaluation (zero wrong actions allowed) and the skin renders run in a pre-commit hook |
 | **Installer** | One script, tested end to end in a fresh Arch container: dry-run, backups and an exact uninstall |
 | **Hyprland** | The newer Lua config, split into modules, with a rescue path from a TTY if one breaks |

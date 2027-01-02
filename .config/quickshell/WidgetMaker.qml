@@ -77,12 +77,12 @@ PanelWindow {
                     required property var modelData
                     width: 100; height: 76
                     color: tileMa.containsMouse ? Theme.p(0.16) : Theme.p(0.05)
-                    border.color: tileMa.containsMouse ? Theme.primary : Theme.p(0.3)
+                    radius: Style.round; border.color: tileMa.containsMouse ? Theme.primary : Theme.p(0.3)
                     Column {
                         anchors.centerIn: parent
                         spacing: 6
                         Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.g; color: modelData.settings ? Theme.dim : Theme.primary; font.family: Style.fonts.body; font.pixelSize: 22 }
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.n; color: Theme.textSoft; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 1.5 }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.n; color: Theme.textSoft; font.family: Style.fonts.body; font.pixelSize: 9; font.letterSpacing: 1.5 * Style.tracking }
                     }
                     MouseArea {
                         id: tileMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
